@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package config
+
+import (
+	"encoding/base64"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func lookupEnv(env map[string]string) func(string) (string, bool) {
+	return func(name string) (string, bool) {
+		value, ok := env[name]
+		return value, ok
+	}
+}
+
+func validMasterKey() string {
+	return base64.StdEncoding.EncodeToString(make([]byte, 32))
+}
+
+func TestLoadDefaults(t *testing.T) {
+	cfg, err := LoadFrom(lookupEnv(nil))
+	require.NoError(t, err)
+
+	assert.Equal(t, EnvDev, cfg.Env)
+	assert.Equal(t, ":8080", cfg.HTTPAddr)
+	assert.Equal(t, "http://localhost:5173", cfg.BaseURL)
+	assert.Equal(t, "postgres://pagr:pagr@postgres:5432/pagr?sslmode=disable", cfg.DatabaseURL)
+	assert.Empty(t, cfg.MasterKey)
+	assert.Equal(t, "pagr_session", cfg.SessionCookieName)
+	assert.Equal(t, "http://sidecar:8000", cfg.SidecarURL)
+	assert.Equal(t, BlobDriverLocal, cfg.BlobDriver)
+	assert.Equal(t, "/data/blobs", cfg.BlobPath)
+	assert.Equal(t, 25, cfg.MaxPDFMB)
+	assert.Equal(t, int64(25*1024*1024), cfg.MaxPDFBytes())
+	assert.Equal(t, 0.02, cfg.RetrievalMinScore)
+	assert.Equal(t, "info", cfg.LogLevel)
+	assert.True(t, cfg.IsDev())
+	assert.False(t, cfg.IsProd())
+	assert.Equal(t, "http://localhost:5173", cfg.CORSOrigin())
+}
+
+func TestLoadOverrides(t *testing.T) {
+	cfg, err := LoadFrom(lookupEnv(map[string]string{
+		"PAGR_ENV":                 EnvProd,
+		"PAGR_HTTP_ADDR":           "127.0.0.1:9090",
+		"PAGR_BASE_URL":            "https://example.com/",
+		"PAGR_DATABASE_URL":        "postgres://u:p@db:5432/pagr?sslmode=require",
+		"PAGR_MASTER_KEY":          validMasterKey(),
+		"PAGR_SIDECAR_SECRET":      "s3cret",
+		"PAGR_BLOB_DRIVER":         BlobDriverS3,
+		"PAGR_S3_ENDPOINT":         "https://s3.example.com",
+		"PAGR_S3_BUCKET":           "blobs",
+		"PAGR_S3_ACCESS_KEY":       "ak",
+		"PAGR_S3_SECRET_KEY":       "sk",
+		"PAGR_MAX_PDF_MB":          "10",
+		"PAGR_LOG_LEVEL":           "debug",
+		"PAGR_RETRIEVAL_MIN_SCORE": "0.5",
+	}))
+	require.NoError(t, err)
+
+	assert.Equal(t, "https://example.com", cfg.BaseURL)
+	assert.Len(t, cfg.MasterKey, 32)
+	assert.Equal(t, 10, cfg.MaxPDFMB)
+	assert.Equal(t, 0.5, cfg.RetrievalMinScore)
+	assert.True(t, cfg.IsProd())
+	assert.Equal(t, "https://example.com", cfg.CORSOrigin())
+
+	// Redacted summary must never leak secrets or the DB password.
+	summary := cfg.String()
+	assert.NotContains(t, summary, "s3cret")
+	assert.NotContains(t, summary, ":p@")
+	assert.NotContains(t, summary, validMasterKey())
+	assert.Contains(t, summary, "master_key=set")
+	assert.Contains(t, summary, "database_url=postgres://u:redacted@db:5432/pagr?sslmode=require")
+}
+
+func TestLoadInvalid(t *testing.T) {
+	cases := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"bad env", map[string]string{"PAGR_ENV": "staging"}, "PAGR_ENV"},
+		{"bad addr", map[string]string{"PAGR_HTTP_ADDR": "8080"}, "PAGR_HTTP_ADDR"},
+		{"bad addr port", map[string]string{"PAGR_HTTP_ADDR": ":99999"}, "PAGR_HTTP_ADDR"},
+		{"bad base url", map[string]string{"PAGR_BASE_URL": "ftp://x"}, "PAGR_BASE_URL"},
+		{"bad sidecar url", map[string]string{"PAGR_SIDECAR_URL": "://x"}, "PAGR_SIDECAR_URL"},
+		{"bad database url", map[string]string{"PAGR_DATABASE_URL": "mysql://x"}, "PAGR_DATABASE_URL"},
+		{"master key not base64", map[string]string{"PAGR_MASTER_KEY": "!!!"}, "PAGR_MASTER_KEY"},
+		{"master key wrong length", map[string]string{
+			"PAGR_MASTER_KEY": base64.StdEncoding.EncodeToString(make([]byte, 16)),
+		}, "PAGR_MASTER_KEY"},
+		{"bad cookie name", map[string]string{"PAGR_SESSION_COOKIE_NAME": "a b"}, "PAGR_SESSION_COOKIE_NAME"},
+		{"bad log level", map[string]string{"PAGR_LOG_LEVEL": "verbose"}, "PAGR_LOG_LEVEL"},
+		{"bad blob driver", map[string]string{"PAGR_BLOB_DRIVER": "memory"}, "PAGR_BLOB_DRIVER"},
+		{"s3 missing bucket", map[string]string{
+			"PAGR_BLOB_DRIVER":   BlobDriverS3,
+			"PAGR_S3_ENDPOINT":   "https://s3.example.com",
+			"PAGR_S3_ACCESS_KEY": "ak",
+			"PAGR_S3_SECRET_KEY": "sk",
+		}, "PAGR_S3_BUCKET"},
+		{"max pdf not int", map[string]string{"PAGR_MAX_PDF_MB": "big"}, "PAGR_MAX_PDF_MB"},
+		{"max pdf zero", map[string]string{"PAGR_MAX_PDF_MB": "0"}, "PAGR_MAX_PDF_MB"},
+		{"score negative", map[string]string{"PAGR_RETRIEVAL_MIN_SCORE": "-1"}, "PAGR_RETRIEVAL_MIN_SCORE"},
+		{"score not number", map[string]string{"PAGR_RETRIEVAL_MIN_SCORE": "x"}, "PAGR_RETRIEVAL_MIN_SCORE"},
+		{"prod missing database url", map[string]string{
+			"PAGR_ENV":            EnvProd,
+			"PAGR_MASTER_KEY":     validMasterKey(),
+			"PAGR_SIDECAR_SECRET": "s3cret",
+		}, "PAGR_DATABASE_URL"},
+		{"prod missing master key", map[string]string{
+			"PAGR_ENV":            EnvProd,
+			"PAGR_DATABASE_URL":   "postgres://u:p@db/pagr",
+			"PAGR_SIDECAR_SECRET": "s3cret",
+		}, "PAGR_MASTER_KEY"},
+		{"prod missing sidecar secret", map[string]string{
+			"PAGR_ENV":          EnvProd,
+			"PAGR_DATABASE_URL": "postgres://u:p@db/pagr",
+			"PAGR_MASTER_KEY":   validMasterKey(),
+		}, "PAGR_SIDECAR_SECRET"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := LoadFrom(lookupEnv(tc.env))
+			require.Error(t, err)
+			assert.True(t, strings.Contains(err.Error(), tc.want),
+				"error %q should mention %s", err.Error(), tc.want)
+		})
+	}
+}
