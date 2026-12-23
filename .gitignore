@@ -5,6 +5,9 @@
 
 # Go
 /backend/bin/
+/pagr
+/backend/pagr
+*.coverprofile
 *.exe
 *.exe~
 *.dll
