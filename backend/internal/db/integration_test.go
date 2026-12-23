@@ -66,8 +66,13 @@ func testDatabaseURL(t *testing.T) string {
 				"POSTGRES_DB":       "pagr_test",
 			},
 			ExposedPorts: []string{"5432/tcp"},
-			WaitingFor: wait.ForListeningPort("5432/tcp").
-				WithStartupTimeout(120 * time.Second),
+			// The postgres image logs "ready to accept connections" once
+			// for its temporary init server and again for the real one.
+			WaitingFor: wait.ForAll(
+				wait.ForListeningPort("5432/tcp").WithStartupTimeout(120*time.Second),
+				wait.ForLog("database system is ready to accept connections").
+					WithOccurrence(2).WithStartupTimeout(120*time.Second),
+			),
 		},
 		Started: true,
 	})
@@ -126,7 +131,11 @@ func TestIntegrationMigrationsAndQueries(t *testing.T) {
 	sqlDB, err := migrations.OpenDB(dsn)
 	require.NoError(t, err)
 	defer func() { _ = sqlDB.Close() }()
-	require.NoError(t, sqlDB.PingContext(ctx))
+	// A containerised Postgres can briefly accept then drop connections
+	// while it finishes initialise-then-restart; wait for a stable ping.
+	require.Eventually(t, func() bool {
+		return sqlDB.PingContext(ctx) == nil
+	}, 60*time.Second, 500*time.Millisecond, "database should become pingable")
 
 	// Start from an empty schema so "applies from scratch" is literal,
 	// including when reusing a local podman Postgres across runs.

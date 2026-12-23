@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Backend image. NOTE(Phase 0): no go.sum is committed yet (hand-written
-# scaffold before a local Go toolchain existed), so the build runs
-# `go mod tidy` after copying the sources. Once go.sum is committed,
-# replace that with `go mod download` (ideally with a cache mount) and
-# copy go.mod/go.sum in their own layer first.
+# Backend image. go.mod/go.sum are committed (Phase 1), so dependencies are
+# downloaded in their own layer before the sources are copied.
 FROM golang:1.26-alpine AS build
 WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
 COPY . .
-RUN go mod tidy \
-    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/pagr ./cmd/pagr
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/pagr ./cmd/pagr
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates \
