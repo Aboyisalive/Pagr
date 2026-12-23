@@ -1,0 +1,207 @@
+# Pagr — Product Specification
+
+Version 0.2 · Draft · Owner: Col
+
+## 1. Overview
+
+Pagr is an open-source, AI-powered study and research notebook, positioned as a NotebookLM replacement. Users build notebooks from their own sources and notes, chat with an AI that answers from those sources with citations, and generate study material (quizzes, flashcards, mind maps, reports and more). The user chooses the AI: Pagr is bring-your-own-AI (BYOAI). Groups can share notebooks and study together.
+
+**One-line pitch:** an AI study notebook where you pick the model, take notes by hand or voice, and learn in a way that adapts to you.
+
+### Goals
+
+- Match NotebookLM’s core loop: sources in, cited chat, generated study material out.
+- Beat it on quality of life: manual notes with no source required, highlighting, select-and-ask, easier source selection, any model.
+- Make studying active: voice quizzes, spaced repetition, adaptive scheduling.
+- Support group study with shared notebooks and shared material.
+- Stay open source (AGPL-3.0) with room for a paid hosted tier and premium features.
+
+### Non-goals (for now)
+
+- Native mobile or desktop apps at launch (web first; mobile and probably desktop follow after the web launch).
+- Video overviews.
+- Auto-generated 3D models for arbitrary content (curated templates only).
+- Logging into third-party AI subscriptions without an official API (API keys first).
+
+## 2. Users and roles
+
+Every account is the same kind of user. Roles belong to a notebook, not to a person: the same user can be the owner of one notebook, a member of another, and a recipient of a third.
+
+| Role (per notebook) | Description |
+| --- | --- |
+| Owner | Created the notebook. Manages access, members, and the sharing setting. Full access. |
+| Member | Added to the notebook’s group. Edits notes (synced), adds sources, generates material, uses everything. |
+| Recipient | Received the notebook without being added to its group. Can view and use existing material. Cannot generate new material on it. Edits never sync back to the group. |
+
+Each notebook has an access setting chosen by its owner: **invite only** (recipients must be invited) or **anyone with the link** (anyone who opens the link becomes a recipient). Members are always added by the owner.
+
+Primary audience: students and self-learners who want control over their AI and their data.
+
+## 3. Feature scope
+
+### 3.1 MVP
+
+- Auth, users, notebooks. Schema includes owner and group ownership from day one.
+- Source ingestion: PDF, URL, pasted text, YouTube transcript.
+- Per-source summary and key topics generated on add.
+- Source selection: toggle sources on or off per chat.
+- Source-grounded chat with streaming and citations linking to the exact passage.
+- Per-notebook chat instructions (persona or goal for the assistant).
+- Manual notes: a notebook can exist with no sources.
+- Highlighting: colored overlays anchored to text ranges.
+- Specific replying: select text, ask about it in chat.
+- Save a chat response as a note.
+- BYOAI: user adds API keys, picks a model per chat. Provider layer: a Go interface with an OpenAI-compatible adapter (OpenRouter, OpenAI, Ollama) and a native Anthropic adapter.
+- Multi-language outputs.
+- Basic generation: summaries, study guides, FAQs, briefing docs. Multiple saved outputs per notebook.
+- Events logging table (append-only) to feed adaptive study later.
+
+### 3.2 Phase 2
+
+- Flashcards and quizzes.
+- Dictation (voice to text notes).
+- Voice-aided quizzes: questions read aloud via text-to-speech; answer by tap or by speaking.
+- Source discovery and Deep Research (Fast and Deep modes).
+- Mind maps.
+- Data tables, slide decks, reports.
+- Infographics.
+- Integrations: a Pagr MCP server so users can read and add notes from their own AI chats, and import of exported chat history into notes.
+
+### 3.3 Phase 3
+
+- Groups and real-time sync of notes.
+- Shared generated material across the group.
+- Adaptive study: a feature where the user chooses one of two modes, scheduling (spaced repetition via FSRS) or content adaptation (adjusts as the user studies).
+- Enhanced diagrams: zoom-adaptive detail; 3D limited to curated templates.
+
+### 3.4 Not planned or deferred
+
+- Audio overviews and video overviews: not planned.
+- Public notebooks: deferred until after launch.
+
+### 3.5 Premium (after launch)
+
+- Editing a notebook that was shared to you when you are not a group member. Edits stay local and never sync back.
+- Further premium features are to be decided. They live in a separate, commercially licensed directory (see Licensing and ownership).
+
+## 4. Key behaviors
+
+### 4.1 Ingestion
+
+Upload or paste a source. A Go background worker sends the file to a small Python extraction service (PDF parsing and OCR), then chunks the text, embeds the chunks, and stores them in Postgres with pgvector. The embedding model id is stored on every chunk, and each notebook keeps one embedding model so retrieval stays consistent whichever chat model the user picks. It also generates a short summary and key topics. Status is visible in the UI (queued, processing, ready, failed).
+
+### 4.2 Cited chat
+
+The user selects which sources are active. The backend retrieves the top chunks from those sources with hybrid search (pgvector similarity plus Postgres full-text search, merged by reciprocal rank fusion), builds the prompt (notebook instructions plus context plus question), and streams the answer over SSE. Every claim carries a citation that opens the source at the cited passage. If the sources do not contain the answer, the assistant says so instead of guessing.
+
+### 4.3 Highlights and specific replying
+
+A highlight stores the source id, a text-quote anchor (exact text with surrounding context, plus offsets), a color, and an optional note, so it survives re-rendering. Selecting text and choosing Ask adds that range as priority context for the next message and as a citation target. Highlights are personal by default and can be shared with others on request.
+
+### 4.4 BYOAI
+
+Users connect an AI provider in one of several ways: Sign in with OpenRouter (the default: OAuth, one click, aimed at non-technical users), Sign in with ChatGPT plan usage (subject to OpenAI partner approval for the hosted product), their own API key for any provider, a local OpenAI-compatible endpoint such as Ollama, or Sign in with Hugging Face (Inference Providers, billed to the user’s own account). A guided setup helps users without money create free API keys from providers with free tiers, such as Google AI Studio and Groq. Pagr never pays for users’ model usage. Keys are encrypted at rest and never returned to the client after saving. A chat or generation job always runs on the key of the person who triggered it. Claude and Gemini consumer-subscription logins are not supported, because those providers prohibit third-party use of them; support is added only where a provider offers an official program. Chat history is never read through these connections. Instead, Pagr offers an MCP server and chat-export import (see Phase 2).
+
+### 4.5 Generation
+
+Each generator is a template plus a structured output schema (JSON for quizzes, flashcards, tables, mind maps). Outputs are stored at notebook level with `notebook_id` and `created_by`, so several versions can coexist and be shared.
+
+### 4.6 Groups and sync
+
+- Notes use a CRDT (Yjs) over WebSockets for conflict-free multi-user editing. The Go server relays and persists opaque update blobs; merging happens in the TypeScript clients.
+- Notebook-level material is visible and usable by all group members.
+- Study progress (answers, scores, review schedule) is per user, even on shared material.
+- Recipients (people with access who are not in the group) can view and use the notebook. Editing a notebook shared to a non-member is a premium feature planned after launch; those edits stay local, never sync back, and group members never see them.
+
+### 4.7 Adaptive study
+
+Adaptive study is a feature the user switches on and configures by choosing a mode. Scheduling mode uses spaced repetition: quiz and flashcard results update per-item memory state using FSRS and set each item’s next review date. Content adaptation mode adjusts quiz difficulty, explanation depth and next-step suggestions progressively as the user studies. Both modes draw on the same per-item memory tracking, which runs underneath. Aggregated events (weak topics, session length, best study hours) are summarized and fed to the model to tune difficulty and suggestions. Statistics find the patterns; the LLM acts on them.
+
+## 5. Permissions
+
+| Action | Owner | Member | Recipient |
+| --- | --- | --- | --- |
+| View notes and material | Yes | Yes | Yes |
+| Use quizzes, flashcards, etc. | Yes | Yes | Yes |
+| Edit notes (synced to group) | Yes | Yes | Premium only (after launch); local, never synced |
+| Generate new material | Yes | Yes | No |
+| Manage access and members | Yes | No | No |
+
+Rule of thumb: generation is allowed only on notebooks the user owns or is a member of. Roles are resolved per notebook from the user’s access record on that notebook, and one permission check on (user, notebook) guards every action.
+
+## 6. Architecture
+
+| Layer | Choice |
+| --- | --- |
+| Backend | Go: net/http with chi, pgx, sqlc, goose migrations. One binary with `serve` and `worker` modes |
+| API contract | OpenAPI spec; oapi-codegen for Go, openapi-typescript for the frontend |
+| Database | Postgres with pgvector and full-text search |
+| Job queue | River (Postgres-backed) for ingestion and generation |
+| Extraction sidecar | Small Python service (PyMuPDF or Docling) for PDF parsing and OCR; yt-dlp for YouTube transcripts |
+| Realtime | SSE for chat; WebSockets (coder/websocket) for note sync; Yjs on the clients |
+| LLM providers | Go provider interface: OpenAI-compatible adapter (OpenRouter, OpenAI, Ollama) plus native Anthropic adapter |
+| Auth | Cookie sessions with argon2id; OAuth later |
+| Storage | S3-compatible (Garage or MinIO locally) |
+| Frontend | Vite, React, TypeScript, TanStack Query, Zustand, Tailwind and shadcn/ui |
+| Doc viewer and editor | PDF.js, TipTap |
+| Diagrams | D3; Three.js for curated 3D |
+| Proxy and packaging | Caddy, Docker and docker-compose |
+
+Go is the main backend language. Python is used for separate services where deep logic, heavy parsing or ML work calls for it, decided per component, and never for the core API. Repo layout: `/backend` (Go), `/web` (React), `/sidecar` (Python extractor), `/api` (OpenAPI spec).
+
+## 7. Data model (initial)
+
+- `users`
+- `groups`, `group_members` (a shortcut: sharing a notebook to a group adds its members to that notebook)
+- `notebooks` (owner\_id, instructions, language, access\_mode: invite\_only or link)
+- `notebook_access` (notebook\_id, user\_id, role: owner, member or recipient, added\_by); the source of truth for every permission check
+- `sources` (notebook\_id, type, status, summary, key\_topics)
+- `chunks` (source\_id, text, embedding, embedding\_model, position)
+- `notes` (notebook\_id, author\_id, content or Yjs state)
+- `highlights` (source\_id, user\_id, anchor, color, note, shared flag)
+- `chats`, `messages` (citations stored as chunk references)
+- `outputs` (notebook\_id, created\_by, kind, payload, version)
+- `provider_keys` (user\_id, provider, type: api\_key or oauth, encrypted credential)
+- `quiz_items`, `review_state` (per user, FSRS fields)
+- `events` (user\_id, type, payload, timestamp), append-only
+
+## 8. Non-functional requirements
+
+- **Security:** keys encrypted at rest, secrets never logged, per-notebook authorization on every endpoint.
+- **Privacy:** behavioral data is per user, exportable and deletable.
+- **Cost control:** generation and chat run on the caller’s key; per-user rate limits. Pagr minimizes provider requests (batched generation, cached and shared outputs, lazy per-source summaries on free tiers, local embeddings in the sidecar) because free tiers allow only tens to a few thousand requests a day.
+- **Performance:** ingestion is asynchronous; first token of a chat answer should stream quickly.
+- **Reliability:** failed ingestion is retryable and visible to the user.
+- **Accessibility:** keyboard navigation, readable highlight colors, voice features optional.
+
+## 9. Licensing and ownership
+
+- Intended license: AGPL-3.0-only, with an SPDX header on source files.
+- Premium features, if any, live in a separate directory under a commercial license (open core).
+- Maintain sole copyright: require a CLA before accepting outside contributions, get written assignment for any collaborator code or design, and check employer and university IP policies.
+
+## 10. Open decisions
+
+| Question | Status |
+| --- | --- |
+| Platforms | Decided: web first; mobile and probably desktop after the web launch |
+| Backend stack (Go, chi, pgx, sqlc, goose, River, OpenAPI codegen, Python extraction sidecar) | Decided; Python services for deep logic are added per need |
+| Highlights in shared notebooks | Decided: personal, shareable on request |
+| Recipient edits on shared notebooks | Decided: locked at launch; editing a shared notebook as a non-member is a premium feature after launch |
+| Infographics in the generation list | Decided: included |
+| Audio overviews, video overviews | Decided: not planned |
+| Public notebooks | Open: recommend deferring until after launch |
+| Adaptive study scope: scheduling, content adaptation, or both | Decided: a user-selectable feature with two modes, scheduling and content adaptation. Open: whether both can be on at once |
+| Product name | Decided: PAGR |
+| Sign in with ChatGPT plan usage for the hosted product | Open: apply for OpenAI partner approval before launch |
+
+## 11. Milestones
+
+1. Repo, license, Docker setup, OpenAPI spec, schema and migrations, auth.
+2. Ingest a PDF and URL, embed, retrieve via plain endpoint.
+3. Cited streaming chat, source toggles, per-notebook instructions.
+4. UI: source sidebar, viewer, chat pane, notes editor.
+5. Highlighting, specific replying, save-to-note.
+6. BYOAI key management and model switching.
+7. Basic generation set, multi-language.
+8. Phase 2 features, then Phase 3.
