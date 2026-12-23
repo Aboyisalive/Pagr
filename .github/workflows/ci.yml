@@ -101,10 +101,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          # No package-lock.json is committed yet (Phase 0), so npm
-          # caching keyed on the lockfile is disabled; enable it once
-          # `npm install` output is committed and switch to `npm ci`.
-          cache: false
+          # No `cache:` input: caching is off by default, and keying it
+          # on a lockfile is impossible until package-lock.json is
+          # committed (Phase 0 has none). Enable cache: npm then.
       - name: Install dependencies
         working-directory: web
         run: npm install --no-audit --no-fund

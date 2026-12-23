@@ -64,7 +64,7 @@ func main() {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: pagr <serve|worker|migrate>")
+	_, _ = fmt.Fprintln(w, "Usage: pagr <serve|worker|migrate>")
 }
 
 func serve(logger *slog.Logger) error {
