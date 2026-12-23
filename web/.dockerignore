@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+node_modules
+dist
+coverage
+*.tsbuildinfo
+.eslintcache
+npm-debug.log*
