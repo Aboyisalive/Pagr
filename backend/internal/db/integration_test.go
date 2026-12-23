@@ -1,0 +1,406 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package db_test
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/pgvector/pgvector-go"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/Aboyisalive/Pagr/backend/internal/db"
+	"github.com/Aboyisalive/Pagr/backend/internal/events"
+	"github.com/Aboyisalive/Pagr/backend/internal/migrations"
+)
+
+// Integration harness (build plan section 8): a real Postgres with pgvector,
+// migrations applied from scratch, rolled back, and re-applied; one row
+// inserted and read back for every table in section 4.
+//
+// DSN resolution:
+//  1. PAGR_TEST_DATABASE_URL (or TEST_DATABASE_URL) if set. This is the
+//     local fallback (e.g. a `podman run` pgvector Postgres) and must point
+//     at a disposable database whose name contains "test" — the test drops
+//     and recreates the public schema.
+//  2. Otherwise testcontainers starts pgvector/pgvector:pg16 (CI). If no
+//     container runtime is reachable the test skips with instructions.
+//  3. PAGR_SKIP_INTEGRATION_TESTS=1 always skips (used by the unit-test CI
+//     job; the dedicated integration job runs this test).
+func testDatabaseURL(t *testing.T) string {
+	t.Helper()
+	if os.Getenv("PAGR_SKIP_INTEGRATION_TESTS") == "1" {
+		t.Skip("PAGR_SKIP_INTEGRATION_TESTS=1")
+	}
+	for _, name := range []string{"PAGR_TEST_DATABASE_URL", "TEST_DATABASE_URL"} {
+		if dsn := os.Getenv(name); dsn != "" {
+			parsed, err := url.Parse(dsn)
+			require.NoError(t, err, "%s is not a URL", name)
+			dbName := strings.TrimPrefix(parsed.Path, "/")
+			require.Contains(t, dbName, "test",
+				"%s database %q must be a disposable *_test database (the test drops schema public)", name, dbName)
+			return dsn
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image: "pgvector/pgvector:pg16",
+			Env: map[string]string{
+				"POSTGRES_USER":     "pagr",
+				"POSTGRES_PASSWORD": "pagr",
+				"POSTGRES_DB":       "pagr_test",
+			},
+			ExposedPorts: []string{"5432/tcp"},
+			WaitingFor: wait.ForListeningPort("5432/tcp").
+				WithStartupTimeout(120 * time.Second),
+		},
+		Started: true,
+	})
+	if err != nil {
+		t.Skipf("testcontainers unavailable (%v); start a pgvector Postgres and set PAGR_TEST_DATABASE_URL", err)
+	}
+	t.Cleanup(func() {
+		terminateCtx, terminateCancel := context.WithTimeout(context.Background(), time.Minute)
+		defer terminateCancel()
+		_ = container.Terminate(terminateCtx)
+	})
+
+	host, err := container.Host(ctx)
+	require.NoError(t, err)
+	port, err := container.MappedPort(ctx, "5432/tcp")
+	require.NoError(t, err)
+	return fmt.Sprintf("postgres://pagr:pagr@%s:%s/pagr_test?sslmode=disable", host, port.Port())
+}
+
+func resetSchema(t *testing.T, sqlDB *sql.DB) {
+	t.Helper()
+	_, err := sqlDB.ExecContext(context.Background(),
+		"DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+	require.NoError(t, err, "reset public schema")
+}
+
+func tableNames(t *testing.T, sqlDB *sql.DB) []string {
+	t.Helper()
+	rows, err := sqlDB.QueryContext(context.Background(),
+		"SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename")
+	require.NoError(t, err)
+	defer func() { _ = rows.Close() }()
+	names := []string{}
+	for rows.Next() {
+		var name string
+		require.NoError(t, rows.Scan(&name))
+		names = append(names, name)
+	}
+	require.NoError(t, rows.Err())
+	return names
+}
+
+func newPool(t *testing.T, dsn string) *pgxpool.Pool {
+	t.Helper()
+	pool, err := db.NewPool(context.Background(), dsn)
+	require.NoError(t, err)
+	return pool
+}
+
+func text(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }
+
+func TestIntegrationMigrationsAndQueries(t *testing.T) {
+	dsn := testDatabaseURL(t)
+	ctx := context.Background()
+
+	sqlDB, err := migrations.OpenDB(dsn)
+	require.NoError(t, err)
+	defer func() { _ = sqlDB.Close() }()
+	require.NoError(t, sqlDB.PingContext(ctx))
+
+	// Start from an empty schema so "applies from scratch" is literal,
+	// including when reusing a local podman Postgres across runs.
+	resetSchema(t, sqlDB)
+
+	require.NoError(t, migrations.Up(ctx, sqlDB))
+	version, err := migrations.Version(ctx, sqlDB)
+	require.NoError(t, err)
+	assert.Equal(t, int64(6), version)
+
+	pool := newPool(t, dsn)
+	require.NoError(t, migrations.UpRiver(ctx, pool))
+
+	tables := tableNames(t, sqlDB)
+	for _, want := range []string{
+		"users", "sessions", "groups", "group_members", "notebooks",
+		"notebook_access", "sources", "chunks", "notes", "highlights",
+		"chats", "messages", "outputs", "provider_connections", "events",
+		"river_job", "river_migration",
+	} {
+		assert.Contains(t, tables, want, "table %s should exist after migrations", want)
+	}
+
+	q := db.New(pool)
+	insertAndReadEveryTable(t, ctx, q)
+
+	// Roll River back, then goose to zero: no app tables or extensions left.
+	require.NoError(t, migrations.DownRiver(ctx, pool))
+	pool.Close()
+	require.NoError(t, migrations.DownTo(ctx, sqlDB, 0))
+
+	remaining := tableNames(t, sqlDB)
+	for _, name := range remaining {
+		assert.NotContains(t, []string{
+			"users", "sessions", "groups", "group_members", "notebooks",
+			"notebook_access", "sources", "chunks", "notes", "highlights",
+			"chats", "messages", "outputs", "provider_connections", "events",
+			"river_job",
+		}, name, "table %s should be gone after rollback", name)
+	}
+	var extCount int
+	require.NoError(t, sqlDB.QueryRowContext(ctx,
+		"SELECT count(*) FROM pg_extension WHERE extname IN ('vector','citext','pgcrypto')").Scan(&extCount))
+	assert.Equal(t, 0, extCount, "extensions should be dropped by rollback")
+
+	// Re-apply from scratch and sanity-check a read.
+	require.NoError(t, migrations.Up(ctx, sqlDB))
+	pool2 := newPool(t, dsn)
+	require.NoError(t, migrations.UpRiver(ctx, pool2))
+	q2 := db.New(pool2)
+
+	user, err := q2.CreateUser(ctx, db.CreateUserParams{
+		Email: "second-run@example.com", PasswordHash: "hash",
+		DisplayName: "Second", UiLanguage: "en",
+	})
+	require.NoError(t, err)
+	gotUser, err := q2.GetUser(ctx, user.ID)
+	require.NoError(t, err)
+	assert.Equal(t, user.ID, gotUser.ID)
+	assert.Equal(t, "second-run@example.com", gotUser.Email)
+
+	// Leave the (disposable) database empty for the next run.
+	pool2.Close()
+	resetSchema(t, sqlDB)
+}
+
+func insertAndReadEveryTable(t *testing.T, ctx context.Context, q *db.Queries) {
+	t.Helper()
+
+	// users (+ citext case-insensitive lookup)
+	alice, err := q.CreateUser(ctx, db.CreateUserParams{
+		Email: "alice@example.com", PasswordHash: "$argon2id$test",
+		DisplayName: "Alice", UiLanguage: "en",
+	})
+	require.NoError(t, err)
+	assert.True(t, alice.ID.Valid)
+	byEmail, err := q.GetUserByEmail(ctx, "ALICE@EXAMPLE.COM")
+	require.NoError(t, err)
+	assert.Equal(t, alice.ID, byEmail.ID)
+
+	bob, err := q.CreateUser(ctx, db.CreateUserParams{
+		Email: "bob@example.com", PasswordHash: "hash",
+		DisplayName: "Bob", UiLanguage: "fr",
+	})
+	require.NoError(t, err)
+
+	// sessions
+	session, err := q.CreateSession(ctx, db.CreateSessionParams{
+		UserID: alice.ID, TokenHash: "token-hash-1",
+		ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour).UTC(), Valid: true},
+		UserAgent: text("integration-test"),
+	})
+	require.NoError(t, err)
+	gotSession, err := q.GetSessionByTokenHash(ctx, "token-hash-1")
+	require.NoError(t, err)
+	assert.Equal(t, session.ID, gotSession.ID)
+
+	// groups + group_members
+	group, err := q.CreateGroup(ctx, db.CreateGroupParams{OwnerID: alice.ID, Name: "Study group"})
+	require.NoError(t, err)
+	member, err := q.CreateGroupMember(ctx, db.CreateGroupMemberParams{
+		GroupID: group.ID, UserID: bob.ID, Role: "member",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, group.ID, member.GroupID)
+	groupsForBob, err := q.ListGroupsForUser(ctx, bob.ID)
+	require.NoError(t, err)
+	require.Len(t, groupsForBob, 1)
+	assert.Equal(t, group.ID, groupsForBob[0].ID)
+
+	// notebooks + notebook_access
+	notebook, err := q.CreateNotebook(ctx, db.CreateNotebookParams{
+		OwnerID: alice.ID, Title: "Biology", Instructions: "Explain simply",
+		OutputLanguage: "en", AccessMode: "invite_only",
+	})
+	require.NoError(t, err)
+	_, err = q.CreateNotebookAccess(ctx, db.CreateNotebookAccessParams{
+		NotebookID: notebook.ID, UserID: alice.ID, Role: "owner", AddedBy: alice.ID,
+	})
+	require.NoError(t, err)
+	_, err = q.CreateNotebookAccess(ctx, db.CreateNotebookAccessParams{
+		NotebookID: notebook.ID, UserID: bob.ID, Role: "recipient", AddedBy: alice.ID,
+	})
+	require.NoError(t, err)
+	notebooksForBob, err := q.ListNotebooksForUser(ctx, bob.ID)
+	require.NoError(t, err)
+	require.Len(t, notebooksForBob, 1)
+	assert.Equal(t, notebook.ID, notebooksForBob[0].ID)
+	gotNotebook, err := q.GetNotebook(ctx, notebook.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Biology", gotNotebook.Title)
+
+	// provider_connections
+	connection, err := q.CreateProviderConnection(ctx, db.CreateProviderConnectionParams{
+		UserID: alice.ID, Provider: "openrouter", Kind: "api_key",
+		BaseUrl:       text("https://openrouter.ai/api/v1"),
+		CredentialEnc: []byte("encrypted-credential"), Nonce: []byte("nonce"),
+		Label: "main key",
+	})
+	require.NoError(t, err)
+	gotConnection, err := q.GetProviderConnection(ctx, connection.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "openrouter", gotConnection.Provider)
+	assert.Equal(t, []byte("encrypted-credential"), gotConnection.CredentialEnc)
+
+	// sources + chunks
+	source, err := q.CreateSource(ctx, db.CreateSourceParams{
+		NotebookID: notebook.ID, Type: "pdf", Title: "Cells paper",
+		OriginalRef: text("cells.pdf"), BlobKey: text("sources/x/file.pdf"),
+		Status: "ready", Summary: text("About cells."),
+		KeyTopics: []byte(`["cells"]`), PageCount: 3, CharCount: 200,
+		EmbeddingModel: text("test-model"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "ready", source.Status)
+
+	embedding := make([]float32, 384)
+	embedding[0] = 1
+	chunk1, err := q.CreateChunk(ctx, db.CreateChunkParams{
+		SourceID: source.ID, Position: 0,
+		Text:      "Photosynthesis converts sunlight into energy in plants.",
+		Page:      pgtype.Int4{Int32: 1, Valid: true},
+		CharStart: 0, CharEnd: 55,
+		Embedding: pgvector.NewVector(embedding), EmbeddingModel: text("test-model"),
+	})
+	require.NoError(t, err)
+	assert.Len(t, chunk1.Embedding.Slice(), 384)
+	require.True(t, chunk1.Tsv.Valid)
+	var lexemes []string
+	for _, lexeme := range chunk1.Tsv.Lexemes {
+		lexemes = append(lexemes, lexeme.Word)
+	}
+	assert.Contains(t, lexemes, "photosynthesi")
+
+	embedding2 := make([]float32, 384)
+	embedding2[1] = 1
+	chunk2, err := q.CreateChunk(ctx, db.CreateChunkParams{
+		SourceID: source.ID, Position: 1,
+		Text:      "Mitochondria produce ATP for the cell.",
+		Page:      pgtype.Int4{Int32: 2, Valid: true},
+		CharStart: 56, CharEnd: 94,
+		Embedding: pgvector.NewVector(embedding2), EmbeddingModel: text("test-model"),
+	})
+	require.NoError(t, err)
+
+	gotChunk, err := q.GetChunk(ctx, chunk1.ID)
+	require.NoError(t, err)
+	assert.Equal(t, chunk1.ID, gotChunk.ID)
+	assert.InDelta(t, 1.0, gotChunk.Embedding.Slice()[0], 1e-6)
+
+	vectorHits, err := q.SearchChunksByVector(ctx, db.SearchChunksByVectorParams{
+		SourceIds:      []pgtype.UUID{source.ID},
+		QueryEmbedding: pgvector.NewVector(embedding), LimitCount: 10,
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, vectorHits)
+	assert.Equal(t, chunk1.ID, vectorHits[0].ID)
+
+	ftsHits, err := q.SearchChunksByFullText(ctx, db.SearchChunksByFullTextParams{
+		SourceIds: []pgtype.UUID{source.ID}, QueryText: "mitochondria ATP", LimitCount: 10,
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, ftsHits)
+	assert.Equal(t, chunk2.ID, ftsHits[0].ID)
+
+	// chats + messages
+	chat, err := q.CreateChat(ctx, db.CreateChatParams{
+		NotebookID: notebook.ID, UserID: alice.ID, Title: "First chat",
+	})
+	require.NoError(t, err)
+	message, err := q.CreateMessage(ctx, db.CreateMessageParams{
+		ChatID: chat.ID, Role: "user", Content: "What is photosynthesis?",
+		Citations: []byte(`[]`), ConnectionID: pgtype.UUID{},
+		Model: text("test-model"), TokensIn: 5,
+	})
+	require.NoError(t, err)
+	messages, err := q.ListMessagesByChat(ctx, chat.ID)
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	assert.Equal(t, message.ID, messages[0].ID)
+
+	// notes (saved from the message above)
+	note, err := q.CreateNote(ctx, db.CreateNoteParams{
+		NotebookID: notebook.ID, AuthorID: alice.ID, Title: "Photosynthesis",
+		Content: []byte(`{"type":"doc"}`), PlainText: "Photosynthesis converts sunlight",
+		FromMessageID: message.ID,
+	})
+	require.NoError(t, err)
+	gotNote, err := q.GetNote(ctx, note.ID)
+	require.NoError(t, err)
+	assert.Equal(t, message.ID, gotNote.FromMessageID)
+
+	// highlights
+	highlight, err := q.CreateHighlight(ctx, db.CreateHighlightParams{
+		SourceID: source.ID, UserID: alice.ID, Color: "yellow",
+		Anchor: []byte(`{"quote":"Photosynthesis converts","page":1}`),
+		Note:   text("key definition"), Shared: false,
+	})
+	require.NoError(t, err)
+	gotHighlight, err := q.GetHighlight(ctx, highlight.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "yellow", gotHighlight.Color)
+
+	// outputs
+	output, err := q.CreateOutput(ctx, db.CreateOutputParams{
+		NotebookID: notebook.ID, CreatedBy: alice.ID, Kind: "summary",
+		Title: "Cells summary", Language: "en",
+		Payload:   []byte(`{"markdown":"# Cells"}`),
+		SourceIds: []pgtype.UUID{source.ID},
+		Model:     text("test-model"), Version: 1, Status: "ready",
+	})
+	require.NoError(t, err)
+	gotOutput, err := q.GetOutput(ctx, output.ID)
+	require.NoError(t, err)
+	assert.Equal(t, output.ID, gotOutput.ID)
+	assert.Equal(t, "summary", gotOutput.Kind)
+	assert.Equal(t, []pgtype.UUID{source.ID}, gotOutput.SourceIds)
+
+	// events via the events.Log helper (the real code path)
+	err = events.Log(ctx, q, alice.ID, notebook.ID, "note_created",
+		json.RawMessage(fmt.Sprintf(`{"note_id":%q}`, note.ID.String())))
+	require.NoError(t, err)
+	err = events.Log(ctx, q, alice.ID, pgtype.UUID{}, "chat_message_sent", nil)
+	require.NoError(t, err)
+
+	eventsForAlice, err := q.ListEventsByUser(ctx, db.ListEventsByUserParams{
+		UserID: alice.ID, Limit: 10,
+	})
+	require.NoError(t, err)
+	assert.Len(t, eventsForAlice, 2)
+	var types []string
+	for _, e := range eventsForAlice {
+		types = append(types, e.Type)
+	}
+	assert.Contains(t, types, "note_created")
+	assert.Contains(t, types, "chat_message_sent")
+}
