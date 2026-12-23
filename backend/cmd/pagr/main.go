@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Command pagr is the single Pagr binary with serve, worker, and migrate
-// modes. Phase 0 implements `serve` (with GET /healthz); `worker` and
-// `migrate` are stubs that log a TODO and exit.
+// modes. Phase 1 implements config loading, goose + River migrations, and
+// the httpapi skeleton (health/readyz plus 501 API stubs); `worker` remains
+// a stub until River jobs land in Phase 4.
 package main
 
 import (
@@ -14,11 +15,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
+	"github.com/Aboyisalive/Pagr/backend/internal/blobstore"
+	"github.com/Aboyisalive/Pagr/backend/internal/config"
+	"github.com/Aboyisalive/Pagr/backend/internal/db"
 	"github.com/Aboyisalive/Pagr/backend/internal/httpapi"
+	"github.com/Aboyisalive/Pagr/backend/internal/migrations"
 )
 
 func main() {
@@ -28,38 +32,43 @@ func main() {
 		os.Exit(2)
 	}
 
-	logger := newLogger()
-
 	switch args[0] {
-	case "serve":
+	case "serve", "worker", "migrate":
 		if len(args) != 1 {
 			usage(os.Stderr)
 			os.Exit(2)
 		}
-		if err := serve(logger); err != nil {
-			logger.Error("serve failed", "error", err)
-			os.Exit(1)
-		}
-	case "worker":
-		if len(args) != 1 {
-			usage(os.Stderr)
-			os.Exit(2)
-		}
-		// TODO(phase-1): run River workers (ingestion, generation) here.
-		logger.Info("worker mode is not implemented yet (Phase 1): TODO run River workers")
-	case "migrate":
-		if len(args) != 1 {
-			usage(os.Stderr)
-			os.Exit(2)
-		}
-		// TODO(phase-1): apply goose migrations (and River migrations) here.
-		logger.Info("migrate mode is not implemented yet (Phase 1): TODO run goose migrations")
-	case "help", "-h", "--help":
-		usage(os.Stdout)
 	default:
+		if args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+			usage(os.Stdout)
+			return
+		}
 		fmt.Fprintf(os.Stderr, "pagr: unknown mode %q\n", args[0])
 		usage(os.Stderr)
 		os.Exit(2)
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "pagr %s: invalid configuration: %v\n", args[0], err)
+		os.Exit(1)
+	}
+	logger := newLogger(cfg.LogSlogLevel())
+	logger.Info("configuration loaded", "config", cfg.String())
+
+	var runErr error
+	switch args[0] {
+	case "serve":
+		runErr = serve(cfg, logger)
+	case "worker":
+		// TODO(phase-4): run River workers (ingestion, generation) here.
+		logger.Info("worker mode is not implemented yet (Phase 4): TODO run River workers")
+	case "migrate":
+		runErr = migrate(cfg, logger)
+	}
+	if runErr != nil {
+		logger.Error("command failed", "mode", args[0], "error", runErr)
+		os.Exit(1)
 	}
 }
 
@@ -67,29 +76,63 @@ func usage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Usage: pagr <serve|worker|migrate>")
 }
 
-func serve(logger *slog.Logger) error {
-	addr := os.Getenv("PAGR_HTTP_ADDR")
-	if addr == "" {
-		addr = ":8080"
+func serve(cfg *config.Config, logger *slog.Logger) error {
+	ctx := context.Background()
+
+	var pool interface {
+		httpapi.DBPinger
+		Close()
+	}
+	if cfg.DatabaseURL != "" {
+		dbPool, err := db.NewPool(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return fmt.Errorf("create database pool: %w", err)
+		}
+		defer dbPool.Close()
+		pool = dbPool
+
+		pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		if err := dbPool.Ping(pingCtx); err != nil {
+			// Keep serving: /healthz stays up and /readyz reports
+			// not-ready until the database (and migrations) are in place.
+			logger.Warn("database ping failed at startup; readyz will report not-ready", "error", err)
+		} else {
+			logger.Info("database connected")
+		}
+		cancel()
+	}
+
+	if cfg.BlobDriver == config.BlobDriverLocal {
+		// Blob storage is exercised by ingestion in Phase 4; creating the
+		// root here surfaces misconfiguration early without blocking the
+		// Phase 1 health endpoints.
+		if _, err := blobstore.NewLocal(cfg.BlobPath); err != nil {
+			logger.Warn("blob store root unavailable", "path", cfg.BlobPath, "error", err)
+		}
 	}
 
 	srv := &http.Server{
-		Addr:              addr,
-		Handler:           httpapi.NewRouter(),
+		Addr: cfg.HTTPAddr,
+		Handler: httpapi.NewRouter(httpapi.Options{
+			Logger:     logger,
+			DB:         pool,
+			Dev:        cfg.IsDev(),
+			CORSOrigin: cfg.CORSOrigin(),
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	signalCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("serving", "addr", addr)
+		logger.Info("serving", "addr", cfg.HTTPAddr)
 		errCh <- srv.ListenAndServe()
 	}()
 
 	select {
-	case <-ctx.Done():
+	case <-signalCtx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -104,17 +147,46 @@ func serve(logger *slog.Logger) error {
 	}
 }
 
-func newLogger() *slog.Logger {
-	var level slog.Level
-	switch strings.ToLower(os.Getenv("PAGR_LOG_LEVEL")) {
-	case "debug":
-		level = slog.LevelDebug
-	case "warn", "warning":
-		level = slog.LevelWarn
-	case "error":
-		level = slog.LevelError
-	default:
-		level = slog.LevelInfo
+func migrate(cfg *config.Config, logger *slog.Logger) error {
+	ctx := context.Background()
+	if cfg.DatabaseURL == "" {
+		return fmt.Errorf("PAGR_DATABASE_URL is required for migrate")
 	}
+
+	sqlDB, err := migrations.OpenDB(cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sqlDB.Close() }()
+
+	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := sqlDB.PingContext(pingCtx); err != nil {
+		return fmt.Errorf("ping database: %w", err)
+	}
+
+	if err := migrations.Up(ctx, sqlDB); err != nil {
+		return err
+	}
+	version, err := migrations.Version(ctx, sqlDB)
+	if err != nil {
+		return err
+	}
+	logger.Info("goose migrations applied", "version", version)
+
+	pool, err := db.NewPool(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("create database pool for river migrations: %w", err)
+	}
+	defer pool.Close()
+
+	if err := migrations.UpRiver(ctx, pool); err != nil {
+		return err
+	}
+	logger.Info("river migrations applied")
+	return nil
+}
+
+func newLogger(level slog.Level) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
 }

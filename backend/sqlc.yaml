@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# sqlc configuration. Phase 0: schema (internal/migrations) and queries
-# (internal/db/queries) land in Phase 1; this file wires the paths and the
-# pgx/v5 code generation target so `make sqlc` works once they exist.
+# sqlc configuration (Phase 1): schema is the goose migrations in
+# internal/migrations, queries live in internal/db/queries, generated pgx/v5
+# code lands in internal/db. `make sqlc` must be reproducible (CI drift-checks
+# the generated output).
 version: "2"
 sql:
   - engine: "postgresql"
@@ -13,3 +14,18 @@ sql:
         out: "internal/db"
         sql_package: "pgx/v5"
         emit_json_tags: true
+        overrides:
+          # citext is compared/stored as plain text in Go.
+          - db_type: "citext"
+            go_type: string
+          # tsvector uses pgtype.TSVector (sqlc's default is interface{}).
+          - column: "chunks.tsv"
+            go_type:
+              import: "github.com/jackc/pgx/v5/pgtype"
+              type: "TSVector"
+          # pgvector columns use pgvector-go (registered on the pool in
+          # internal/db/pool.go).
+          - column: "chunks.embedding"
+            go_type:
+              import: "github.com/pgvector/pgvector-go"
+              type: "Vector"

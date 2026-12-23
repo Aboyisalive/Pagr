@@ -12,16 +12,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Phase 0 note on the codegen drift check (`make gen sqlc` followed by
-# `git diff --exit-code`): it is deliberately NOT enabled yet. Phase 0
-# commits no generated code and no lockfiles (backend/go.sum,
-# web/package-lock.json do not exist yet — this scaffold was written on a
-# machine without Go/Node), so a drift check cannot pass reliably. The
-# backend job runs `go mod tidy` in the runner instead. Once the first
-# local `go mod tidy` / `npm install` results (go.sum, package-lock.json,
-# generated api.gen.go / schema.d.ts) are committed in Phase 1, enable:
-#   make gen sqlc
-#   git diff --exit-code
+# Phase 1: go.sum and web/package-lock.json are committed, so the backend
+# job downloads pinned modules, the web job uses `npm ci`, and the drift
+# job regenerates all code (`make gen sqlc`) and fails on any diff. The
+# integration job runs the testcontainers Postgres+pgvector test; the
+# backend unit job skips it via PAGR_SKIP_INTEGRATION_TESTS=1.
 
 jobs:
   spdx:
@@ -41,19 +36,19 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
-          # No go.sum is committed yet (Phase 0), so module caching keyed
-          # on go.sum is disabled; enable it once go.sum lands.
-          cache: false
-      - name: Tidy modules (generates go.sum in the runner)
+          cache-dependency-path: backend/go.sum
+      - name: Download modules
         working-directory: backend
-        run: go mod tidy
+        run: go mod download
       - name: Lint
         uses: golangci/golangci-lint-action@v8
         with:
           version: latest
           working-directory: backend
-      - name: Test
+      - name: Test (unit; integration runs in its own job)
         working-directory: backend
+        env:
+          PAGR_SKIP_INTEGRATION_TESTS: "1"
         run: go test ./...
       - name: Smoke-test GET /healthz
         working-directory: backend
@@ -70,6 +65,53 @@ jobs:
           done
           echo "healthz did not respond" >&2
           exit 1
+
+  integration:
+    name: Backend integration (Postgres + pgvector)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Download modules
+        working-directory: backend
+        run: go mod download
+      # No DSN is set: the test starts pgvector/pgvector:pg16 via
+      # testcontainers (Docker is available on the runner).
+      - name: Integration test (migrations up/down, insert+read per table)
+        working-directory: backend
+        run: go test ./internal/db/ -run TestIntegrationMigrationsAndQueries -count=1 -v -timeout 10m
+
+  drift:
+    name: Codegen drift check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Download Go modules
+        working-directory: backend
+        run: go mod download
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+      - name: Regenerate code
+        run: make gen sqlc
+      - name: Fail on generated-code drift
+        run: git diff --exit-code
 
   sidecar:
     name: Sidecar (Python)
@@ -101,12 +143,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          # No `cache:` input: caching is off by default, and keying it
-          # on a lockfile is impossible until package-lock.json is
-          # committed (Phase 0 has none). Enable cache: npm then.
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Install dependencies
         working-directory: web
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Lint
         working-directory: web
         run: npm run lint

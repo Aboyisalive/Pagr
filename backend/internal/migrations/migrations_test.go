@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package migrations
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestEmbeddedMigrationFiles(t *testing.T) {
+	entries, err := FS.ReadDir(".")
+	require.NoError(t, err)
+
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+
+	assert.ElementsMatch(t, []string{
+		"0001_extensions_users_sessions.sql",
+		"0002_groups_notebooks_providers.sql",
+		"0003_sources_chunks.sql",
+		"0004_chats_messages_notes_highlights.sql",
+		"0005_outputs_events.sql",
+		"0006_indexes.sql",
+	}, names)
+}

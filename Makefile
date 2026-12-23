@@ -5,7 +5,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help up down migrate sqlc gen test lint fmt
+.PHONY: help up down migrate sqlc gen test test-integration lint fmt
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "%-10s %s\n", $$1, $$2}'
@@ -16,7 +16,7 @@ up: ## Start the full stack (postgres, api, worker, sidecar, web)
 down: ## Stop the stack
 	docker compose down
 
-migrate: ## Run database migrations via the api image (Phase 1)
+migrate: ## Run database migrations via the api image (goose + River)
 	docker compose run --rm api migrate
 
 sqlc: ## Regenerate sqlc code (Phase 1 queries/schema)
@@ -24,8 +24,11 @@ sqlc: ## Regenerate sqlc code (Phase 1 queries/schema)
 
 gen: ## Regenerate API code from api/openapi.yaml (Go server + TS types)
 	mkdir -p web/src/lib/api
-	cd backend && go tool oapi-codegen -package httpapi -generate server,types -o internal/httpapi/api.gen.go ../api/openapi.yaml
+	cd backend && go tool oapi-codegen -package httpapi -generate chi-server,types -o internal/httpapi/api.gen.go ../api/openapi.yaml
 	cd web && npx openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.d.ts
+
+test-integration: ## Run the Postgres+pgvector integration test (testcontainers, or PAGR_TEST_DATABASE_URL)
+	cd backend && go test ./internal/db/ -run TestIntegrationMigrationsAndQueries -count=1 -v -timeout 10m
 
 test: ## Run backend, sidecar, and web tests
 	cd backend && go test ./...
@@ -38,6 +41,6 @@ lint: ## Lint backend (golangci-lint), sidecar (ruff), web (eslint + types)
 	cd web && npm run lint && npm run typecheck
 
 fmt: ## Format backend (gofmt), sidecar (ruff format), web (prettier)
-	cd backend && gofmt -w cmd internal tools.go
+	cd backend && gofmt -w cmd internal
 	cd sidecar && (test -x .venv/bin/ruff && .venv/bin/ruff format app tests || ruff format app tests)
 	cd web && npm run format

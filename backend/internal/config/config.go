@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Package config parses Pagr environment variables (build plan section 11)
+// and fails fast with clear errors on invalid values.
+package config
+
+import (
+	"encoding/base64"
+	"fmt"
+	"log/slog"
+	"math"
+	"net"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+)
+
+// Environment names accepted for PAGR_ENV.
+const (
+	EnvDev  = "dev"
+	EnvTest = "test"
+	EnvProd = "prod"
+)
+
+// Blob driver names accepted for PAGR_BLOB_DRIVER.
+const (
+	BlobDriverLocal = "local"
+	BlobDriverS3    = "s3"
+)
+
+// Defaults mirror .env.example / build plan section 11.
+const (
+	defaultEnv           = EnvDev
+	defaultHTTPAddr      = ":8080"
+	defaultBaseURL       = "http://localhost:5173"
+	defaultDatabaseURL   = "postgres://pagr:pagr@postgres:5432/pagr?sslmode=disable"
+	defaultSessionCookie = "pagr_session"
+	defaultSidecarURL    = "http://sidecar:8000"
+	defaultBlobDriver    = BlobDriverLocal
+	defaultBlobPath      = "/data/blobs"
+	defaultMaxPDFMB      = 25
+	defaultCallbackURL   = "http://localhost:5173/settings/connections/openrouter"
+	defaultRetrievalMin  = 0.02
+	defaultLogLevel      = "info"
+	masterKeyBytes       = 32
+)
+
+// Config is the validated runtime configuration.
+type Config struct {
+	Env                   string
+	HTTPAddr              string
+	BaseURL               string
+	DatabaseURL           string
+	MasterKey             []byte
+	SessionCookieName     string
+	SidecarURL            string
+	SidecarSecret         string
+	BlobDriver            string
+	BlobPath              string
+	S3Endpoint            string
+	S3Bucket              string
+	S3AccessKey           string
+	S3SecretKey           string
+	MaxPDFMB              int
+	OpenRouterCallbackURL string
+	RetrievalMinScore     float64
+	LogLevel              string
+}
+
+// IsDev reports whether the environment is dev.
+func (c *Config) IsDev() bool { return c.Env == EnvDev }
+
+// IsProd reports whether the environment is production.
+func (c *Config) IsProd() bool { return c.Env == EnvProd }
+
+// LogSlogLevel returns the slog.Level for LogLevel.
+func (c *Config) LogSlogLevel() slog.Level {
+	switch c.LogLevel {
+	case "debug":
+		return slog.LevelDebug
+	case "warn", "warning":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
+	}
+}
+
+// MaxPDFBytes returns MaxPDFMB in bytes.
+func (c *Config) MaxPDFBytes() int64 { return int64(c.MaxPDFMB) * 1024 * 1024 }
+
+// CORSOrigin returns the scheme://host origin of BaseURL, or "" if BaseURL
+// cannot be parsed (LoadFrom validates it, so this is only for manually
+// constructed configs).
+func (c *Config) CORSOrigin() string {
+	u, err := url.Parse(c.BaseURL)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// String returns a redacted summary safe for logging: secrets and the
+// database password are never included.
+func (c *Config) String() string {
+	return fmt.Sprintf(
+		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s blob_driver=%s blob_path=%s s3_bucket=%s max_pdf_mb=%d openrouter_callback_url=%s retrieval_min_score=%g log_level=%s",
+		c.Env, c.HTTPAddr, c.BaseURL, redactURL(c.DatabaseURL), keyStatus(c.MasterKey),
+		c.SessionCookieName, c.SidecarURL, secretStatus(c.SidecarSecret),
+		c.BlobDriver, c.BlobPath, c.S3Bucket, c.MaxPDFMB, c.OpenRouterCallbackURL,
+		c.RetrievalMinScore, c.LogLevel,
+	)
+}
+
+func keyStatus(key []byte) string {
+	if len(key) == 0 {
+		return "unset"
+	}
+	return "set"
+}
+
+func secretStatus(secret string) string {
+	if secret == "" {
+		return "unset"
+	}
+	return "set"
+}
+
+func redactURL(raw string) string {
+	if raw == "" {
+		return "unset"
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "set"
+	}
+	if u.User != nil {
+		if _, hasPassword := u.User.Password(); hasPassword {
+			u.User = url.UserPassword(u.User.Username(), "redacted")
+		}
+	}
+	return u.String()
+}
+
+// Load reads configuration from the process environment.
+func Load() (*Config, error) {
+	return LoadFrom(os.LookupEnv)
+}
+
+// LoadFrom reads configuration using lookup (os.LookupEnv in production,
+// a map lookup in tests). Unset variables fall back to the defaults from
+// .env.example; variables that are required in prod must be set explicitly.
+func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
+	get := func(name, fallback string) string {
+		if value, ok := lookup(name); ok && value != "" {
+			return value
+		}
+		return fallback
+	}
+	getRaw := func(name string) string {
+		value, _ := lookup(name)
+		return value
+	}
+	_, databaseURLSet := lookup("PAGR_DATABASE_URL")
+
+	cfg := &Config{
+		Env:               get("PAGR_ENV", defaultEnv),
+		HTTPAddr:          get("PAGR_HTTP_ADDR", defaultHTTPAddr),
+		BaseURL:           strings.TrimSuffix(get("PAGR_BASE_URL", defaultBaseURL), "/"),
+		DatabaseURL:       get("PAGR_DATABASE_URL", defaultDatabaseURL),
+		SessionCookieName: get("PAGR_SESSION_COOKIE_NAME", defaultSessionCookie),
+		SidecarURL:        strings.TrimSuffix(get("PAGR_SIDECAR_URL", defaultSidecarURL), "/"),
+		SidecarSecret:     getRaw("PAGR_SIDECAR_SECRET"),
+		BlobDriver:        get("PAGR_BLOB_DRIVER", defaultBlobDriver),
+		BlobPath:          get("PAGR_BLOB_PATH", defaultBlobPath),
+		S3Endpoint:        getRaw("PAGR_S3_ENDPOINT"),
+		S3Bucket:          getRaw("PAGR_S3_BUCKET"),
+		S3AccessKey:       getRaw("PAGR_S3_ACCESS_KEY"),
+		S3SecretKey:       getRaw("PAGR_S3_SECRET_KEY"),
+		OpenRouterCallbackURL: strings.TrimSuffix(
+			get("PAGR_OPENROUTER_CALLBACK_URL", defaultCallbackURL), "/"),
+		LogLevel: get("PAGR_LOG_LEVEL", defaultLogLevel),
+	}
+
+	if raw := getRaw("PAGR_MASTER_KEY"); raw != "" {
+		key, err := base64.StdEncoding.DecodeString(raw)
+		if err != nil {
+			return nil, fmt.Errorf("PAGR_MASTER_KEY: invalid base64 (want 32 bytes, base64): %w", err)
+		}
+		if len(key) != masterKeyBytes {
+			return nil, fmt.Errorf("PAGR_MASTER_KEY: want %d bytes after base64 decode, got %d", masterKeyBytes, len(key))
+		}
+		cfg.MasterKey = key
+	}
+
+	rawMaxPDF := get("PAGR_MAX_PDF_MB", strconv.Itoa(defaultMaxPDFMB))
+	maxPDF, err := strconv.Atoi(rawMaxPDF)
+	if err != nil {
+		return nil, fmt.Errorf("PAGR_MAX_PDF_MB: %q is not an integer", rawMaxPDF)
+	}
+	if maxPDF <= 0 {
+		return nil, fmt.Errorf("PAGR_MAX_PDF_MB: must be positive, got %d", maxPDF)
+	}
+	cfg.MaxPDFMB = maxPDF
+
+	rawScore := get("PAGR_RETRIEVAL_MIN_SCORE", strconv.FormatFloat(defaultRetrievalMin, 'g', -1, 64))
+	score, err := strconv.ParseFloat(rawScore, 64)
+	if err != nil {
+		return nil, fmt.Errorf("PAGR_RETRIEVAL_MIN_SCORE: %q is not a number", rawScore)
+	}
+	if score < 0 || math.IsNaN(score) || math.IsInf(score, 0) {
+		return nil, fmt.Errorf("PAGR_RETRIEVAL_MIN_SCORE: must be a finite number >= 0, got %v", score)
+	}
+	cfg.RetrievalMinScore = score
+
+	if err := cfg.validate(databaseURLSet); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func (c *Config) validate(databaseURLSet bool) error {
+	switch c.Env {
+	case EnvDev, EnvTest, EnvProd:
+	default:
+		return fmt.Errorf("PAGR_ENV: want %q, %q or %q, got %q", EnvDev, EnvTest, EnvProd, c.Env)
+	}
+
+	if err := validateHTTPAddr(c.HTTPAddr); err != nil {
+		return fmt.Errorf("PAGR_HTTP_ADDR: %w", err)
+	}
+	if err := validateURL("PAGR_BASE_URL", c.BaseURL); err != nil {
+		return err
+	}
+	if err := validateURL("PAGR_SIDECAR_URL", c.SidecarURL); err != nil {
+		return err
+	}
+	if c.OpenRouterCallbackURL != "" {
+		if err := validateURL("PAGR_OPENROUTER_CALLBACK_URL", c.OpenRouterCallbackURL); err != nil {
+			return err
+		}
+	}
+	if err := validateDatabaseURL(c.DatabaseURL); err != nil {
+		return err
+	}
+	if c.SessionCookieName == "" || !validCookieName(c.SessionCookieName) {
+		return fmt.Errorf("PAGR_SESSION_COOKIE_NAME: %q is not a valid cookie name", c.SessionCookieName)
+	}
+
+	switch c.LogLevel {
+	case "debug", "info", "warn", "warning", "error":
+	default:
+		return fmt.Errorf("PAGR_LOG_LEVEL: want debug, info, warn or error, got %q", c.LogLevel)
+	}
+
+	switch c.BlobDriver {
+	case BlobDriverLocal:
+		if c.BlobPath == "" {
+			return fmt.Errorf("PAGR_BLOB_PATH: required when PAGR_BLOB_DRIVER=local")
+		}
+	case BlobDriverS3:
+		for _, field := range []struct{ name, value string }{
+			{"PAGR_S3_ENDPOINT", c.S3Endpoint},
+			{"PAGR_S3_BUCKET", c.S3Bucket},
+			{"PAGR_S3_ACCESS_KEY", c.S3AccessKey},
+			{"PAGR_S3_SECRET_KEY", c.S3SecretKey},
+		} {
+			if field.value == "" {
+				return fmt.Errorf("%s: required when PAGR_BLOB_DRIVER=s3", field.name)
+			}
+		}
+	default:
+		return fmt.Errorf("PAGR_BLOB_DRIVER: want %q or %q, got %q", BlobDriverLocal, BlobDriverS3, c.BlobDriver)
+	}
+
+	if c.IsProd() {
+		if !databaseURLSet || c.DatabaseURL == "" {
+			return fmt.Errorf("PAGR_DATABASE_URL: required when PAGR_ENV=prod")
+		}
+		if len(c.MasterKey) != masterKeyBytes {
+			return fmt.Errorf("PAGR_MASTER_KEY: required (32 bytes, base64) when PAGR_ENV=prod")
+		}
+		if c.SidecarSecret == "" {
+			return fmt.Errorf("PAGR_SIDECAR_SECRET: required when PAGR_ENV=prod")
+		}
+	}
+	return nil
+}
+
+func validateHTTPAddr(addr string) error {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("want host:port, got %q", addr)
+	}
+	number, err := strconv.Atoi(port)
+	if err != nil || number < 0 || number > 65535 {
+		return fmt.Errorf("invalid port %q in %q", port, addr)
+	}
+	return nil
+}
+
+func validateURL(name, raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("%s: %q is not a valid URL: %w", name, raw, err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("%s: scheme must be http or https, got %q", name, u.Scheme)
+	}
+	if u.Host == "" {
+		return fmt.Errorf("%s: %q has no host", name, raw)
+	}
+	return nil
+}
+
+func validateDatabaseURL(raw string) error {
+	if raw == "" {
+		return nil // allowed outside prod; /readyz reports not-ready
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("PAGR_DATABASE_URL: not a valid URL: %w", err)
+	}
+	if u.Scheme != "postgres" && u.Scheme != "postgresql" {
+		return fmt.Errorf("PAGR_DATABASE_URL: scheme must be postgres, got %q", u.Scheme)
+	}
+	return nil
+}
+
+func validCookieName(name string) bool {
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '_' || r == '-':
+		default:
+			return false
+		}
+	}
+	return name != ""
+}

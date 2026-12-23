@@ -4,11 +4,13 @@ info:
   title: Pagr API
   version: 0.1.0
   description: >-
-    Pagr API contract. Phase 0 defines only GET /healthz; the v1 surface
-    (auth, notebooks, sources, chat, notes, highlights, outputs, providers)
-    is added in later phases. Paths are relative to the server root in
-    Phase 0; a base path (e.g. /api/v1) will be introduced with the v1
-    endpoints.
+    Pagr API contract (build plan section 5). Phase 1 drafts the auth and
+    notebooks surface; the Go server generated from this file is wired up
+    with stub handlers that return 501 problem details until Phase 2
+    implements them. Errors use RFC 7807 problem details. Ops probes live
+    at the root; the v1 API is under /api/v1.
+servers:
+  - url: /
 paths:
   /healthz:
     get:
@@ -23,9 +25,270 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
-              example:
-                status: ok
+  /readyz:
+    get:
+      operationId: getReadyz
+      summary: Readiness probe (checks the database)
+      tags:
+        - ops
+      responses:
+        "200":
+          description: Service is ready.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/auth/signup:
+    post:
+      operationId: signup
+      summary: Create an account and start a session
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupRequest"
+      responses:
+        "201":
+          description: Account created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Sign in and start a session
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: End the current session
+      tags:
+        - auth
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Signed out.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: Get the signed-in user
+      tags:
+        - auth
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      operationId: updateMe
+      summary: Update the signed-in user's profile
+      tags:
+        - auth
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMeRequest"
+      responses:
+        "200":
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/notebooks:
+    get:
+      operationId: listNotebooks
+      summary: List notebooks the signed-in user can view
+      tags:
+        - notebooks
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Notebooks visible to the user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotebookListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createNotebook
+      summary: Create a notebook
+      tags:
+        - notebooks
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateNotebookRequest"
+      responses:
+        "201":
+          description: Notebook created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/notebooks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    get:
+      operationId: getNotebook
+      summary: Get a notebook
+      tags:
+        - notebooks
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The notebook.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateNotebook
+      summary: Update a notebook (rename, instructions, language, access mode)
+      tags:
+        - notebooks
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateNotebookRequest"
+      responses:
+        "200":
+          description: The updated notebook.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteNotebook
+      summary: Delete a notebook
+      tags:
+        - notebooks
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Notebook deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: pagr_session
+      description: Session cookie set by signup/login (Phase 2).
+  parameters:
+    NotebookID:
+      name: id
+      in: path
+      required: true
+      description: Notebook ID.
+      schema:
+        type: string
+        format: uuid
+  responses:
+    BadRequest:
+      description: The request was invalid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unauthorized:
+      description: A valid session is required.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: The resource does not exist (or is not visible to the user).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: The request conflicts with existing state (e.g. duplicate email).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ServiceUnavailable:
+      description: A dependency (the database) is not ready.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
   schemas:
     HealthResponse:
       type: object
@@ -37,3 +300,183 @@ components:
           type: string
           enum:
             - ok
+    Problem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          example: "about:blank"
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+    User:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - email
+        - display_name
+        - ui_language
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+        ui_language:
+          type: string
+          example: en
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SignupRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 8
+        display_name:
+          type: string
+        ui_language:
+          type: string
+          default: en
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    UpdateMeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name:
+          type: string
+        ui_language:
+          type: string
+    Notebook:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - owner_id
+        - title
+        - instructions
+        - output_language
+        - access_mode
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        instructions:
+          type: string
+          maxLength: 2000
+        output_language:
+          type: string
+          example: en
+        access_mode:
+          type: string
+          enum:
+            - invite_only
+            - link
+        archived_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateNotebookRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+        instructions:
+          type: string
+          maxLength: 2000
+          default: ""
+        output_language:
+          type: string
+          default: en
+        access_mode:
+          type: string
+          enum:
+            - invite_only
+            - link
+          default: invite_only
+    UpdateNotebookRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+        instructions:
+          type: string
+          maxLength: 2000
+        output_language:
+          type: string
+        access_mode:
+          type: string
+          enum:
+            - invite_only
+            - link
+    NotebookListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notebook"
