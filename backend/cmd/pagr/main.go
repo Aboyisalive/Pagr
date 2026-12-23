@@ -75,7 +75,7 @@ func serve(logger *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.NewRouter(),
+		Handler:           httpapi.NewRouter(httpapi.Options{Logger: logger}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
