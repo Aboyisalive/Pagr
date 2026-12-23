@@ -4,11 +4,10 @@ info:
   title: Pagr API
   version: 0.1.0
   description: >-
-    Pagr API contract (build plan section 5). Phase 1 drafts the auth and
-    notebooks surface; the Go server generated from this file is wired up
-    with stub handlers that return 501 problem details until Phase 2
-    implements them. Errors use RFC 7807 problem details. Ops probes live
-    at the root; the v1 API is under /api/v1.
+    Pagr API contract (build plan section 5). Auth and notebooks are
+    implemented (Phase 2). Errors use RFC 7807 problem details. Ops probes
+    live at the root; the v1 API is under /api/v1. All mutating requests
+    require the X-Pagr-CSRF header (any value) and pass an Origin check.
 servers:
   - url: /
 paths:
@@ -46,6 +45,8 @@ paths:
       summary: Create an account and start a session
       tags:
         - auth
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
       requestBody:
         required: true
         content:
@@ -63,12 +64,16 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/auth/login:
     post:
       operationId: login
       summary: Sign in and start a session
       tags:
         - auth
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
       requestBody:
         required: true
         content:
@@ -92,6 +97,8 @@ paths:
       summary: End the current session
       tags:
         - auth
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
       security:
         - sessionCookie: []
       responses:
@@ -99,6 +106,8 @@ paths:
           description: Signed out.
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/me:
     get:
       operationId: getMe
@@ -121,6 +130,8 @@ paths:
       summary: Update the signed-in user's profile
       tags:
         - auth
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
       security:
         - sessionCookie: []
       requestBody:
@@ -162,6 +173,8 @@ paths:
       summary: Create a notebook
       tags:
         - notebooks
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
       security:
         - sessionCookie: []
       requestBody:
@@ -207,6 +220,8 @@ paths:
       summary: Update a notebook (rename, instructions, language, access mode)
       tags:
         - notebooks
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
       security:
         - sessionCookie: []
       requestBody:
@@ -228,11 +243,15 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     delete:
       operationId: deleteNotebook
       summary: Delete a notebook
       tags:
         - notebooks
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
       security:
         - sessionCookie: []
       responses:
@@ -242,6 +261,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 components:
   securitySchemes:
     sessionCookie:
@@ -250,6 +271,13 @@ components:
       name: pagr_session
       description: Session cookie set by signup/login (Phase 2).
   parameters:
+    CSRFHeader:
+      name: X-Pagr-CSRF
+      in: header
+      required: true
+      description: CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+      schema:
+        type: string
     NotebookID:
       name: id
       in: path
@@ -279,6 +307,18 @@ components:
             $ref: "#/components/schemas/Problem"
     Conflict:
       description: The request conflicts with existing state (e.g. duplicate email).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: The user's role does not allow this action.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    TooManyRequests:
+      description: Rate limit exceeded; see Retry-After.
       content:
         application/problem+json:
           schema:
@@ -398,6 +438,7 @@ components:
         - instructions
         - output_language
         - access_mode
+        - role
         - created_at
         - updated_at
       properties:
@@ -420,6 +461,13 @@ components:
           enum:
             - invite_only
             - link
+        role:
+          type: string
+          description: The signed-in user's role on this notebook.
+          enum:
+            - owner
+            - member
+            - recipient
         archived_at:
           type:
             - string

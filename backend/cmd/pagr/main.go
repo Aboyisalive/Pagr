@@ -2,7 +2,7 @@
 
 // Command pagr is the single Pagr binary with serve, worker, and migrate
 // modes. Phase 1 implements config loading, goose + River migrations, and
-// the httpapi skeleton (health/readyz plus 501 API stubs); `worker` remains
+// the httpapi server (health/readyz, auth, notebooks); `worker` remains
 // a stub until River jobs land in Phase 4.
 package main
 
@@ -18,6 +18,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Aboyisalive/Pagr/backend/internal/auth"
 	"github.com/Aboyisalive/Pagr/backend/internal/blobstore"
 	"github.com/Aboyisalive/Pagr/backend/internal/config"
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
@@ -79,10 +82,7 @@ func usage(w io.Writer) {
 func serve(cfg *config.Config, logger *slog.Logger) error {
 	ctx := context.Background()
 
-	var pool interface {
-		httpapi.DBPinger
-		Close()
-	}
+	var pool *pgxpool.Pool
 	if cfg.DatabaseURL != "" {
 		dbPool, err := db.NewPool(ctx, cfg.DatabaseURL)
 		if err != nil {
@@ -111,13 +111,27 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 		}
 	}
 
+	var pinger httpapi.DBPinger
+	if pool != nil {
+		pinger = pool
+	}
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: httpapi.NewRouter(httpapi.Options{
-			Logger:     logger,
-			DB:         pool,
-			Dev:        cfg.IsDev(),
-			CORSOrigin: cfg.CORSOrigin(),
+			Logger:        logger,
+			DB:            pinger,
+			Dev:           cfg.IsDev(),
+			CORSOrigin:    cfg.CORSOrigin(),
+			Pool:          pool,
+			CookieName:    cfg.SessionCookieName,
+			SecureCookies: cfg.IsProd(),
+			AllowedOrigin: cfg.CORSOrigin(),
+			PasswordParams: auth.PasswordParams{
+				MemoryKiB:   cfg.Argon2MemoryKiB,
+				Iterations:  cfg.Argon2Iterations,
+				Parallelism: uint8(cfg.Argon2Parallelism),
+			},
+			SessionTTL: cfg.SessionTTL,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

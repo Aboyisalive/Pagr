@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,6 +40,10 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, int64(25*1024*1024), cfg.MaxPDFBytes())
 	assert.Equal(t, 0.02, cfg.RetrievalMinScore)
 	assert.Equal(t, "info", cfg.LogLevel)
+	assert.Equal(t, uint32(64*1024), cfg.Argon2MemoryKiB)
+	assert.Equal(t, uint32(3), cfg.Argon2Iterations)
+	assert.Equal(t, uint32(2), cfg.Argon2Parallelism)
+	assert.Equal(t, 30*24*time.Hour, cfg.SessionTTL)
 	assert.True(t, cfg.IsDev())
 	assert.False(t, cfg.IsProd())
 	assert.Equal(t, "http://localhost:5173", cfg.CORSOrigin())
@@ -60,6 +65,10 @@ func TestLoadOverrides(t *testing.T) {
 		"PAGR_MAX_PDF_MB":          "10",
 		"PAGR_LOG_LEVEL":           "debug",
 		"PAGR_RETRIEVAL_MIN_SCORE": "0.5",
+		"PAGR_ARGON2_MEMORY_KIB":   "32768",
+		"PAGR_ARGON2_ITERATIONS":   "2",
+		"PAGR_ARGON2_PARALLELISM":  "4",
+		"PAGR_SESSION_TTL":         "24h",
 	}))
 	require.NoError(t, err)
 
@@ -67,6 +76,10 @@ func TestLoadOverrides(t *testing.T) {
 	assert.Len(t, cfg.MasterKey, 32)
 	assert.Equal(t, 10, cfg.MaxPDFMB)
 	assert.Equal(t, 0.5, cfg.RetrievalMinScore)
+	assert.Equal(t, uint32(32768), cfg.Argon2MemoryKiB)
+	assert.Equal(t, uint32(2), cfg.Argon2Iterations)
+	assert.Equal(t, uint32(4), cfg.Argon2Parallelism)
+	assert.Equal(t, 24*time.Hour, cfg.SessionTTL)
 	assert.True(t, cfg.IsProd())
 	assert.Equal(t, "https://example.com", cfg.CORSOrigin())
 

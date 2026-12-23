@@ -207,6 +207,11 @@ export interface components {
             output_language: string;
             /** @enum {string} */
             access_mode: "invite_only" | "link";
+            /**
+             * @description The signed-in user's role on this notebook.
+             * @enum {string}
+             */
+            role: "owner" | "member" | "recipient";
             /** Format: date-time */
             archived_at?: string | null;
             /** Format: date-time */
@@ -274,6 +279,24 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The user's role does not allow this action. */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Rate limit exceeded; see Retry-After. */
+        TooManyRequests: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description A dependency (the database) is not ready. */
         ServiceUnavailable: {
             headers: {
@@ -285,6 +308,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+        CSRFHeader: string;
         /** @description Notebook ID. */
         NotebookID: string;
     };
@@ -338,7 +363,10 @@ export interface operations {
     signup: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -359,12 +387,16 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     login: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -390,7 +422,10 @@ export interface operations {
     logout: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -404,6 +439,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getMe: {
@@ -430,7 +466,10 @@ export interface operations {
     updateMe: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -477,7 +516,10 @@ export interface operations {
     createNotebook: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -528,7 +570,10 @@ export interface operations {
     deleteNotebook: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
             path: {
                 /** @description Notebook ID. */
                 id: components["parameters"]["NotebookID"];
@@ -545,13 +590,17 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
     updateNotebook: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
             path: {
                 /** @description Notebook ID. */
                 id: components["parameters"]["NotebookID"];
@@ -575,6 +624,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };

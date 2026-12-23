@@ -14,6 +14,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Environment names accepted for PAGR_ENV.
@@ -43,6 +44,10 @@ const (
 	defaultCallbackURL   = "http://localhost:5173/settings/connections/openrouter"
 	defaultRetrievalMin  = 0.02
 	defaultLogLevel      = "info"
+	defaultArgon2Memory  = 64 * 1024 // KiB (64 MiB), build plan Phase 2
+	defaultArgon2Iter    = 3
+	defaultArgon2Par     = 2
+	defaultSessionTTL    = 30 * 24 * time.Hour
 	masterKeyBytes       = 32
 )
 
@@ -66,6 +71,10 @@ type Config struct {
 	OpenRouterCallbackURL string
 	RetrievalMinScore     float64
 	LogLevel              string
+	Argon2MemoryKiB       uint32
+	Argon2Iterations      uint32
+	Argon2Parallelism     uint32
+	SessionTTL            time.Duration
 }
 
 // IsDev reports whether the environment is dev.
@@ -106,11 +115,12 @@ func (c *Config) CORSOrigin() string {
 // database password are never included.
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s blob_driver=%s blob_path=%s s3_bucket=%s max_pdf_mb=%d openrouter_callback_url=%s retrieval_min_score=%g log_level=%s",
+		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s blob_driver=%s blob_path=%s s3_bucket=%s max_pdf_mb=%d openrouter_callback_url=%s retrieval_min_score=%g log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s",
 		c.Env, c.HTTPAddr, c.BaseURL, redactURL(c.DatabaseURL), keyStatus(c.MasterKey),
 		c.SessionCookieName, c.SidecarURL, secretStatus(c.SidecarSecret),
 		c.BlobDriver, c.BlobPath, c.S3Bucket, c.MaxPDFMB, c.OpenRouterCallbackURL,
-		c.RetrievalMinScore, c.LogLevel,
+		c.RetrievalMinScore, c.LogLevel, c.Argon2MemoryKiB, c.Argon2Iterations,
+		c.Argon2Parallelism, c.SessionTTL,
 	)
 }
 
@@ -215,10 +225,42 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 	}
 	cfg.RetrievalMinScore = score
 
+	argonMemory, err := parseUintEnv(get, "PAGR_ARGON2_MEMORY_KIB", defaultArgon2Memory)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Argon2MemoryKiB = argonMemory
+	argonIter, err := parseUintEnv(get, "PAGR_ARGON2_ITERATIONS", defaultArgon2Iter)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Argon2Iterations = argonIter
+	argonPar, err := parseUintEnv(get, "PAGR_ARGON2_PARALLELISM", defaultArgon2Par)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Argon2Parallelism = argonPar
+
+	rawTTL := get("PAGR_SESSION_TTL", defaultSessionTTL.String())
+	ttl, err := time.ParseDuration(rawTTL)
+	if err != nil {
+		return nil, fmt.Errorf("PAGR_SESSION_TTL: %q is not a duration (e.g. 720h): %w", rawTTL, err)
+	}
+	cfg.SessionTTL = ttl
+
 	if err := cfg.validate(databaseURLSet); err != nil {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+func parseUintEnv(get func(name, fallback string) string, name string, fallback uint32) (uint32, error) {
+	raw := get(name, strconv.FormatUint(uint64(fallback), 10))
+	n, err := strconv.ParseUint(raw, 10, 32)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %q is not a non-negative integer", name, raw)
+	}
+	return uint32(n), nil
 }
 
 func (c *Config) validate(databaseURLSet bool) error {
@@ -253,6 +295,19 @@ func (c *Config) validate(databaseURLSet bool) error {
 	case "debug", "info", "warn", "warning", "error":
 	default:
 		return fmt.Errorf("PAGR_LOG_LEVEL: want debug, info, warn or error, got %q", c.LogLevel)
+	}
+
+	if c.Argon2Iterations == 0 || c.Argon2Iterations > 100 {
+		return fmt.Errorf("PAGR_ARGON2_ITERATIONS: want 1..100, got %d", c.Argon2Iterations)
+	}
+	if c.Argon2Parallelism == 0 || c.Argon2Parallelism > 255 {
+		return fmt.Errorf("PAGR_ARGON2_PARALLELISM: want 1..255, got %d", c.Argon2Parallelism)
+	}
+	if c.Argon2MemoryKiB < c.Argon2Parallelism*8 || c.Argon2MemoryKiB > 1024*1024 {
+		return fmt.Errorf("PAGR_ARGON2_MEMORY_KIB: want %d..1048576, got %d", c.Argon2Parallelism*8, c.Argon2MemoryKiB)
+	}
+	if c.SessionTTL <= 0 {
+		return fmt.Errorf("PAGR_SESSION_TTL: must be positive, got %s", c.SessionTTL)
 	}
 
 	switch c.BlobDriver {
