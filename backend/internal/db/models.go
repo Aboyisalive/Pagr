@@ -28,7 +28,7 @@ type Chunk struct {
 	CharEnd        int32              `json:"char_end"`
 	Embedding      pgvector_go.Vector `json:"embedding"`
 	EmbeddingModel pgtype.Text        `json:"embedding_model"`
-	Tsv            string             `json:"tsv"`
+	Tsv            pgtype.TSVector    `json:"tsv"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 

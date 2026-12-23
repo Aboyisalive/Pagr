@@ -18,11 +18,11 @@ sql:
           # citext is compared/stored as plain text in Go.
           - db_type: "citext"
             go_type: string
-          # The generated tsvector column is only read back as its text form.
-          - db_type: "tsvector"
-            go_type: string
+          # tsvector uses pgtype.TSVector (sqlc's default is interface{}).
           - column: "chunks.tsv"
-            go_type: string
+            go_type:
+              import: "github.com/jackc/pgx/v5/pgtype"
+              type: "TSVector"
           # pgvector columns use pgvector-go (registered on the pool in
           # internal/db/pool.go).
           - column: "chunks.embedding"
