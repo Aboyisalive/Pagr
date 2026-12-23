@@ -1,0 +1,55 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+
+-- name: CreateSource :one
+INSERT INTO sources (
+    notebook_id, type, title, original_ref, blob_key, status, "error",
+    summary, key_topics, page_count, char_count, embedding_model
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING *;
+
+-- name: GetSource :one
+SELECT * FROM sources WHERE id = $1;
+
+-- name: ListSourcesByNotebook :many
+SELECT * FROM sources WHERE notebook_id = $1 ORDER BY created_at;
+
+-- name: ListReadySourcesByNotebook :many
+SELECT * FROM sources
+WHERE notebook_id = $1 AND status = 'ready'
+ORDER BY created_at;
+
+-- name: UpdateSource :one
+UPDATE sources
+SET title           = $2,
+    original_ref    = $3,
+    blob_key        = $4,
+    status          = $5,
+    "error"         = $6,
+    summary         = $7,
+    key_topics      = $8,
+    page_count      = $9,
+    char_count      = $10,
+    embedding_model = $11,
+    updated_at      = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: UpdateSourceStatus :one
+UPDATE sources
+SET status     = $2,
+    "error"    = $3,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: SetSourceSummary :one
+UPDATE sources
+SET summary    = $2,
+    key_topics = $3,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: DeleteSource :exec
+DELETE FROM sources WHERE id = $1;
