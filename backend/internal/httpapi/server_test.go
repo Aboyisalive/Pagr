@@ -55,7 +55,7 @@ func TestReadyz(t *testing.T) {
 				assert.Equal(t, "ok", body.Status)
 			} else {
 				assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
-				var problem Problem
+				var problem ProblemDetails
 				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &problem))
 				assert.Equal(t, tc.wantStatus, problem.Status)
 				assert.NotContains(t, problem.Detail, "connection refused")
@@ -73,7 +73,7 @@ func TestProblemDefaultsAndNotFound(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
 
-	var problem Problem
+	var problem ProblemDetails
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &problem))
 	assert.Equal(t, "about:blank", problem.Type)
 	assert.Equal(t, "Not Found", problem.Title)
@@ -134,7 +134,7 @@ func TestPanicRecoveryMiddleware(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
-	var problem Problem
+	var problem ProblemDetails
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &problem))
 	assert.Equal(t, "Internal Server Error", problem.Title)
 	assert.NotContains(t, rec.Body.String(), "boom")

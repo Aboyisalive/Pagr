@@ -7,8 +7,9 @@ import (
 	"net/http"
 )
 
-// Problem is an RFC 7807 problem-details response body.
-type Problem struct {
+// ProblemDetails is an RFC 7807 problem-details response body. (Named
+// distinctly from the generated OpenAPI Problem schema type.)
+type ProblemDetails struct {
 	Type     string `json:"type"`
 	Title    string `json:"title"`
 	Status   int    `json:"status"`
@@ -19,7 +20,7 @@ type Problem struct {
 // WriteProblem writes p as application/problem+json. Missing fields are
 // filled with sensible defaults: Type "about:blank", Title from the HTTP
 // status text, and Instance from the request path.
-func WriteProblem(w http.ResponseWriter, r *http.Request, p Problem) {
+func WriteProblem(w http.ResponseWriter, r *http.Request, p ProblemDetails) {
 	if p.Status == 0 {
 		p.Status = http.StatusInternalServerError
 	}
@@ -41,43 +42,43 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, p Problem) {
 	_ = json.NewEncoder(w).Encode(p)
 }
 
-// NotImplemented writes a 501 problem. Phase 1 stub handlers use it; Phase 2
-// replaces them with real implementations.
-func NotImplemented(w http.ResponseWriter, r *http.Request, detail string) {
-	WriteProblem(w, r, Problem{
+// WriteNotImplemented writes a 501 problem. Phase 1 stub handlers use it;
+// Phase 2 replaces them with real implementations.
+func WriteNotImplemented(w http.ResponseWriter, r *http.Request, detail string) {
+	WriteProblem(w, r, ProblemDetails{
 		Status: http.StatusNotImplemented,
 		Title:  "Not Implemented",
 		Detail: detail,
 	})
 }
 
-// InternalError writes a generic 500 problem without leaking internals.
-func InternalError(w http.ResponseWriter, r *http.Request) {
-	WriteProblem(w, r, Problem{
+// WriteInternalError writes a generic 500 problem without leaking internals.
+func WriteInternalError(w http.ResponseWriter, r *http.Request) {
+	WriteProblem(w, r, ProblemDetails{
 		Status: http.StatusInternalServerError,
 		Title:  "Internal Server Error",
 		Detail: "internal error",
 	})
 }
 
-// BadRequest writes a 400 problem with the given detail.
-func BadRequest(w http.ResponseWriter, r *http.Request, detail string) {
-	WriteProblem(w, r, Problem{Status: http.StatusBadRequest, Detail: detail})
+// WriteBadRequest writes a 400 problem with the given detail.
+func WriteBadRequest(w http.ResponseWriter, r *http.Request, detail string) {
+	WriteProblem(w, r, ProblemDetails{Status: http.StatusBadRequest, Detail: detail})
 }
 
-// Unauthorized writes a 401 problem.
-func Unauthorized(w http.ResponseWriter, r *http.Request, detail string) {
-	WriteProblem(w, r, Problem{Status: http.StatusUnauthorized, Detail: detail})
+// WriteUnauthorized writes a 401 problem.
+func WriteUnauthorized(w http.ResponseWriter, r *http.Request, detail string) {
+	WriteProblem(w, r, ProblemDetails{Status: http.StatusUnauthorized, Detail: detail})
 }
 
-// Forbidden writes a 403 problem.
-func Forbidden(w http.ResponseWriter, r *http.Request, detail string) {
-	WriteProblem(w, r, Problem{Status: http.StatusForbidden, Detail: detail})
+// WriteForbidden writes a 403 problem.
+func WriteForbidden(w http.ResponseWriter, r *http.Request, detail string) {
+	WriteProblem(w, r, ProblemDetails{Status: http.StatusForbidden, Detail: detail})
 }
 
-// NotFound writes a 404 problem.
-func NotFound(w http.ResponseWriter, r *http.Request) {
-	WriteProblem(w, r, Problem{
+// WriteNotFound writes a 404 problem.
+func WriteNotFound(w http.ResponseWriter, r *http.Request) {
+	WriteProblem(w, r, ProblemDetails{
 		Status: http.StatusNotFound,
 		Title:  "Not Found",
 		Detail: "resource not found",

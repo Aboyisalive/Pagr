@@ -24,7 +24,7 @@ sqlc: ## Regenerate sqlc code (Phase 1 queries/schema)
 
 gen: ## Regenerate API code from api/openapi.yaml (Go server + TS types)
 	mkdir -p web/src/lib/api
-	cd backend && go tool oapi-codegen -package httpapi -generate server,types -o internal/httpapi/api.gen.go ../api/openapi.yaml
+	cd backend && go tool oapi-codegen -package httpapi -generate chi-server,types -o internal/httpapi/api.gen.go ../api/openapi.yaml
 	cd web && npx openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.d.ts
 
 test: ## Run backend, sidecar, and web tests

@@ -34,7 +34,7 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 // the underlying error).
 func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	if s.db == nil {
-		WriteProblem(w, r, Problem{
+		WriteProblem(w, r, ProblemDetails{
 			Status: http.StatusServiceUnavailable,
 			Title:  "Service Unavailable",
 			Detail: "database is not configured",
@@ -45,7 +45,7 @@ func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if err := s.db.Ping(ctx); err != nil {
 		s.logger.WarnContext(r.Context(), "readyz: database ping failed", "error", err)
-		WriteProblem(w, r, Problem{
+		WriteProblem(w, r, ProblemDetails{
 			Status: http.StatusServiceUnavailable,
 			Title:  "Service Unavailable",
 			Detail: "database is not ready",

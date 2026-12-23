@@ -81,16 +81,23 @@ func (s *Server) Router() http.Handler {
 	r.Use(devCORS(s.dev, s.corsOrigin))
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
-		NotFound(w, req)
+		WriteNotFound(w, req)
 	})
 	r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
-		WriteProblem(w, req, Problem{
+		WriteProblem(w, req, ProblemDetails{
 			Status: http.StatusMethodNotAllowed,
 			Title:  "Method Not Allowed",
 		})
 	})
 
-	r.Get("/healthz", s.handleHealthz)
-	r.Get("/readyz", s.handleReadyz)
+	// All spec'd routes (health, ready, auth, notebooks) come from the
+	// generated OpenAPI server interface; parameter binding errors are
+	// reported as problem details rather than plain text.
+	HandlerWithOptions(s, ChiServerOptions{
+		BaseRouter: r,
+		ErrorHandlerFunc: func(w http.ResponseWriter, req *http.Request, _ error) {
+			WriteBadRequest(w, req, "invalid request parameters")
+		},
+	})
 	return r
 }

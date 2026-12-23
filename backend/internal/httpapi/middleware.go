@@ -80,7 +80,7 @@ func panicRecovery(logger *slog.Logger) func(http.Handler) http.Handler {
 						"request_id", middleware.GetReqID(r.Context()),
 					)
 					if !recorder.wrote {
-						InternalError(recorder, r)
+						WriteInternalError(recorder, r)
 					}
 				}
 			}()
