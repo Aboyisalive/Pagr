@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Pagr developer targets. Host targets (sqlc, test, lint, fmt) assume the
+# Go, Python, and Node toolchains are installed locally; `up`/`down`/
+# `migrate` go through Docker Compose.
+
+.DEFAULT_GOAL := help
+
+.PHONY: help up down migrate sqlc gen test lint fmt
+
+help: ## Show available targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "%-10s %s\n", $$1, $$2}'
+
+up: ## Start the full stack (postgres, api, worker, sidecar, web)
+	docker compose up --build
+
+down: ## Stop the stack
+	docker compose down
+
+migrate: ## Run database migrations via the api image (Phase 1)
+	docker compose run --rm api migrate
+
+sqlc: ## Regenerate sqlc code (Phase 1 queries/schema)
+	cd backend && go tool sqlc generate
+
+gen: ## Regenerate API code from api/openapi.yaml (Go server + TS types)
+	mkdir -p web/src/lib/api
+	cd backend && go tool oapi-codegen -package httpapi -generate server,types -o internal/httpapi/api.gen.go ../api/openapi.yaml
+	cd web && npx openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.d.ts
+
+test: ## Run backend, sidecar, and web tests
+	cd backend && go test ./...
+	cd sidecar && python3 -m pytest
+	cd web && npm test
+
+lint: ## Lint backend (golangci-lint), sidecar (ruff), web (eslint + types)
+	cd backend && golangci-lint run
+	cd sidecar && (test -x .venv/bin/ruff && .venv/bin/ruff check app tests || ruff check app tests)
+	cd web && npm run lint && npm run typecheck
+
+fmt: ## Format backend (gofmt), sidecar (ruff format), web (prettier)
+	cd backend && gofmt -w cmd internal tools.go
+	cd sidecar && (test -x .venv/bin/ruff && .venv/bin/ruff format app tests || ruff format app tests)
+	cd web && npm run format

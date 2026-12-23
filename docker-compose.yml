@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Pagr local development stack (Phase 0).
+#
+# Values interpolate from the shell environment / .env (see .env.example)
+# with local-dev defaults. The default credentials below are for local
+# development only — never use them anywhere reachable by others, and never
+# commit a filled-in .env.
+name: pagr
+
+x-backend-environment: &backend-environment
+  PAGR_ENV: "${PAGR_ENV:-dev}"
+  PAGR_HTTP_ADDR: "${PAGR_HTTP_ADDR:-:8080}"
+  PAGR_BASE_URL: "${PAGR_BASE_URL:-http://localhost:5173}"
+  PAGR_DATABASE_URL: "${PAGR_DATABASE_URL:-postgres://pagr:pagr@postgres:5432/pagr?sslmode=disable}"
+  PAGR_MASTER_KEY: "${PAGR_MASTER_KEY:-}"
+  PAGR_SESSION_COOKIE_NAME: "${PAGR_SESSION_COOKIE_NAME:-pagr_session}"
+  PAGR_SIDECAR_URL: "${PAGR_SIDECAR_URL:-http://sidecar:8000}"
+  PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:-}"
+  PAGR_BLOB_DRIVER: "${PAGR_BLOB_DRIVER:-local}"
+  PAGR_BLOB_PATH: "/data/blobs"
+  PAGR_S3_ENDPOINT: "${PAGR_S3_ENDPOINT:-}"
+  PAGR_S3_BUCKET: "${PAGR_S3_BUCKET:-}"
+  PAGR_S3_ACCESS_KEY: "${PAGR_S3_ACCESS_KEY:-}"
+  PAGR_S3_SECRET_KEY: "${PAGR_S3_SECRET_KEY:-}"
+  PAGR_MAX_PDF_MB: "${PAGR_MAX_PDF_MB:-25}"
+  PAGR_OPENROUTER_CALLBACK_URL: "${PAGR_OPENROUTER_CALLBACK_URL:-http://localhost:5173/settings/connections/openrouter}"
+  PAGR_RETRIEVAL_MIN_SCORE: "${PAGR_RETRIEVAL_MIN_SCORE:-0.02}"
+  PAGR_LOG_LEVEL: "${PAGR_LOG_LEVEL:-info}"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:-pagr}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-pagr}"
+      POSTGRES_DB: "${POSTGRES_DB:-pagr}"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-pagr} -d $${POSTGRES_DB:-pagr}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  api:
+    build:
+      context: ./backend
+    command: ["serve"]
+    environment: *backend-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      sidecar:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    volumes:
+      - blob-data:/data/blobs
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  worker:
+    build:
+      context: ./backend
+    command: ["worker"]
+    environment: *backend-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      sidecar:
+        condition: service_healthy
+    volumes:
+      - blob-data:/data/blobs
+    # No healthcheck: the worker has no HTTP endpoint (Phase 0 stub).
+
+  sidecar:
+    build:
+      context: ./sidecar
+    environment:
+      PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:-}"
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        - "CMD"
+        - "python3"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  web:
+    build:
+      context: ./web
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5173/ >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+volumes:
+  postgres-data:
+  blob-data:

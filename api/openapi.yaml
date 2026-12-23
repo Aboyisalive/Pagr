@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+openapi: 3.1.0
+info:
+  title: Pagr API
+  version: 0.1.0
+  description: >-
+    Pagr API contract. Phase 0 defines only GET /healthz; the v1 surface
+    (auth, notebooks, sources, chat, notes, highlights, outputs, providers)
+    is added in later phases. Paths are relative to the server root in
+    Phase 0; a base path (e.g. /api/v1) will be introduced with the v1
+    endpoints.
+paths:
+  /healthz:
+    get:
+      operationId: getHealthz
+      summary: Liveness probe
+      tags:
+        - ops
+      responses:
+        "200":
+          description: Service is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: ok
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok

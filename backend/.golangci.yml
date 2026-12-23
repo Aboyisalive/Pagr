@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+version: "2"
+run:
+  timeout: 5m
+linters:
+  default: standard
+formatters:
+  enable:
+    - gofmt

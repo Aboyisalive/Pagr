@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# sqlc configuration. Phase 0: schema (internal/migrations) and queries
+# (internal/db/queries) land in Phase 1; this file wires the paths and the
+# pgx/v5 code generation target so `make sqlc` works once they exist.
+version: "2"
+sql:
+  - engine: "postgresql"
+    schema: "internal/migrations"
+    queries: "internal/db/queries"
+    gen:
+      go:
+        package: "db"
+        out: "internal/db"
+        sql_package: "pgx/v5"
+        emit_json_tags: true
