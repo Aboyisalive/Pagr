@@ -64,6 +64,27 @@ func (e NotebookAccessMode) Valid() bool {
 	}
 }
 
+// Defines values for NotebookRole.
+const (
+	Member    NotebookRole = "member"
+	Owner     NotebookRole = "owner"
+	Recipient NotebookRole = "recipient"
+)
+
+// Valid indicates whether the value is a known member of the NotebookRole enum.
+func (e NotebookRole) Valid() bool {
+	switch e {
+	case Member:
+		return true
+	case Owner:
+		return true
+	case Recipient:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateNotebookRequestAccessMode.
 const (
 	UpdateNotebookRequestAccessModeInviteOnly UpdateNotebookRequestAccessMode = "invite_only"
@@ -118,12 +139,18 @@ type Notebook struct {
 	// OutputLanguage Example: en
 	OutputLanguage string             `json:"output_language"`
 	OwnerId        openapi_types.UUID `json:"owner_id"`
-	Title          string             `json:"title"`
-	UpdatedAt      time.Time          `json:"updated_at"`
+
+	// Role The signed-in user's role on this notebook.
+	Role      NotebookRole `json:"role"`
+	Title     string       `json:"title"`
+	UpdatedAt time.Time    `json:"updated_at"`
 }
 
 // NotebookAccessMode defines model for Notebook.AccessMode.
 type NotebookAccessMode string
+
+// NotebookRole The signed-in user's role on this notebook.
+type NotebookRole string
 
 // NotebookListResponse defines model for NotebookListResponse.
 type NotebookListResponse struct {
@@ -178,6 +205,9 @@ type User struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
+// CSRFHeader defines model for CSRFHeader.
+type CSRFHeader = string
+
 // NotebookID defines model for NotebookID.
 type NotebookID = openapi_types.UUID
 
@@ -187,14 +217,62 @@ type BadRequest = Problem
 // Conflict defines model for Conflict.
 type Conflict = Problem
 
+// Forbidden defines model for Forbidden.
+type Forbidden = Problem
+
 // NotFound defines model for NotFound.
 type NotFound = Problem
 
 // ServiceUnavailable defines model for ServiceUnavailable.
 type ServiceUnavailable = Problem
 
+// TooManyRequests defines model for TooManyRequests.
+type TooManyRequests = Problem
+
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Problem
+
+// LoginParams defines parameters for Login.
+type LoginParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// LogoutParams defines parameters for Logout.
+type LogoutParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// SignupParams defines parameters for Signup.
+type SignupParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// UpdateMeParams defines parameters for UpdateMe.
+type UpdateMeParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// CreateNotebookParams defines parameters for CreateNotebook.
+type CreateNotebookParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// DeleteNotebookParams defines parameters for DeleteNotebook.
+type DeleteNotebookParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// UpdateNotebookParams defines parameters for UpdateNotebook.
+type UpdateNotebookParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
@@ -215,34 +293,34 @@ type UpdateNotebookJSONRequestBody = UpdateNotebookRequest
 type ServerInterface interface {
 	// Login Sign in and start a session
 	// (POST /api/v1/auth/login)
-	Login(w http.ResponseWriter, r *http.Request)
+	Login(w http.ResponseWriter, r *http.Request, params LoginParams)
 	// Logout End the current session
 	// (POST /api/v1/auth/logout)
-	Logout(w http.ResponseWriter, r *http.Request)
+	Logout(w http.ResponseWriter, r *http.Request, params LogoutParams)
 	// Signup Create an account and start a session
 	// (POST /api/v1/auth/signup)
-	Signup(w http.ResponseWriter, r *http.Request)
+	Signup(w http.ResponseWriter, r *http.Request, params SignupParams)
 	// GetMe Get the signed-in user
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
 	// UpdateMe Update the signed-in user's profile
 	// (PATCH /api/v1/me)
-	UpdateMe(w http.ResponseWriter, r *http.Request)
+	UpdateMe(w http.ResponseWriter, r *http.Request, params UpdateMeParams)
 	// ListNotebooks List notebooks the signed-in user can view
 	// (GET /api/v1/notebooks)
 	ListNotebooks(w http.ResponseWriter, r *http.Request)
 	// CreateNotebook Create a notebook
 	// (POST /api/v1/notebooks)
-	CreateNotebook(w http.ResponseWriter, r *http.Request)
+	CreateNotebook(w http.ResponseWriter, r *http.Request, params CreateNotebookParams)
 	// DeleteNotebook Delete a notebook
 	// (DELETE /api/v1/notebooks/{id})
-	DeleteNotebook(w http.ResponseWriter, r *http.Request, id NotebookID)
+	DeleteNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params DeleteNotebookParams)
 	// GetNotebook Get a notebook
 	// (GET /api/v1/notebooks/{id})
 	GetNotebook(w http.ResponseWriter, r *http.Request, id NotebookID)
 	// UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 	// (PATCH /api/v1/notebooks/{id})
-	UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID)
+	UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams)
 	// GetHealthz Liveness probe
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
@@ -256,19 +334,19 @@ type Unimplemented struct{}
 
 // Login Sign in and start a session
 // (POST /api/v1/auth/login)
-func (_ Unimplemented) Login(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) Login(w http.ResponseWriter, r *http.Request, params LoginParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Logout End the current session
 // (POST /api/v1/auth/logout)
-func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request, params LogoutParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Signup Create an account and start a session
 // (POST /api/v1/auth/signup)
-func (_ Unimplemented) Signup(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) Signup(w http.ResponseWriter, r *http.Request, params SignupParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -280,7 +358,7 @@ func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
 
 // UpdateMe Update the signed-in user's profile
 // (PATCH /api/v1/me)
-func (_ Unimplemented) UpdateMe(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) UpdateMe(w http.ResponseWriter, r *http.Request, params UpdateMeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -292,13 +370,13 @@ func (_ Unimplemented) ListNotebooks(w http.ResponseWriter, r *http.Request) {
 
 // CreateNotebook Create a notebook
 // (POST /api/v1/notebooks)
-func (_ Unimplemented) CreateNotebook(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) CreateNotebook(w http.ResponseWriter, r *http.Request, params CreateNotebookParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // DeleteNotebook Delete a notebook
 // (DELETE /api/v1/notebooks/{id})
-func (_ Unimplemented) DeleteNotebook(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (_ Unimplemented) DeleteNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params DeleteNotebookParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -310,7 +388,7 @@ func (_ Unimplemented) GetNotebook(w http.ResponseWriter, r *http.Request, id No
 
 // UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 // (PATCH /api/v1/notebooks/{id})
-func (_ Unimplemented) UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (_ Unimplemented) UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -338,8 +416,39 @@ type MiddlewareFunc func(http.Handler) http.Handler
 // Login operation middleware
 func (siw *ServerInterfaceWrapper) Login(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params LoginParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.Login(w, r)
+		siw.Handler.Login(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -352,8 +461,39 @@ func (siw *ServerInterfaceWrapper) Login(w http.ResponseWriter, r *http.Request)
 // Logout operation middleware
 func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params LogoutParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.Logout(w, r)
+		siw.Handler.Logout(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -366,8 +506,39 @@ func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request
 // Signup operation middleware
 func (siw *ServerInterfaceWrapper) Signup(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SignupParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.Signup(w, r)
+		siw.Handler.Signup(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -394,8 +565,39 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 // UpdateMe operation middleware
 func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateMeParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UpdateMe(w, r)
+		siw.Handler.UpdateMe(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -422,8 +624,39 @@ func (siw *ServerInterfaceWrapper) ListNotebooks(w http.ResponseWriter, r *http.
 // CreateNotebook operation middleware
 func (siw *ServerInterfaceWrapper) CreateNotebook(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateNotebookParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateNotebook(w, r)
+		siw.Handler.CreateNotebook(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -448,8 +681,36 @@ func (siw *ServerInterfaceWrapper) DeleteNotebook(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteNotebookParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteNotebook(w, r, id)
+		siw.Handler.DeleteNotebook(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -500,8 +761,36 @@ func (siw *ServerInterfaceWrapper) UpdateNotebook(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateNotebookParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UpdateNotebook(w, r, id)
+		siw.Handler.UpdateNotebook(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
