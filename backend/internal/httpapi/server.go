@@ -10,6 +10,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Aboyisalive/Pagr/backend/internal/auth"
+	"github.com/Aboyisalive/Pagr/backend/internal/db"
 )
 
 // DefaultRequestTimeout bounds a request when Options.RequestTimeout is 0.
@@ -34,6 +38,21 @@ type Options struct {
 	CORSOrigin string
 	// RequestTimeout bounds each request context; 0 means DefaultRequestTimeout.
 	RequestTimeout time.Duration
+	// Pool backs auth/notebook handlers; nil means those endpoints 503.
+	Pool *pgxpool.Pool
+	// CookieName is the session cookie name; empty means pagr_session.
+	CookieName string
+	// SecureCookies sets the Secure attribute (production).
+	SecureCookies bool
+	// AllowedOrigin is the expected Origin for CSRF checks (BaseURL origin).
+	AllowedOrigin string
+	// PasswordParams configures argon2id; zero means defaults.
+	PasswordParams auth.PasswordParams
+	// SessionTTL is the sliding session lifetime; 0 means 30 days.
+	SessionTTL time.Duration
+	// Limiter rate-limits auth endpoints; nil means defaults.
+	// In-memory/per-process for MVP (see auth.AuthLimiter).
+	Limiter *auth.AuthLimiter
 }
 
 // Server is the HTTP API server: middleware, health probes, and (via the
@@ -44,6 +63,14 @@ type Server struct {
 	dev            bool
 	corsOrigin     string
 	requestTimeout time.Duration
+	pool           *pgxpool.Pool
+	queries        *db.Queries
+	cookieName     string
+	secureCookies  bool
+	allowedOrigin  string
+	passwordParams auth.PasswordParams
+	sessionTTL     time.Duration
+	limiter        *auth.AuthLimiter
 }
 
 // NewServer builds a Server from opts, applying defaults.
@@ -56,12 +83,40 @@ func NewServer(opts Options) *Server {
 	if timeout <= 0 {
 		timeout = DefaultRequestTimeout
 	}
+	cookieName := opts.CookieName
+	if cookieName == "" {
+		cookieName = "pagr_session"
+	}
+	ttl := opts.SessionTTL
+	if ttl <= 0 {
+		ttl = 30 * 24 * time.Hour
+	}
+	params := opts.PasswordParams
+	if params == (auth.PasswordParams{}) {
+		params = auth.DefaultPasswordParams()
+	}
+	limiter := opts.Limiter
+	if limiter == nil {
+		limiter = auth.NewAuthLimiter(auth.AuthLimiterConfig{})
+	}
+	var queries *db.Queries
+	if opts.Pool != nil {
+		queries = db.New(opts.Pool)
+	}
 	return &Server{
 		logger:         logger,
 		db:             opts.DB,
 		dev:            opts.Dev,
 		corsOrigin:     opts.CORSOrigin,
 		requestTimeout: timeout,
+		pool:           opts.Pool,
+		queries:        queries,
+		cookieName:     cookieName,
+		secureCookies:  opts.SecureCookies,
+		allowedOrigin:  opts.AllowedOrigin,
+		passwordParams: params,
+		sessionTTL:     ttl,
+		limiter:        limiter,
 	}
 }
 
@@ -79,6 +134,7 @@ func (s *Server) Router() http.Handler {
 	r.Use(panicRecovery(s.logger))
 	r.Use(requestTimeout(s.requestTimeout))
 	r.Use(devCORS(s.dev, s.corsOrigin))
+	r.Use(s.csrfProtect)
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		WriteNotFound(w, req)

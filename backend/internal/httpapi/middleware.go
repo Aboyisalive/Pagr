@@ -125,3 +125,34 @@ func devCORS(enabled bool, origin string) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// csrfProtect guards mutating /api/v1 requests (build plan Phase 2): a
+// custom X-Pagr-CSRF header is required (a cross-site form cannot set it
+// without a CORS preflight), and when an Origin header is present it must
+// match the configured allowed origin or the request's own host.
+func (s *Server) csrfProtect(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next.ServeHTTP(w, r)
+			return
+		}
+		if len(r.URL.Path) < 8 || r.URL.Path[:8] != "/api/v1/" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Header.Get("X-Pagr-CSRF") == "" {
+			WriteForbidden(w, r, "missing X-Pagr-CSRF header")
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			allowed := origin == s.allowedOrigin || origin == s.corsOrigin ||
+				origin == "http://"+r.Host || origin == "https://"+r.Host
+			if !allowed {
+				WriteForbidden(w, r, "origin not allowed")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
