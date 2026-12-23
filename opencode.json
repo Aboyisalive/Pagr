@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "opencode/deepseek-v4.1-flash-free",
+  "model": "opencode/muse-ember-1.1-free",
   "providers": {
     "meta": {
       "name": "Meta Model API",
