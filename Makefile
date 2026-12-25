@@ -28,7 +28,7 @@ gen: ## Regenerate API code from api/openapi.yaml (Go server + TS types)
 	cd web && npx openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.d.ts
 
 test-integration: ## Run the Postgres+pgvector integration test (testcontainers, or PAGR_TEST_DATABASE_URL)
-	cd backend && go test ./internal/db/ ./internal/httpapi/ -run 'TestIntegration' -count=1 -v -timeout 10m
+	cd backend && go test ./internal/db/ ./internal/httpapi/ ./internal/retrieval/ -run 'TestIntegration' -count=1 -v -timeout 10m
 
 test: ## Run backend, sidecar, and web tests
 	cd backend && go test ./...
