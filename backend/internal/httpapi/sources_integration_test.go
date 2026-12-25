@@ -200,8 +200,13 @@ func TestIntegrationSources(t *testing.T) {
 
 	var chunkCount int
 	require.NoError(t, pool.QueryRow(ctx,
-		"SELECT count(*) FROM chunks WHERE embedding IS NOT NULL").Scan(&chunkCount))
+		"SELECT count(*) FROM chunks").Scan(&chunkCount))
 	assert.GreaterOrEqual(t, chunkCount, 2)
+	// Children carry the embeddings now (parents are not embedded).
+	var childCount int
+	require.NoError(t, pool.QueryRow(ctx,
+		"SELECT count(*) FROM chunk_embeddings WHERE embedding IS NOT NULL").Scan(&childCount))
+	assert.GreaterOrEqual(t, childCount, 2)
 
 	// Content, toggle, summarize enqueue, delete cleanup.
 	code, body = alice.do(http.MethodGet, "/api/v1/sources/"+src.ID+"/content", "")
@@ -222,6 +227,10 @@ func TestIntegrationSources(t *testing.T) {
 		"SELECT count(*) FROM chunks c JOIN sources s ON s.id=c.source_id WHERE s.id=$1::uuid",
 		src.ID).Scan(&chunkCount))
 	assert.Equal(t, 0, chunkCount)
+	require.NoError(t, pool.QueryRow(ctx,
+		"SELECT count(*) FROM chunk_embeddings ce JOIN sources s ON s.id=ce.source_id WHERE s.id=$1::uuid",
+		src.ID).Scan(&childCount))
+	assert.Equal(t, 0, childCount, "child embeddings cascade with the deleted source")
 
 	// Events.
 	var eventCount int

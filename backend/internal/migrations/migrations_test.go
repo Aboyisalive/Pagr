@@ -28,5 +28,6 @@ func TestEmbeddedMigrationFiles(t *testing.T) {
 		"0007_provider_connections_v2.sql",
 		"0008_provider_oauth_states.sql",
 		"0009_sources_ingestion.sql",
+		"0010_chunk_embeddings.sql",
 	}, names)
 }

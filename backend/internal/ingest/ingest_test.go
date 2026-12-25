@@ -141,6 +141,7 @@ type fakeSidecar struct {
 	extractErr error
 	embedErr   error
 	embedCalls int
+	maxBatch   int
 }
 
 func (f *fakeSidecar) ExtractPDF(context.Context, string, []byte) (Extracted, error) {
@@ -154,6 +155,9 @@ func (f *fakeSidecar) ExtractYouTube(context.Context, string) (Extracted, error)
 }
 func (f *fakeSidecar) Embed(_ context.Context, texts []string) (string, [][]float32, error) {
 	f.embedCalls++
+	if len(texts) > f.maxBatch {
+		f.maxBatch = len(texts)
+	}
 	if f.embedErr != nil {
 		return "", nil, f.embedErr
 	}
@@ -186,12 +190,14 @@ func (b *fakeBlobs) Delete(_ context.Context, key string) error {
 }
 
 type fakeStore struct {
-	src      db.Source
-	chunks   []db.CreateChunkParams
-	events   []string
-	summary  db.SetSourceSummaryParams
-	notebook db.Notebook
-	user     db.User
+	src        db.Source
+	replaceArg db.ReplaceSourceChunksParams
+	replaced   bool
+	replaceErr error
+	events     []string
+	summary    db.SetSourceSummaryParams
+	notebook   db.Notebook
+	user       db.User
 }
 
 func (s *fakeStore) GetSource(context.Context, pgtype.UUID) (db.Source, error) { return s.src, nil }
@@ -200,27 +206,27 @@ func (s *fakeStore) UpdateSourceStatus(_ context.Context, arg db.UpdateSourceSta
 	s.src.Error = arg.Error
 	return s.src, nil
 }
-func (s *fakeStore) SetSourceIngested(_ context.Context, arg db.SetSourceIngestedParams) (db.Source, error) {
+
+// ReplaceSourceChunks mirrors the db layer's atomic replacement: on
+// error nothing is mutated, on success the whole replacement lands.
+func (s *fakeStore) ReplaceSourceChunks(_ context.Context, arg db.ReplaceSourceChunksParams) error {
+	if s.replaceErr != nil {
+		return s.replaceErr
+	}
+	s.replaceArg = arg
+	s.replaced = true
 	s.src.Status = "ready"
 	s.src.Title = arg.Title
 	s.src.PageCount = arg.PageCount
 	s.src.CharCount = arg.CharCount
 	s.src.EmbeddingModel = arg.EmbeddingModel
 	s.src.ExtractedBlobKey = arg.ExtractedBlobKey
-	return s.src, nil
+	return nil
 }
 func (s *fakeStore) SetSourceSummary(_ context.Context, arg db.SetSourceSummaryParams) (db.Source, error) {
 	s.summary = arg
 	s.src.Summary = arg.Summary
 	return s.src, nil
-}
-func (s *fakeStore) DeleteChunksBySource(context.Context, pgtype.UUID) error {
-	s.chunks = nil
-	return nil
-}
-func (s *fakeStore) CreateChunk(_ context.Context, arg db.CreateChunkParams) (db.Chunk, error) {
-	s.chunks = append(s.chunks, arg)
-	return db.Chunk{}, nil
 }
 func (s *fakeStore) GetNotebook(context.Context, pgtype.UUID) (db.Notebook, error) {
 	return s.notebook, nil
@@ -261,11 +267,57 @@ func TestIngestReadyPath(t *testing.T) {
 	require.NoError(t, svc.Ingest(context.Background(), store.src.ID, false))
 	assert.Equal(t, "ready", store.src.Status)
 	assert.Equal(t, "Article", store.src.Title)
-	assert.NotEmpty(t, store.chunks)
+	require.True(t, store.replaced, "parents+children replaced atomically")
+	assert.Equal(t, store.src.NotebookID, store.replaceArg.NotebookID)
+	// Parents are citation units; every parent has embedded children
+	// anchored inside it, with sequential child indexes.
+	totalChildren := 0
+	for i, chunk := range store.replaceArg.Chunks {
+		assert.Equal(t, int32(i), chunk.Position)
+		require.NotEmpty(t, chunk.Children, "parent %d must have children", i)
+		for j, child := range chunk.Children {
+			assert.Equal(t, int32(j), child.ChildIndex)
+			assert.GreaterOrEqual(t, child.CharStart, chunk.CharStart)
+			assert.LessOrEqual(t, child.CharEnd, chunk.CharEnd)
+			assert.Len(t, child.Embedding.Slice(), EmbeddingDim)
+			assert.Equal(t, "fake-model", child.EmbeddingModel.String)
+		}
+		totalChildren += len(chunk.Children)
+	}
+	assert.Greater(t, totalChildren, len(store.replaceArg.Chunks),
+		"children must outnumber parents for a multi-child source")
 	assert.Equal(t, "fake-model", store.src.EmbeddingModel.String)
 	assert.Contains(t, store.events, "source_ready")
 	_, ok := blobs.data[store.src.ExtractedBlobKey.String]
 	assert.True(t, ok, "extracted text blob stored")
+}
+
+func TestIngestEmbedBatchCap(t *testing.T) {
+	svc, store, _, side := readyService()
+	side.extracted.Pages = []Page{{Page: 1, Text: strings.Repeat("Cells divide and grow. ", 4000)}}
+	require.NoError(t, svc.Ingest(context.Background(), store.src.ID, false))
+	assert.LessOrEqual(t, side.maxBatch, EmbedBatchCap, "embed batches must respect the sidecar cap")
+	assert.GreaterOrEqual(t, side.embedCalls, 2, "many children must be embedded across multiple batches")
+}
+
+func TestIngestReplaceFailureIsAtomicAndRetryDoesNotDuplicate(t *testing.T) {
+	svc, store, _, _ := readyService()
+	// Previous successful state that a failed re-ingest must not disturb.
+	store.replaceArg = db.ReplaceSourceChunksParams{Chunks: []db.ReplaceSourceChunksChunk{{Position: 99}}}
+	store.replaced = true
+	store.replaceErr = errors.New("boom")
+
+	err := svc.Ingest(context.Background(), store.src.ID, false)
+	require.Error(t, err)
+	assert.Equal(t, "processing", store.src.Status, "retryable replace failure stays processing")
+	require.Len(t, store.replaceArg.Chunks, 1)
+	assert.Equal(t, int32(99), store.replaceArg.Chunks[0].Position, "previous chunks untouched on failure")
+
+	store.replaceErr = nil
+	require.NoError(t, svc.Ingest(context.Background(), store.src.ID, false))
+	expectedParents := len(ChunkPages(svc.Sidecar.(*fakeSidecar).extracted.Pages))
+	assert.Len(t, store.replaceArg.Chunks, expectedParents,
+		"retry replaces exactly once, never appends/duplicates")
 }
 
 func TestIngestNonRetryableFailsImmediately(t *testing.T) {

@@ -23,13 +23,14 @@ import (
 )
 
 // Store is the sqlc surface ingestion needs. *db.Queries satisfies it.
+// ReplaceSourceChunks is the atomic parent+child replacement (one
+// transaction in the db layer); the individual chunk insert/delete
+// queries are intentionally not part of this surface.
 type Store interface {
 	GetSource(ctx context.Context, id pgtype.UUID) (db.Source, error)
 	UpdateSourceStatus(ctx context.Context, arg db.UpdateSourceStatusParams) (db.Source, error)
-	SetSourceIngested(ctx context.Context, arg db.SetSourceIngestedParams) (db.Source, error)
+	ReplaceSourceChunks(ctx context.Context, arg db.ReplaceSourceChunksParams) error
 	SetSourceSummary(ctx context.Context, arg db.SetSourceSummaryParams) (db.Source, error)
-	DeleteChunksBySource(ctx context.Context, sourceID pgtype.UUID) error
-	CreateChunk(ctx context.Context, arg db.CreateChunkParams) (db.Chunk, error)
 	GetNotebook(ctx context.Context, id pgtype.UUID) (db.Notebook, error)
 	GetUser(ctx context.Context, id pgtype.UUID) (db.User, error)
 	CreateEvent(ctx context.Context, arg db.CreateEventParams) (db.Event, error)
@@ -166,22 +167,46 @@ func (s *Service) storeExtracted(ctx context.Context, src db.Source, extracted E
 		return &SidecarError{Code: "empty_extraction", Detail: "no chunks produced"}
 	}
 
-	// Embed in sidecar-sized batches before mutating stored chunks, so a
-	// failure leaves the previous state intact for the retry.
+	// Slice parents into children and embed only the children (parents
+	// exceed the embedder's 128-token window). Children are embedded in
+	// sidecar-sized batches flattened across parents, before any stored
+	// state is mutated, so a failure leaves the previous chunks intact
+	// for the retry.
+	type flatChild struct {
+		parentIdx int
+		child     ChildChunk
+	}
+	var flat []flatChild
+	for i, parent := range chunks {
+		children := SliceChildren(parent)
+		if len(children) == 0 {
+			return fmt.Errorf("ingest: parent chunk %d produced no child chunks", i)
+		}
+		for _, child := range children {
+			flat = append(flat, flatChild{parentIdx: i, child: child})
+		}
+	}
 	var model string
-	vectors := make([][]float32, 0, len(chunks))
-	for i := 0; i < len(chunks); i += EmbedBatchCap {
-		end := min(i+EmbedBatchCap, len(chunks))
+	vectors := make([][]float32, 0, len(flat))
+	for i := 0; i < len(flat); i += EmbedBatchCap {
+		end := min(i+EmbedBatchCap, len(flat))
 		texts := make([]string, 0, end-i)
-		for _, ch := range chunks[i:end] {
-			texts = append(texts, ch.Text)
+		for _, fc := range flat[i:end] {
+			texts = append(texts, fc.child.Text)
 		}
 		m, vecs, err := s.Sidecar.Embed(ctx, texts)
 		if err != nil {
 			return err
 		}
-		model = m
+		if model == "" {
+			model = m
+		} else if m != model {
+			return &SidecarError{Code: "embedding_failed", Detail: "embedding model changed between batches", Retryable: true}
+		}
 		vectors = append(vectors, vecs...)
+	}
+	if len(vectors) != len(flat) {
+		return &SidecarError{Code: "embedding_failed", Detail: "vector count mismatch", Retryable: true}
 	}
 
 	extractedKey := fmt.Sprintf("sources/%s/extracted.json", src.ID.String())
@@ -193,39 +218,44 @@ func (s *Service) storeExtracted(ctx context.Context, src db.Source, extracted E
 		return fmt.Errorf("ingest: store extracted text: %w", err)
 	}
 
-	if err := s.Store.DeleteChunksBySource(ctx, src.ID); err != nil {
-		return err
-	}
-	for i, ch := range chunks {
-		if _, err := s.Store.CreateChunk(ctx, db.CreateChunkParams{
-			SourceID:       src.ID,
-			Position:       int32(i),
-			Text:           ch.Text,
-			Page:           pgtype.Int4{Int32: int32(ch.Page), Valid: true},
-			CharStart:      int32(ch.CharStart),
-			CharEnd:        int32(ch.CharEnd),
-			Embedding:      pgvector.NewVector(vectors[i]),
-			EmbeddingModel: pgtype.Text{String: model, Valid: model != ""},
-		}); err != nil {
-			return fmt.Errorf("ingest: insert chunk %d: %w", i, err)
-		}
-	}
-
 	title := src.Title
 	if title == "" {
 		title = extracted.Title
 	}
-	if _, err := s.Store.SetSourceIngested(ctx, db.SetSourceIngestedParams{
-		ID:               src.ID,
+	replaceChunks := make([]db.ReplaceSourceChunksChunk, len(chunks))
+	for i, parent := range chunks {
+		replaceChunks[i] = db.ReplaceSourceChunksChunk{
+			Position:  int32(i),
+			Text:      parent.Text,
+			Page:      pgtype.Int4{Int32: int32(parent.Page), Valid: true},
+			CharStart: int32(parent.CharStart),
+			CharEnd:   int32(parent.CharEnd),
+		}
+	}
+	for idx, fc := range flat {
+		replaceChunks[fc.parentIdx].Children = append(replaceChunks[fc.parentIdx].Children, db.ReplaceSourceChunksChild{
+			ChildIndex:     int32(fc.child.ChildIndex),
+			CharStart:      int32(fc.child.CharStart),
+			CharEnd:        int32(fc.child.CharEnd),
+			Embedding:      pgvector.NewVector(vectors[idx]),
+			EmbeddingModel: pgtype.Text{String: model, Valid: model != ""},
+		})
+	}
+	// One transaction replaces parents + children + ready metadata, so
+	// retries can never duplicate or half-replace a source's chunks.
+	if err := s.Store.ReplaceSourceChunks(ctx, db.ReplaceSourceChunksParams{
+		SourceID:         src.ID,
+		NotebookID:       src.NotebookID,
 		Title:            title,
 		PageCount:        int32(extracted.PageCount),
 		CharCount:        int32(len([]rune(full))),
 		EmbeddingModel:   pgtype.Text{String: model, Valid: model != ""},
 		ExtractedBlobKey: pgtype.Text{String: extractedKey, Valid: true},
+		Chunks:           replaceChunks,
 	}); err != nil {
-		return err
+		return fmt.Errorf("ingest: replace source chunks: %w", err)
 	}
-	s.logEvent(ctx, src, "source_ready", map[string]any{"chunks": len(chunks)})
+	s.logEvent(ctx, src, "source_ready", map[string]any{"chunks": len(chunks), "child_chunks": len(flat)})
 	s.maybeAutoSummarize(ctx, src)
 	return nil
 }

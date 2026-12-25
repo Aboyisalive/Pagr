@@ -1,8 +1,8 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
 
 -- name: CreateChunk :one
-INSERT INTO chunks (source_id, position, text, page, char_start, char_end, embedding, embedding_model)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO chunks (source_id, position, text, page, char_start, char_end)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- name: GetChunk :one
@@ -17,14 +17,8 @@ DELETE FROM chunks WHERE id = $1;
 -- name: DeleteChunksBySource :exec
 DELETE FROM chunks WHERE source_id = $1;
 
--- name: SearchChunksByVector :many
-SELECT *
-FROM chunks
-WHERE source_id = ANY(sqlc.arg('source_ids')::uuid[])
-  AND embedding IS NOT NULL
-ORDER BY embedding <=> sqlc.arg('query_embedding')::vector(384)
-LIMIT sqlc.arg('limit_count');
-
+-- Vector search runs over child embeddings (chunk_embeddings.sql);
+-- parents have no embedding column since migration 0010.
 -- name: SearchChunksByFullText :many
 SELECT c.*, ts_rank_cd(c.tsv, websearch_to_tsquery('english', sqlc.arg('query_text'))) AS search_rank
 FROM chunks c

@@ -178,7 +178,7 @@ func TestIntegrationMigrationsAndQueries(t *testing.T) {
 	require.NoError(t, migrations.Up(ctx, sqlDB))
 	version, err := migrations.Version(ctx, sqlDB)
 	require.NoError(t, err)
-	assert.Equal(t, int64(9), version)
+	assert.Equal(t, int64(10), version)
 
 	pool := newPool(t, dsn)
 	require.NoError(t, migrations.UpRiver(ctx, pool))
@@ -186,7 +186,8 @@ func TestIntegrationMigrationsAndQueries(t *testing.T) {
 	tables := tableNames(t, sqlDB)
 	for _, want := range []string{
 		"users", "sessions", "groups", "group_members", "notebooks",
-		"notebook_access", "sources", "chunks", "notes", "highlights",
+		"notebook_access", "sources", "chunks", "chunk_embeddings",
+		"notes", "highlights",
 		"chats", "messages", "outputs", "provider_connections", "events",
 		"river_job", "river_migration",
 	} {
@@ -205,7 +206,8 @@ func TestIntegrationMigrationsAndQueries(t *testing.T) {
 	for _, name := range remaining {
 		assert.NotContains(t, []string{
 			"users", "sessions", "groups", "group_members", "notebooks",
-			"notebook_access", "sources", "chunks", "notes", "highlights",
+			"notebook_access", "sources", "chunks", "chunk_embeddings",
+			"notes", "highlights",
 			"chats", "messages", "outputs", "provider_connections", "events",
 			"river_job",
 		}, name, "table %s should be gone after rollback", name)
@@ -329,17 +331,19 @@ func insertAndReadEveryTable(t *testing.T, ctx context.Context, q *db.Queries) {
 	require.NoError(t, err)
 	assert.Equal(t, "ready", source.Status)
 
-	embedding := make([]float32, 384)
-	embedding[0] = 1
+	// Parents carry no embedding since 0010; only children do.
+	basis := func(i int) []float32 {
+		v := make([]float32, 384)
+		v[i] = 1
+		return v
+	}
 	chunk1, err := q.CreateChunk(ctx, db.CreateChunkParams{
 		SourceID: source.ID, Position: 0,
 		Text:      "Photosynthesis converts sunlight into energy in plants.",
 		Page:      pgtype.Int4{Int32: 1, Valid: true},
 		CharStart: 0, CharEnd: 55,
-		Embedding: pgvector.NewVector(embedding), EmbeddingModel: text("test-model"),
 	})
 	require.NoError(t, err)
-	assert.Len(t, chunk1.Embedding.Slice(), 384)
 	require.True(t, chunk1.Tsv.Valid)
 	var lexemes []string
 	for _, lexeme := range chunk1.Tsv.Lexemes {
@@ -347,29 +351,150 @@ func insertAndReadEveryTable(t *testing.T, ctx context.Context, q *db.Queries) {
 	}
 	assert.Contains(t, lexemes, "photosynthesi")
 
-	embedding2 := make([]float32, 384)
-	embedding2[1] = 1
 	chunk2, err := q.CreateChunk(ctx, db.CreateChunkParams{
 		SourceID: source.ID, Position: 1,
 		Text:      "Mitochondria produce ATP for the cell.",
 		Page:      pgtype.Int4{Int32: 2, Valid: true},
 		CharStart: 56, CharEnd: 94,
-		Embedding: pgvector.NewVector(embedding2), EmbeddingModel: text("test-model"),
 	})
 	require.NoError(t, err)
 
 	gotChunk, err := q.GetChunk(ctx, chunk1.ID)
 	require.NoError(t, err)
 	assert.Equal(t, chunk1.ID, gotChunk.ID)
-	assert.InDelta(t, 1.0, gotChunk.Embedding.Slice()[0], 1e-6)
 
-	vectorHits, err := q.SearchChunksByVector(ctx, db.SearchChunksByVectorParams{
-		SourceIds:      []pgtype.UUID{source.ID},
-		QueryEmbedding: pgvector.NewVector(embedding), LimitCount: 10,
+	// Child embeddings: chunk1.x has two children, chunk2 one.
+	child1, err := q.CreateChunkEmbedding(ctx, db.CreateChunkEmbeddingParams{
+		ChunkID: chunk1.ID, SourceID: source.ID, NotebookID: notebook.ID,
+		ChildIndex: 0, CharStart: 0, CharEnd: 27,
+		Embedding: pgvector.NewVector(basis(0)), EmbeddingModel: text("test-model"),
 	})
 	require.NoError(t, err)
-	require.NotEmpty(t, vectorHits)
-	assert.Equal(t, chunk1.ID, vectorHits[0].ID)
+	assert.Len(t, child1.Embedding.Slice(), 384)
+	_, err = q.CreateChunkEmbedding(ctx, db.CreateChunkEmbeddingParams{
+		ChunkID: chunk1.ID, SourceID: source.ID, NotebookID: notebook.ID,
+		ChildIndex: 1, CharStart: 28, CharEnd: 55,
+		Embedding: pgvector.NewVector(basis(1)), EmbeddingModel: text("test-model"),
+	})
+	require.NoError(t, err)
+	_, err = q.CreateChunkEmbedding(ctx, db.CreateChunkEmbeddingParams{
+		ChunkID: chunk2.ID, SourceID: source.ID, NotebookID: notebook.ID,
+		ChildIndex: 0, CharStart: 56, CharEnd: 94,
+		Embedding: pgvector.NewVector(basis(1)), EmbeddingModel: text("test-model"),
+	})
+	require.NoError(t, err)
+	childrenOf1, err := q.ListChunkEmbeddingsByChunk(ctx, chunk1.ID)
+	require.NoError(t, err)
+	assert.Len(t, childrenOf1, 2)
+
+	// Retrieval helper query: dedupes to parents (chunk1 once, best
+	// child wins), ordered by the best child's distance.
+	vectorHits, err := q.SearchParentChunksByVector(ctx, db.SearchParentChunksByVectorParams{
+		LimitCount: 10, QueryEmbedding: pgvector.NewVector(basis(0)),
+		NotebookID: notebook.ID, SourceIds: []pgtype.UUID{},
+	})
+	require.NoError(t, err)
+	require.Len(t, vectorHits, 2, "parents deduped: chunk1 once despite two children")
+	assert.Equal(t, chunk1.ID, vectorHits[0].ChunkID)
+	assert.Equal(t, child1.ID, vectorHits[0].ChildID)
+	assert.Equal(t, int32(0), vectorHits[0].ChildIndex)
+	assert.Equal(t, int32(0), vectorHits[0].ChildCharStart)
+	assert.InDelta(t, 0.0, vectorHits[0].Distance, 1e-6)
+	assert.Equal(t, chunk2.ID, vectorHits[1].ChunkID)
+
+	// Disabled sources are excluded even with an exact-match child.
+	disabledSource, err := q.CreateSource(ctx, db.CreateSourceParams{
+		NotebookID: notebook.ID, Type: "text", Title: "Disabled",
+		Status: "ready", KeyTopics: []byte(`[]`), EmbeddingModel: text("test-model"),
+	})
+	require.NoError(t, err)
+	_, err = q.SetSourceEnabled(ctx, db.SetSourceEnabledParams{ID: disabledSource.ID, Enabled: false})
+	require.NoError(t, err)
+	disabledChunk, err := q.CreateChunk(ctx, db.CreateChunkParams{
+		SourceID: disabledSource.ID, Position: 0, Text: "Disabled exact match text.",
+		CharStart: 0, CharEnd: 27,
+	})
+	require.NoError(t, err)
+	_, err = q.CreateChunkEmbedding(ctx, db.CreateChunkEmbeddingParams{
+		ChunkID: disabledChunk.ID, SourceID: disabledSource.ID, NotebookID: notebook.ID,
+		ChildIndex: 0, CharStart: 0, CharEnd: 27,
+		Embedding: pgvector.NewVector(basis(0)), EmbeddingModel: text("test-model"),
+	})
+	require.NoError(t, err)
+	vectorHits, err = q.SearchParentChunksByVector(ctx, db.SearchParentChunksByVectorParams{
+		LimitCount: 10, QueryEmbedding: pgvector.NewVector(basis(0)),
+		NotebookID: notebook.ID, SourceIds: []pgtype.UUID{},
+	})
+	require.NoError(t, err)
+	require.Len(t, vectorHits, 2, "disabled source must not leak into results")
+	for _, hit := range vectorHits {
+		assert.NotEqual(t, disabledSource.ID, hit.SourceID)
+	}
+
+	// Other notebooks are excluded by the denormalized notebook_id.
+	otherNotebook, err := q.CreateNotebook(ctx, db.CreateNotebookParams{
+		OwnerID: alice.ID, Title: "Other", Instructions: "",
+		OutputLanguage: "en", AccessMode: "invite_only",
+	})
+	require.NoError(t, err)
+	otherSource, err := q.CreateSource(ctx, db.CreateSourceParams{
+		NotebookID: otherNotebook.ID, Type: "text", Title: "Other source",
+		Status: "ready", KeyTopics: []byte(`[]`), EmbeddingModel: text("test-model"),
+	})
+	require.NoError(t, err)
+	otherChunk, err := q.CreateChunk(ctx, db.CreateChunkParams{
+		SourceID: otherSource.ID, Position: 0, Text: "Other notebook exact match.",
+		CharStart: 0, CharEnd: 28,
+	})
+	require.NoError(t, err)
+	_, err = q.CreateChunkEmbedding(ctx, db.CreateChunkEmbeddingParams{
+		ChunkID: otherChunk.ID, SourceID: otherSource.ID, NotebookID: otherNotebook.ID,
+		ChildIndex: 0, CharStart: 0, CharEnd: 28,
+		Embedding: pgvector.NewVector(basis(0)), EmbeddingModel: text("test-model"),
+	})
+	require.NoError(t, err)
+	vectorHits, err = q.SearchParentChunksByVector(ctx, db.SearchParentChunksByVectorParams{
+		LimitCount: 10, QueryEmbedding: pgvector.NewVector(basis(0)),
+		NotebookID: notebook.ID, SourceIds: []pgtype.UUID{},
+	})
+	require.NoError(t, err)
+	assert.Len(t, vectorHits, 2, "other notebook must not leak into results")
+	vectorHits, err = q.SearchParentChunksByVector(ctx, db.SearchParentChunksByVectorParams{
+		LimitCount: 10, QueryEmbedding: pgvector.NewVector(basis(0)),
+		NotebookID: otherNotebook.ID, SourceIds: []pgtype.UUID{otherSource.ID},
+	})
+	require.NoError(t, err)
+	require.Len(t, vectorHits, 1)
+	assert.Equal(t, otherChunk.ID, vectorHits[0].ChunkID)
+
+	// Atomic replace: old parents/children are swapped wholesale.
+	oldChunk1ID := chunk1.ID
+	require.NoError(t, q.ReplaceSourceChunks(ctx, db.ReplaceSourceChunksParams{
+		SourceID: source.ID, NotebookID: notebook.ID, Title: "Cells paper v2",
+		PageCount: 3, CharCount: 94, EmbeddingModel: text("test-model"),
+		ExtractedBlobKey: text("sources/x/extracted.json"),
+		Chunks: []db.ReplaceSourceChunksChunk{
+			{Position: 0, Text: chunk1.Text, Page: pgtype.Int4{Int32: 1, Valid: true},
+				CharStart: 0, CharEnd: 55, Children: []db.ReplaceSourceChunksChild{
+					{ChildIndex: 0, CharStart: 0, CharEnd: 55, Embedding: pgvector.NewVector(basis(0)), EmbeddingModel: text("test-model")},
+				}},
+			{Position: 1, Text: chunk2.Text, Page: pgtype.Int4{Int32: 2, Valid: true},
+				CharStart: 56, CharEnd: 94, Children: []db.ReplaceSourceChunksChild{
+					{ChildIndex: 0, CharStart: 56, CharEnd: 94, Embedding: pgvector.NewVector(basis(1)), EmbeddingModel: text("test-model")},
+				}},
+		},
+	}))
+	replacedChunks, err := q.ListChunksBySource(ctx, source.ID)
+	require.NoError(t, err)
+	require.Len(t, replacedChunks, 2)
+	assert.NotEqual(t, oldChunk1ID, replacedChunks[0].ID, "replace must recreate parents, not append")
+	replacedChildren, err := q.ListChunkEmbeddingsBySource(ctx, source.ID)
+	require.NoError(t, err)
+	assert.Len(t, replacedChildren, 2, "old children (3) replaced by new children (2)")
+	replacedSource, err := q.GetSource(ctx, source.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "ready", replacedSource.Status)
+	assert.Equal(t, "Cells paper v2", replacedSource.Title)
 
 	ftsHits, err := q.SearchChunksByFullText(ctx, db.SearchChunksByFullTextParams{
 		SourceIds: []pgtype.UUID{source.ID}, QueryText: "mitochondria ATP", LimitCount: 10,
@@ -449,4 +574,25 @@ func insertAndReadEveryTable(t *testing.T, ctx context.Context, q *db.Queries) {
 	}
 	assert.Contains(t, types, "note_created")
 	assert.Contains(t, types, "chat_message_sent")
+
+	// Cascade: deleting a chunk removes only its child embeddings;
+	// deleting the source removes every chunk and child.
+	currentChunks, err := q.ListChunksBySource(ctx, source.ID)
+	require.NoError(t, err)
+	require.Len(t, currentChunks, 2)
+	require.NoError(t, q.DeleteChunk(ctx, currentChunks[0].ID))
+	orphanChildren, err := q.ListChunkEmbeddingsByChunk(ctx, currentChunks[0].ID)
+	require.NoError(t, err)
+	assert.Empty(t, orphanChildren, "child embeddings must cascade with their chunk")
+	remainingChildren, err := q.ListChunkEmbeddingsBySource(ctx, source.ID)
+	require.NoError(t, err)
+	assert.Len(t, remainingChildren, 1)
+
+	require.NoError(t, q.DeleteSource(ctx, source.ID))
+	chunksAfterDelete, err := q.ListChunksBySource(ctx, source.ID)
+	require.NoError(t, err)
+	assert.Empty(t, chunksAfterDelete)
+	childrenAfterDelete, err := q.ListChunkEmbeddingsBySource(ctx, source.ID)
+	require.NoError(t, err)
+	assert.Empty(t, childrenAfterDelete, "child embeddings must cascade with their source")
 }

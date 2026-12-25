@@ -24,8 +24,8 @@ sql:
               import: "github.com/jackc/pgx/v5/pgtype"
               type: "TSVector"
           # pgvector columns use pgvector-go (registered on the pool in
-          # internal/db/pool.go).
-          - column: "chunks.embedding"
+          # internal/db/pool.go). Since 0010 only children carry vectors.
+          - column: "chunk_embeddings.embedding"
             go_type:
               import: "github.com/pgvector/pgvector-go"
               type: "Vector"

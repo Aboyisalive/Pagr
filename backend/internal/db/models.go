@@ -19,16 +19,27 @@ type Chat struct {
 }
 
 type Chunk struct {
+	ID        pgtype.UUID        `json:"id"`
+	SourceID  pgtype.UUID        `json:"source_id"`
+	Position  int32              `json:"position"`
+	Text      string             `json:"text"`
+	Page      pgtype.Int4        `json:"page"`
+	CharStart int32              `json:"char_start"`
+	CharEnd   int32              `json:"char_end"`
+	Tsv       pgtype.TSVector    `json:"tsv"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type ChunkEmbedding struct {
 	ID             pgtype.UUID        `json:"id"`
+	ChunkID        pgtype.UUID        `json:"chunk_id"`
 	SourceID       pgtype.UUID        `json:"source_id"`
-	Position       int32              `json:"position"`
-	Text           string             `json:"text"`
-	Page           pgtype.Int4        `json:"page"`
+	NotebookID     pgtype.UUID        `json:"notebook_id"`
+	ChildIndex     int32              `json:"child_index"`
 	CharStart      int32              `json:"char_start"`
 	CharEnd        int32              `json:"char_end"`
 	Embedding      pgvector_go.Vector `json:"embedding"`
 	EmbeddingModel pgtype.Text        `json:"embedding_model"`
-	Tsv            pgtype.TSVector    `json:"tsv"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
