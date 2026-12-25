@@ -148,6 +148,22 @@ type ProviderConnection struct {
 	Status        string             `json:"status"`
 }
 
+type ProviderOauthState struct {
+	ID              pgtype.UUID        `json:"id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	SessionID       pgtype.UUID        `json:"session_id"`
+	Provider        string             `json:"provider"`
+	StateHash       string             `json:"state_hash"`
+	CodeVerifierEnc []byte             `json:"code_verifier_enc"`
+	VerifierNonce   []byte             `json:"verifier_nonce"`
+	VerifierKeyID   string             `json:"verifier_key_id"`
+	NonceHash       pgtype.Text        `json:"nonce_hash"`
+	RedirectUri     pgtype.Text        `json:"redirect_uri"`
+	ClientID        pgtype.Text        `json:"client_id"`
+	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
 type Session struct {
 	ID        pgtype.UUID        `json:"id"`
 	UserID    pgtype.UUID        `json:"user_id"`
