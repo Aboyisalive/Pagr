@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -38,9 +40,14 @@ type ConnectionQuerier interface {
 	ListProviderConnectionsByUser(ctx context.Context, userID pgtype.UUID) ([]db.ProviderConnection, error)
 	DeleteProviderConnection(ctx context.Context, id pgtype.UUID) error
 	TouchProviderConnection(ctx context.Context, id pgtype.UUID) (db.ProviderConnection, error)
+	UpdateProviderConnection(ctx context.Context, arg db.UpdateProviderConnectionParams) (db.ProviderConnection, error)
 	UpdateProviderConnectionStatus(ctx context.Context, arg db.UpdateProviderConnectionStatusParams) (db.ProviderConnection, error)
 	CountProviderCallsToday(ctx context.Context, userID pgtype.UUID) (db.CountProviderCallsTodayRow, error)
 	CreateEvent(ctx context.Context, arg db.CreateEventParams) (db.Event, error)
+	// Phase 3B OAuth pending-flow storage (see oauth.go).
+	CreateProviderOAuthState(ctx context.Context, arg db.CreateProviderOAuthStateParams) (db.ProviderOauthState, error)
+	ConsumeProviderOAuthState(ctx context.Context, stateHash string) (db.ProviderOauthState, error)
+	DeleteExpiredProviderOAuthStates(ctx context.Context, expiresAt pgtype.Timestamptz) error
 }
 
 // ConnectionOptions customises a ConnectionService (tests inject a fake
@@ -50,6 +57,21 @@ type ConnectionOptions struct {
 	MetaBaseURL     string
 	ProviderFactory func(cfg Config) (Provider, error)
 	Logger          *slog.Logger
+	// Phase 3B OAuth configuration. Empty endpoints fall back to the
+	// verified production defaults in oauth.go; tests point them at
+	// fixture servers. ChatGPT fields gate the Sign in with ChatGPT
+	// flow behind ChatGPTEnabled.
+	OpenRouterCallbackURL string
+	OpenRouterAuthURL     string
+	OpenRouterTokenURL    string
+	ChatGPTEnabled        bool
+	ChatGPTCallbackURL    string
+	ChatGPTHostID         string
+	ChatGPTAuthorizeURL   string
+	ChatGPTTokenURL       string
+	ChatGPTJWKSURL        string
+	ChatGPTIssuer         string
+	OAuthHTTPClient       *http.Client
 }
 
 // ConnectionService owns provider_connections lifecycle: create (API key
@@ -64,6 +86,25 @@ type ConnectionService struct {
 	metaBase string
 	factory  func(cfg Config) (Provider, error)
 	logger   *slog.Logger
+	// Phase 3B OAuth state (see oauth.go). oauthHTTPClient is the
+	// client for token-exchange and JWKS requests to the fixed
+	// provider endpoints; defaults to the SSRF-safe client.
+	openRouterCallbackURL string
+	openRouterAuthURL     string
+	openRouterTokenURL    string
+	chatgptEnabled        bool
+	chatgptCallbackURL    string
+	chatgptHostID         string
+	chatgptAuthorizeURL   string
+	chatgptTokenURL       string
+	chatgptJWKSURL        string
+	chatgptIssuer         string
+	oauthHTTPClient       *http.Client
+	nowFn                 func() time.Time
+	// refreshLocks serialises ChatGPT token refreshes per connection
+	// (AI plan section 6) so the rotating refresh token is never
+	// spent twice by concurrent resolves in this process.
+	refreshLocks sync.Map // string (connection UUID) -> *sync.Mutex
 }
 
 // NewConnectionService builds the service. q or cipher may be nil only
@@ -77,12 +118,27 @@ func NewConnectionService(q ConnectionQuerier, cipher Cipher, opts ConnectionOpt
 	if metaBase == "" {
 		metaBase = MetaBaseURL
 	}
+	oauthClient := opts.OAuthHTTPClient
+	if oauthClient == nil {
+		oauthClient = SafeHTTPClient(guard)
+	}
 	svc := &ConnectionService{
-		q:        q,
-		cipher:   cipher,
-		guard:    guard,
-		metaBase: metaBase,
-		logger:   opts.Logger,
+		q:                     q,
+		cipher:                cipher,
+		guard:                 guard,
+		metaBase:              metaBase,
+		logger:                opts.Logger,
+		openRouterCallbackURL: strings.TrimSpace(opts.OpenRouterCallbackURL),
+		openRouterAuthURL:     firstNonEmpty(opts.OpenRouterAuthURL, DefaultOpenRouterAuthURL),
+		openRouterTokenURL:    firstNonEmpty(opts.OpenRouterTokenURL, DefaultOpenRouterTokenURL),
+		chatgptEnabled:        opts.ChatGPTEnabled,
+		chatgptCallbackURL:    strings.TrimSpace(opts.ChatGPTCallbackURL),
+		chatgptHostID:         strings.TrimSpace(opts.ChatGPTHostID),
+		chatgptAuthorizeURL:   firstNonEmpty(opts.ChatGPTAuthorizeURL, DefaultChatGPTAuthorizeURL),
+		chatgptTokenURL:       firstNonEmpty(opts.ChatGPTTokenURL, DefaultChatGPTTokenURL),
+		chatgptJWKSURL:        firstNonEmpty(opts.ChatGPTJWKSURL, DefaultChatGPTJWKSURL),
+		chatgptIssuer:         firstNonEmpty(opts.ChatGPTIssuer, DefaultChatGPTIssuer),
+		oauthHTTPClient:       oauthClient,
 	}
 	if opts.ProviderFactory != nil {
 		svc.factory = opts.ProviderFactory
@@ -161,6 +217,13 @@ func viewOf(row db.ProviderConnection, credentialLast4 string) ConnectionView {
 // yield "" (the row still lists, without leaking anything).
 func (s *ConnectionService) last4For(row db.ProviderConnection) string {
 	if s == nil || s.cipher == nil || len(row.CredentialEnc) == 0 {
+		return ""
+	}
+	if ConnectionKind(row.Kind) == ConnectionChatGPTPlan {
+		// The stored credential is an encrypted JSON token bundle;
+		// its tail is not a user-recognisable mask (and would hint
+		// at the rotating refresh token), so list views show no
+		// credential hint for ChatGPT connections.
 		return ""
 	}
 	plain, err := s.cipher.Decrypt(row.KeyID, row.CredentialEnc, row.Nonce)
@@ -350,6 +413,12 @@ func (s *ConnectionService) Resolve(ctx context.Context, userID, id pgtype.UUID)
 			Code:    ErrUnsupportedRequest,
 			Message: "connection is disabled",
 		}
+	}
+	if ConnectionKind(row.Kind) == ConnectionChatGPTPlan {
+		// ChatGPT credentials are a token bundle whose access token
+		// expires about hourly; resolveChatGPT refreshes under a
+		// per-connection lock when needed (Phase 3B, oauth.go).
+		return s.resolveChatGPT(ctx, userID, row)
 	}
 	plain, err := s.cipher.DecryptString(row.KeyID, row.CredentialEnc, row.Nonce)
 	if err != nil {

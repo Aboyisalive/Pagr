@@ -30,13 +30,17 @@ func testUUID(fill byte) pgtype.UUID {
 type fakeConnectionQuerier struct {
 	mu        sync.Mutex
 	rows      map[string]db.ProviderConnection
+	oauthRows map[string]db.ProviderOauthState // by state_hash
 	events    []db.CreateEventParams
 	usageRow  db.CountProviderCallsTodayRow
 	createErr error
 }
 
 func newFakeConnectionQuerier() *fakeConnectionQuerier {
-	return &fakeConnectionQuerier{rows: map[string]db.ProviderConnection{}}
+	return &fakeConnectionQuerier{
+		rows:      map[string]db.ProviderConnection{},
+		oauthRows: map[string]db.ProviderOauthState{},
+	}
 }
 
 func (f *fakeConnectionQuerier) CreateProviderConnection(_ context.Context, arg db.CreateProviderConnectionParams) (db.ProviderConnection, error) {
@@ -109,6 +113,72 @@ func (f *fakeConnectionQuerier) UpdateProviderConnectionStatus(_ context.Context
 	row.Status = arg.Status
 	f.rows[arg.ID.String()] = row
 	return row, nil
+}
+
+func (f *fakeConnectionQuerier) UpdateProviderConnection(_ context.Context, arg db.UpdateProviderConnectionParams) (db.ProviderConnection, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	row, ok := f.rows[arg.ID.String()]
+	if !ok {
+		return db.ProviderConnection{}, pgx.ErrNoRows
+	}
+	row.Kind = arg.Kind
+	row.Adapter = arg.Adapter
+	row.BaseUrl = arg.BaseUrl
+	row.DefaultModel = arg.DefaultModel
+	row.CredentialEnc = arg.CredentialEnc
+	row.Nonce = arg.Nonce
+	row.KeyID = arg.KeyID
+	row.Label = arg.Label
+	row.Meta = arg.Meta
+	row.Status = arg.Status
+	row.UpdatedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
+	f.rows[arg.ID.String()] = row
+	return row, nil
+}
+
+func (f *fakeConnectionQuerier) CreateProviderOAuthState(_ context.Context, arg db.CreateProviderOAuthStateParams) (db.ProviderOauthState, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	row := db.ProviderOauthState{
+		ID:              testUUID(byte(len(f.oauthRows) + 40)),
+		UserID:          arg.UserID,
+		SessionID:       arg.SessionID,
+		Provider:        arg.Provider,
+		StateHash:       arg.StateHash,
+		CodeVerifierEnc: arg.CodeVerifierEnc,
+		VerifierNonce:   arg.VerifierNonce,
+		VerifierKeyID:   arg.VerifierKeyID,
+		NonceHash:       arg.NonceHash,
+		RedirectUri:     arg.RedirectUri,
+		ClientID:        arg.ClientID,
+		ExpiresAt:       arg.ExpiresAt,
+		CreatedAt:       pgtype.Timestamptz{Time: time.Now(), Valid: true},
+	}
+	f.oauthRows[row.StateHash] = row
+	return row, nil
+}
+
+func (f *fakeConnectionQuerier) ConsumeProviderOAuthState(_ context.Context, stateHash string) (db.ProviderOauthState, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	row, ok := f.oauthRows[stateHash]
+	if !ok {
+		return db.ProviderOauthState{}, pgx.ErrNoRows
+	}
+	delete(f.oauthRows, stateHash)
+	return row, nil
+}
+
+func (f *fakeConnectionQuerier) DeleteExpiredProviderOAuthStates(_ context.Context, expiresAt pgtype.Timestamptz) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for hash, row := range f.oauthRows {
+		if row.ExpiresAt.Valid && !row.ExpiresAt.Time.After(expiresAt.Time) {
+			delete(f.oauthRows, hash)
+		}
+	}
+	return nil
 }
 
 func (f *fakeConnectionQuerier) CountProviderCallsToday(_ context.Context, _ pgtype.UUID) (db.CountProviderCallsTodayRow, error) {
