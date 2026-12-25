@@ -42,11 +42,13 @@ WITH best_child AS (
            OR ce.source_id = ANY(sqlc.arg('source_ids')::uuid[]))
     ORDER BY ce.chunk_id, ce.embedding <=> sqlc.arg('query_embedding')::vector(384)
 )
-SELECT c.id AS chunk_id, c.source_id, c.position, c.text, c.page,
+SELECT c.id AS chunk_id, c.source_id, s.title AS source_title,
+       c.position, c.text, c.page,
        c.char_start, c.char_end,
        b.child_id, b.child_index, b.child_char_start, b.child_char_end,
        b.distance, b.embedding_model
 FROM best_child b
 JOIN chunks c ON c.id = b.chunk_id
+JOIN sources s ON s.id = c.source_id
 ORDER BY b.distance ASC, c.source_id, c.position
 LIMIT sqlc.arg('limit_count');
