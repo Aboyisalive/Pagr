@@ -108,30 +108,27 @@ func MapHTTPError(status int, retryAfter string, body string) *ProviderError {
 		StatusCode: status,
 		Message:    upstreamMessage(status, body),
 	}
-	switch {
-	case status == http.StatusUnauthorized:
+	switch status {
+	case http.StatusUnauthorized:
 		pe.Code = ErrAuthFailed
-	case status == http.StatusPaymentRequired:
+	case http.StatusPaymentRequired:
 		pe.Code = ErrNoCredits
-	case status == http.StatusForbidden:
+	case http.StatusForbidden:
 		if mentionsRegion(lower) {
 			pe.Code = ErrRegionBlocked
 		} else {
 			pe.Code = ErrAuthFailed
 		}
-	case status == http.StatusNotFound:
+	case http.StatusNotFound:
 		pe.Code = ErrModelUnavailable
-	case status == http.StatusBadRequest:
+	case http.StatusBadRequest:
 		pe.Code = ErrUnsupportedRequest
-	case status == http.StatusTooManyRequests:
+	case http.StatusTooManyRequests:
 		pe.Code = ErrRateLimited
 		pe.RetryAfter = retryAfterDuration(retryAfter)
 	default:
 		// 5xx and anything unexpected: treat as an upstream failure.
 		pe.Code = ErrUpstreamError
-		if status == http.StatusTooManyRequests {
-			pe.RetryAfter = retryAfterDuration(retryAfter)
-		}
 	}
 	if pe.Code == ErrRateLimited && pe.RetryAfter == 0 {
 		pe.RetryAfter = 1 * time.Second

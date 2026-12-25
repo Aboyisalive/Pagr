@@ -122,7 +122,7 @@ func (g *SSRFGuard) ValidateURL(ctx context.Context, raw string) (*url.URL, erro
 	case "https":
 		// ok for any host passing the IP checks below
 	case "http":
-		if !(g.AllowHTTPToLoopback && isLoopbackHost(host)) {
+		if !g.AllowHTTPToLoopback || !isLoopbackHost(host) {
 			return nil, fmt.Errorf("%w: https is required for remote hosts", ErrSSRFBlocked)
 		}
 	default:

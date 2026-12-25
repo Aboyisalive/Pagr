@@ -126,7 +126,7 @@ func TestIntegrationConnections(t *testing.T) {
 	// Bob cannot see, test, or delete Alice's connection (404s).
 	code, _ = bob.do(http.MethodGet, "/api/v1/connections", "")
 	require.Equal(t, http.StatusOK, code)
-	code, body = bob.do(http.MethodGet, "/api/v1/connections/"+conn.ID+"/models", "")
+	code, _ = bob.do(http.MethodGet, "/api/v1/connections/"+conn.ID+"/models", "")
 	assert.Equal(t, http.StatusNotFound, code)
 	code, _ = bob.do(http.MethodPost, "/api/v1/connections/"+conn.ID+"/test", "")
 	assert.Equal(t, http.StatusNotFound, code)
