@@ -1,0 +1,1 @@
+{"object":"list","data":[{"id":"test-model","object":"model","created":1700000000},{"id":"vendor/free-model:free","object":"model","created":1700000000,"pricing":{"prompt":"0","completion":"0"}},{"id":"openrouter/free","object":"model","created":1700000000,"pricing":{"prompt":"0","completion":"0"}}]}
