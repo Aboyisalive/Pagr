@@ -32,23 +32,25 @@ const (
 
 // Defaults mirror .env.example / build plan section 11.
 const (
-	defaultEnv           = EnvDev
-	defaultHTTPAddr      = ":8080"
-	defaultBaseURL       = "http://localhost:5173"
-	defaultDatabaseURL   = "postgres://pagr:pagr@postgres:5432/pagr?sslmode=disable"
-	defaultSessionCookie = "pagr_session"
-	defaultSidecarURL    = "http://sidecar:8000"
-	defaultBlobDriver    = BlobDriverLocal
-	defaultBlobPath      = "/data/blobs"
-	defaultMaxPDFMB      = 25
-	defaultCallbackURL   = "http://localhost:5173/settings/connections/openrouter"
-	defaultRetrievalMin  = 0.02
-	defaultLogLevel      = "info"
-	defaultArgon2Memory  = 64 * 1024 // KiB (64 MiB), build plan Phase 2
-	defaultArgon2Iter    = 3
-	defaultArgon2Par     = 2
-	defaultSessionTTL    = 30 * 24 * time.Hour
-	masterKeyBytes       = 32
+	defaultEnv             = EnvDev
+	defaultHTTPAddr        = ":8080"
+	defaultBaseURL         = "http://localhost:5173"
+	defaultDatabaseURL     = "postgres://pagr:pagr@postgres:5432/pagr?sslmode=disable"
+	defaultSessionCookie   = "pagr_session"
+	defaultSidecarURL      = "http://sidecar:8000"
+	defaultBlobDriver      = BlobDriverLocal
+	defaultBlobPath        = "/data/blobs"
+	defaultMaxPDFMB        = 25
+	defaultCallbackURL     = "http://localhost:5173/settings/connections/openrouter"
+	defaultChatGPTCallback = "http://localhost:5173/settings/connections/chatgpt"
+	defaultMetaBaseURL     = "https://api.meta.ai/v1"
+	defaultRetrievalMin    = 0.02
+	defaultLogLevel        = "info"
+	defaultArgon2Memory    = 64 * 1024 // KiB (64 MiB), build plan Phase 2
+	defaultArgon2Iter      = 3
+	defaultArgon2Par       = 2
+	defaultSessionTTL      = 30 * 24 * time.Hour
+	masterKeyBytes         = 32
 )
 
 // Config is the validated runtime configuration.
@@ -69,12 +71,19 @@ type Config struct {
 	S3SecretKey           string
 	MaxPDFMB              int
 	OpenRouterCallbackURL string
-	RetrievalMinScore     float64
-	LogLevel              string
-	Argon2MemoryKiB       uint32
-	Argon2Iterations      uint32
-	Argon2Parallelism     uint32
-	SessionTTL            time.Duration
+	// Phase 3 provider settings (build plan section 11). The ChatGPT
+	// fields gate the Phase 3B sign-in flow; MetaBaseURL is the preset
+	// base for Meta connections.
+	ChatGPTSIWCEnabled bool
+	ChatGPTCallbackURL string
+	ChatGPTHostID      string
+	MetaBaseURL        string
+	RetrievalMinScore  float64
+	LogLevel           string
+	Argon2MemoryKiB    uint32
+	Argon2Iterations   uint32
+	Argon2Parallelism  uint32
+	SessionTTL         time.Duration
 }
 
 // IsDev reports whether the environment is dev.
@@ -115,10 +124,11 @@ func (c *Config) CORSOrigin() string {
 // database password are never included.
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s blob_driver=%s blob_path=%s s3_bucket=%s max_pdf_mb=%d openrouter_callback_url=%s retrieval_min_score=%g log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s",
+		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s blob_driver=%s blob_path=%s s3_bucket=%s max_pdf_mb=%d openrouter_callback_url=%s chatgpt_siwc_enabled=%t chatgpt_callback_url=%s chatgpt_host_id=%s meta_base_url=%s retrieval_min_score=%g log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s",
 		c.Env, c.HTTPAddr, c.BaseURL, redactURL(c.DatabaseURL), keyStatus(c.MasterKey),
 		c.SessionCookieName, c.SidecarURL, secretStatus(c.SidecarSecret),
 		c.BlobDriver, c.BlobPath, c.S3Bucket, c.MaxPDFMB, c.OpenRouterCallbackURL,
+		c.ChatGPTSIWCEnabled, c.ChatGPTCallbackURL, secretStatus(c.ChatGPTHostID), c.MetaBaseURL,
 		c.RetrievalMinScore, c.LogLevel, c.Argon2MemoryKiB, c.Argon2Iterations,
 		c.Argon2Parallelism, c.SessionTTL,
 	)
@@ -191,7 +201,19 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 		S3SecretKey:       getRaw("PAGR_S3_SECRET_KEY"),
 		OpenRouterCallbackURL: strings.TrimSuffix(
 			get("PAGR_OPENROUTER_CALLBACK_URL", defaultCallbackURL), "/"),
-		LogLevel: get("PAGR_LOG_LEVEL", defaultLogLevel),
+		ChatGPTCallbackURL: strings.TrimSuffix(
+			get("PAGR_CHATGPT_CALLBACK_URL", defaultChatGPTCallback), "/"),
+		ChatGPTHostID: strings.TrimSpace(getRaw("PAGR_CHATGPT_HOST_ID")),
+		MetaBaseURL:   strings.TrimSuffix(get("PAGR_META_BASE_URL", defaultMetaBaseURL), "/"),
+		LogLevel:      get("PAGR_LOG_LEVEL", defaultLogLevel),
+	}
+
+	if raw := get("PAGR_CHATGPT_SIWC_ENABLED", "false"); raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("PAGR_CHATGPT_SIWC_ENABLED: %q is not a boolean", raw)
+		}
+		cfg.ChatGPTSIWCEnabled = enabled
 	}
 
 	if raw := getRaw("PAGR_MASTER_KEY"); raw != "" {
@@ -283,6 +305,14 @@ func (c *Config) validate(databaseURLSet bool) error {
 		if err := validateURL("PAGR_OPENROUTER_CALLBACK_URL", c.OpenRouterCallbackURL); err != nil {
 			return err
 		}
+	}
+	if c.ChatGPTCallbackURL != "" {
+		if err := validateURL("PAGR_CHATGPT_CALLBACK_URL", c.ChatGPTCallbackURL); err != nil {
+			return err
+		}
+	}
+	if err := validateURL("PAGR_META_BASE_URL", c.MetaBaseURL); err != nil {
+		return err
 	}
 	if err := validateDatabaseURL(c.DatabaseURL); err != nil {
 		return err
