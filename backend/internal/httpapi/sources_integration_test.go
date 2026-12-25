@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,6 +34,22 @@ func (f *fakeEnqueuer) EnqueueIngest(_ context.Context, id pgtype.UUID) error {
 	f.ingested = append(f.ingested, id.String())
 	return nil
 }
+func (f *fakeEnqueuer) EnqueueIngestTx(_ context.Context, _ pgx.Tx, id pgtype.UUID) error {
+	f.ingested = append(f.ingested, id.String())
+	return nil
+}
+
+// failingBlobstore fails every Put, to prove source creation leaves no
+// orphaned queued row when the blob store fails.
+type failingBlobstore struct{}
+
+func (failingBlobstore) Put(context.Context, string, io.Reader) (int64, error) {
+	return 0, io.ErrClosedPipe
+}
+func (failingBlobstore) Get(context.Context, string) (io.ReadCloser, error) {
+	return nil, io.ErrClosedPipe
+}
+func (failingBlobstore) Delete(context.Context, string) error { return nil }
 func (f *fakeEnqueuer) EnqueueSummarize(_ context.Context, id, _ pgtype.UUID) error {
 	f.summarized = append(f.summarized, id.String())
 	return nil
@@ -170,6 +187,33 @@ func TestIntegrationSources(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(body, &ytSrc))
 	assert.Len(t, enq.ingested, 3)
+
+	// Atomic create: a blob-store failure must leave no orphaned
+	// queued source row (and enqueue nothing).
+	badRouter := httpapi.NewRouter(httpapi.Options{
+		Logger:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+		DB:            pool,
+		Pool:          pool,
+		AllowedOrigin: "http://localhost:5173",
+		PasswordParams: auth.PasswordParams{
+			MemoryKiB: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32,
+		},
+		SessionTTL: time.Hour,
+		Blobs:      failingBlobstore{},
+		Enqueuer:   enq,
+	})
+	badAlice := &client{t: t, router: badRouter, cookie: alice.cookie}
+	var sourceCount int
+	require.NoError(t, pool.QueryRow(ctx,
+		"SELECT count(*) FROM sources WHERE notebook_id=$1::uuid", nb.ID).Scan(&sourceCount))
+	code, _ = badAlice.doMultipart(sourcesPath,
+		map[string]string{"type": "text", "title": "Doomed", "text": "never stored"}, "", nil)
+	assert.Equal(t, http.StatusInternalServerError, code)
+	var sourceCountAfter int
+	require.NoError(t, pool.QueryRow(ctx,
+		"SELECT count(*) FROM sources WHERE notebook_id=$1::uuid", nb.ID).Scan(&sourceCountAfter))
+	assert.Equal(t, sourceCount, sourceCountAfter, "blob failure must not leave an orphaned queued row")
+	assert.Len(t, enq.ingested, 3, "blob failure must not enqueue ingestion")
 
 	// Bob: 404 everywhere.
 	code, _ = bob.do(http.MethodPost, "/api/v1/auth/signup",

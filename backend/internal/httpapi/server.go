@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -92,9 +93,12 @@ type Options struct {
 }
 
 // IngestEnqueuer queues ingestion jobs (ingest.Client in production).
+// EnqueueIngestTx inserts the job inside the caller's transaction (used
+// by atomic source creation).
 type IngestEnqueuer interface {
 	ingest.Enqueuer
 	EnqueueIngest(ctx context.Context, sourceID pgtype.UUID) error
+	EnqueueIngestTx(ctx context.Context, tx pgx.Tx, sourceID pgtype.UUID) error
 }
 
 // Server is the HTTP API server: middleware, health probes, and (via the

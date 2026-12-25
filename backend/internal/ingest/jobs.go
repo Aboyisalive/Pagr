@@ -41,6 +41,15 @@ func (c *Client) EnqueueIngest(ctx context.Context, sourceID pgtype.UUID) error 
 	return err
 }
 
+// EnqueueIngestTx inserts the ingest job inside a caller's transaction,
+// so a source row and its job commit (or roll back) together and the
+// job can never become visible before the row exists.
+func (c *Client) EnqueueIngestTx(ctx context.Context, tx pgx.Tx, sourceID pgtype.UUID) error {
+	_, err := c.river.InsertTx(ctx, tx, IngestArgs{SourceID: sourceID.String()},
+		&river.InsertOpts{MaxAttempts: MaxJobAttempts})
+	return err
+}
+
 func (c *Client) EnqueueSummarize(ctx context.Context, sourceID, userID pgtype.UUID) error {
 	_, err := c.river.Insert(ctx, SummarizeArgs{SourceID: sourceID.String(), UserID: userID.String()},
 		&river.InsertOpts{MaxAttempts: MaxJobAttempts})

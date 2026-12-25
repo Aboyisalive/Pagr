@@ -4,6 +4,7 @@ package httpapi
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -125,6 +126,20 @@ func validSourceURL(raw string, youtube bool) bool {
 	return true
 }
 
+// randomUUIDString returns a random RFC 4122 version-4 UUID string. It
+// keys uploaded blobs before the source row (and its database-generated
+// id) exists; nothing depends on the blob key matching the source id —
+// the worker reads the key from the source row.
+func randomUUIDString() (string, error) {
+	var b [16]byte
+	if _, err := io.ReadFull(rand.Reader, b[:]); err != nil {
+		return "", err
+	}
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+}
+
 // CreateSource implements POST /api/v1/notebooks/{id}/sources (multipart).
 func (s *Server) CreateSource(w http.ResponseWriter, r *http.Request, id NotebookID, _ CreateSourceParams) {
 	user, _, ok := s.requireUser(w, r)
@@ -132,6 +147,12 @@ func (s *Server) CreateSource(w http.ResponseWriter, r *http.Request, id Noteboo
 		return
 	}
 	if !s.requireIngest(w, r) {
+		return
+	}
+	if s.pool == nil {
+		// Atomic create needs to begin a transaction on the pool.
+		WriteProblem(w, r, ProblemDetails{Status: http.StatusServiceUnavailable,
+			Detail: "ingestion is not configured"})
 		return
 	}
 	if _, ok := s.authorizeNotebook(w, r, user, id, access.ActionAddSource); !ok {
@@ -201,41 +222,65 @@ func (s *Server) CreateSource(w http.ResponseWriter, r *http.Request, id Noteboo
 		return
 	}
 
+	// Atomic create: the blob is stored first (under a random key, so
+	// it exists before the row), then the source row and its ingest job
+	// are inserted in one transaction. A blob-store failure therefore
+	// creates no row at all, and any later failure rolls the row back
+	// and deletes the blob as compensation — never an orphaned queued
+	// source with no file, or a job for a source that does not exist.
+	var blobKey string
+	if blobData != nil {
+		randomID, err := randomUUIDString()
+		if err != nil {
+			s.internalError(w, r, "generate source file key", err)
+			return
+		}
+		blobKey = fmt.Sprintf("sources/%s/original", randomID)
+		if _, err := s.blobs.Put(r.Context(), blobKey, bytes.NewReader(blobData)); err != nil {
+			s.internalError(w, r, "store source file", err)
+			return
+		}
+	}
+	cleanupBlob := func() {
+		if blobKey != "" {
+			_ = s.blobs.Delete(r.Context(), blobKey)
+		}
+	}
 	notebookID := pgtype.UUID{Bytes: id, Valid: true}
-	src, err := s.queries.CreateSource(r.Context(), db.CreateSourceParams{
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		cleanupBlob()
+		s.internalError(w, r, "begin create source", err)
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+	blobKeyParam := pgtype.Text{}
+	if blobKey != "" {
+		blobKeyParam = pgtype.Text{String: blobKey, Valid: true}
+	}
+	src, err := s.queries.WithTx(tx).CreateSource(r.Context(), db.CreateSourceParams{
 		NotebookID:  notebookID,
 		Type:        typ,
 		Title:       title,
 		OriginalRef: pgtype.Text{String: originalRef, Valid: originalRef != ""},
+		BlobKey:     blobKeyParam,
 		Status:      "queued",
 		KeyTopics:   []byte("[]"),
 		CreatedBy:   user.ID,
 	})
 	if err != nil {
+		cleanupBlob()
 		s.internalError(w, r, "create source", err)
 		return
 	}
-	if blobData != nil {
-		key := fmt.Sprintf("sources/%s/original", src.ID.String())
-		if _, err := s.blobs.Put(r.Context(), key, bytes.NewReader(blobData)); err != nil {
-			s.internalError(w, r, "store source file", err)
-			return
-		}
-		// Persist the blob key via the generic update.
-		src, err = s.queries.UpdateSource(r.Context(), db.UpdateSourceParams{
-			ID: src.ID, Title: src.Title, OriginalRef: src.OriginalRef,
-			BlobKey: pgtype.Text{String: key, Valid: true}, Status: src.Status,
-			Error: src.Error, Summary: src.Summary, KeyTopics: src.KeyTopics,
-			PageCount: src.PageCount, CharCount: src.CharCount,
-			EmbeddingModel: src.EmbeddingModel,
-		})
-		if err != nil {
-			s.internalError(w, r, "record source file", err)
-			return
-		}
-	}
-	if err := s.enqueuer.EnqueueIngest(r.Context(), src.ID); err != nil {
+	if err := s.enqueuer.EnqueueIngestTx(r.Context(), tx, src.ID); err != nil {
+		cleanupBlob()
 		s.internalError(w, r, "enqueue ingestion", err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		cleanupBlob()
+		s.internalError(w, r, "commit create source", err)
 		return
 	}
 	payload, _ := json.Marshal(map[string]any{"source_id": src.ID.String(), "type": typ})
