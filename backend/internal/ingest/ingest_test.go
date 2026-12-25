@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
@@ -36,6 +37,81 @@ func TestChunkPagesAnchorsAndOverlap(t *testing.T) {
 	assert.Less(t, chunks[1].CharStart, chunks[0].CharEnd)
 	// Coverage reaches the end.
 	assert.Equal(t, len(strings.TrimSpace(full)), chunks[len(chunks)-1].CharEnd)
+}
+
+func TestSliceChildrenCoversParentAndAnchors(t *testing.T) {
+	para := strings.Repeat("Study notes sentence one. Sentence two follows here. ", 40)
+	pages := []Page{{Page: 1, Text: para}, {Page: 2, Text: para}}
+	parents := ChunkPages(pages)
+	require.GreaterOrEqual(t, len(parents), 2)
+	full := Extracted{Pages: pages}.FullText()
+	for _, parent := range parents {
+		children := SliceChildren(parent)
+		require.GreaterOrEqual(t, len(children), 2, "a full parent needs several children")
+		covered := make([]bool, len(parent.Text))
+		for i, child := range children {
+			assert.Equal(t, i, child.ChildIndex)
+			assert.LessOrEqual(t, len(child.Text), ChildTargetChars)
+			// Anchors are absolute offsets into the extracted text and
+			// slice the exact embedded text.
+			assert.Equal(t, child.Text, full[child.CharStart:child.CharEnd])
+			assert.GreaterOrEqual(t, child.CharStart, parent.CharStart)
+			assert.LessOrEqual(t, child.CharEnd, parent.CharEnd)
+			// The same anchor relative to the parent slices parent text.
+			rel := child.CharStart - parent.CharStart
+			assert.Equal(t, child.Text, parent.Text[rel:rel+len(child.Text)])
+			for pos := rel; pos < rel+len(child.Text); pos++ {
+				covered[pos] = true
+			}
+			if i > 0 {
+				// Overlap: each child starts before the previous ends.
+				assert.Less(t, child.CharStart, children[i-1].CharEnd)
+			}
+		}
+		// No gaps beyond whitespace: every non-space byte of the parent
+		// is covered by some child.
+		for pos, b := range parent.Text {
+			if !isSpace(byte(b)) {
+				assert.True(t, covered[pos], "parent byte %d (%q) not covered by any child", pos, b)
+			}
+		}
+	}
+}
+
+func TestSliceChildrenSmallEmptyAndLongWord(t *testing.T) {
+	assert.Nil(t, SliceChildren(Chunk{Text: "  \n ", CharStart: 10, CharEnd: 14}))
+
+	small := SliceChildren(Chunk{Text: "hello world", CharStart: 5, CharEnd: 16})
+	require.Len(t, small, 1)
+	assert.Equal(t, ChildChunk{Text: "hello world", ChildIndex: 0, CharStart: 5, CharEnd: 16}, small[0])
+
+	// A single very long word hard-splits at the target, still covering
+	// the parent exactly.
+	long := strings.Repeat("a", 1000)
+	kids := SliceChildren(Chunk{Text: long, CharStart: 0, CharEnd: len(long)})
+	require.GreaterOrEqual(t, len(kids), 3)
+	covered := make([]bool, len(long))
+	for _, kid := range kids {
+		assert.LessOrEqual(t, len(kid.Text), ChildTargetChars)
+		assert.Equal(t, kid.Text, long[kid.CharStart:kid.CharEnd])
+		for pos := kid.CharStart; pos < kid.CharEnd; pos++ {
+			covered[pos] = true
+		}
+	}
+	for pos, ok := range covered {
+		assert.True(t, ok, "byte %d of long word uncovered", pos)
+	}
+}
+
+func TestSliceChildrenUnicodeAnchors(t *testing.T) {
+	text := strings.Repeat("Le café résumé naïve über Straße — étude. ", 60)
+	parent := Chunk{Text: text, CharStart: 100, CharEnd: 100 + len(text)}
+	kids := SliceChildren(parent)
+	require.GreaterOrEqual(t, len(kids), 2)
+	for _, kid := range kids {
+		assert.True(t, utf8.ValidString(kid.Text), "child text must be valid UTF-8")
+		assert.Equal(t, kid.Text, text[kid.CharStart-100:kid.CharEnd-100])
+	}
 }
 
 func TestChunkPagesEmptyAndSmall(t *testing.T) {

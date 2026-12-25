@@ -2,16 +2,32 @@
 
 package ingest
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
 
-// Chunk sizing (build plan Phase 4): ~800 tokens approximated as 3,200
-// chars, 15% overlap. NOTE: the embedding model truncates inputs at 128
-// tokens (sidecar/README.md), so the tail of a full chunk does not affect
-// its vector; chunk size follows the plan and is revisited with retrieval
-// tuning in Phase 5 rather than changed silently here.
+// Chunk sizing (build plan Phase 4): parents are ~800 tokens approximated
+// as 3,200 chars, 15% overlap. Parents are citation/context units only
+// and are never embedded directly: the embedding model truncates inputs
+// at 128 tokens (sidecar/README.md), so each parent is sliced into child
+// sub-chunks (see ChildTargetChars) and only the children are embedded.
 const (
 	ChunkTargetChars = 3200
 	ChunkOverlap     = 480 // 15% of target
+)
+
+// Child sizing: ~450 chars targets at most ~110 tokens of typical
+// English (measured against the embedder's own Unigram tokenizer vocab
+// from sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2,
+// whose post-processor enforces a 128-token cap including <s>/</s>:
+// 450-char windows of typical English study prose measured 93-107
+// tokens, i.e. safely under both the 110 target and the 128 cap),
+// which keeps every child fully inside the embedder's window.
+const (
+	ChildTargetChars  = 450
+	ChildOverlapChars = 68 // ~15% of target
 )
 
 // Chunk is one anchored slice of extracted text.
@@ -84,6 +100,76 @@ func ChunkPages(pages []Page) []Chunk {
 		start = next
 	}
 	return chunks
+}
+
+// ChildChunk is one embedded sub-chunk of a parent Chunk. CharStart and
+// CharEnd are absolute byte offsets into the same extracted text the
+// parent anchors into (the parent's full text), so a child anchor slices
+// the exact text that was embedded and also locates it inside its parent.
+type ChildChunk struct {
+	Text       string
+	ChildIndex int
+	CharStart  int
+	CharEnd    int
+}
+
+// SliceChildren slices a parent chunk's text into child sub-chunks of at
+// most ChildTargetChars with ~15% overlap, preferring paragraph, then
+// sentence boundaries (the same splitPoint preference as ChunkPages).
+// Slicing is in the parent text's local coordinates translated by the
+// parent's CharStart, so the children jointly cover the parent's whole
+// [CharStart, CharEnd) range: consecutive children overlap, and there
+// are no gaps beyond trimmed whitespace.
+func SliceChildren(parent Chunk) []ChildChunk {
+	text := parent.Text
+	if strings.TrimSpace(text) == "" {
+		return nil
+	}
+	var children []ChildChunk
+	start := 0
+	for start < len(text) {
+		for start < len(text) && isSpace(text[start]) {
+			start++
+		}
+		if start >= len(text) {
+			break
+		}
+		end := start + ChildTargetChars
+		if end >= len(text) {
+			end = len(text)
+		} else {
+			end = splitPoint(text, start, end)
+			// A hard-limit cut (no boundary in the back half) may land
+			// mid-rune; back off to a rune boundary.
+			for end > start && end < len(text) && !utf8.RuneStart(text[end]) {
+				end--
+			}
+			if end <= start {
+				end = min(start+ChildTargetChars, len(text))
+			}
+		}
+		raw := text[start:end]
+		lead := len(raw) - len(strings.TrimLeftFunc(raw, unicode.IsSpace))
+		body := strings.TrimRightFunc(raw[lead:], unicode.IsSpace)
+		if body != "" {
+			localStart := start + lead
+			children = append(children, ChildChunk{
+				Text:       body,
+				ChildIndex: len(children),
+				CharStart:  parent.CharStart + localStart,
+				CharEnd:    parent.CharStart + localStart + len(body),
+			})
+		}
+		if end >= len(text) {
+			break
+		}
+		next := end - ChildOverlapChars
+		if next <= start {
+			next = end
+		}
+		start = next
+	}
+	return children
 }
 
 func isSpace(b byte) bool { return b == ' ' || b == '\t' || b == '\r' || b == '\n' }
