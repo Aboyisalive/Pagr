@@ -26,6 +26,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/config"
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
 	"github.com/Aboyisalive/Pagr/backend/internal/httpapi"
+	"github.com/Aboyisalive/Pagr/backend/internal/ingest"
 	"github.com/Aboyisalive/Pagr/backend/internal/migrations"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 )
@@ -78,8 +79,7 @@ func main() {
 	case "serve":
 		runErr = serve(cfg, logger)
 	case "worker":
-		// TODO(phase-4): run River workers (ingestion, generation) here.
-		logger.Info("worker mode is not implemented yet (Phase 4): TODO run River workers")
+		runErr = worker(cfg, logger)
 	case "migrate":
 		runErr = migrate(cfg, logger)
 	}
@@ -116,12 +116,22 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 		cancel()
 	}
 
+	var blobs blobstore.BlobStore
 	if cfg.BlobDriver == config.BlobDriverLocal {
-		// Blob storage is exercised by ingestion in Phase 4; creating the
-		// root here surfaces misconfiguration early without blocking the
-		// Phase 1 health endpoints.
-		if _, err := blobstore.NewLocal(cfg.BlobPath); err != nil {
+		local, err := blobstore.NewLocal(cfg.BlobPath)
+		if err != nil {
 			logger.Warn("blob store root unavailable", "path", cfg.BlobPath, "error", err)
+		} else {
+			blobs = local
+		}
+	}
+	var enqueuer *ingest.Client
+	if pool != nil {
+		client, err := ingest.NewInsertClient(pool)
+		if err != nil {
+			logger.Warn("ingestion enqueue unavailable", "error", err)
+		} else {
+			enqueuer = client
 		}
 	}
 
@@ -155,6 +165,9 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 			ChatGPTCallbackURL:    cfg.ChatGPTCallbackURL,
 			ChatGPTEnabled:        cfg.ChatGPTSIWCEnabled,
 			ChatGPTHostID:         cfg.ChatGPTHostID,
+			Blobs:                 blobs,
+			Enqueuer:              enqueuer,
+			MaxPDFBytes:           cfg.MaxPDFBytes(),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -182,6 +195,46 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 		}
 		return fmt.Errorf("serve: %w", err)
 	}
+}
+
+func worker(cfg *config.Config, logger *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if cfg.DatabaseURL == "" {
+		return fmt.Errorf("PAGR_DATABASE_URL is required for worker")
+	}
+	pool, err := db.NewPool(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("create database pool: %w", err)
+	}
+	defer pool.Close()
+	queries := db.New(pool)
+	blobs, err := blobstore.NewLocal(cfg.BlobPath)
+	if err != nil {
+		return fmt.Errorf("blob store: %w", err)
+	}
+	var resolver ingest.ProviderResolver
+	if len(cfg.MasterKey) == providers.KeySize {
+		if ring, err := providers.NewSingleKeyCipher(cfg.MasterKey); err == nil {
+			resolver = ingest.ConnectionResolver{Svc: providers.NewConnectionService(queries, ring, providers.ConnectionOptions{
+				MetaBaseURL:           cfg.MetaBaseURL,
+				Logger:                logger,
+				OpenRouterCallbackURL: cfg.OpenRouterCallbackURL,
+				ChatGPTEnabled:        cfg.ChatGPTSIWCEnabled,
+				ChatGPTCallbackURL:    cfg.ChatGPTCallbackURL,
+				ChatGPTHostID:         cfg.ChatGPTHostID,
+			})}
+		}
+	}
+	svc := &ingest.Service{
+		Store:    queries,
+		Blobs:    blobs,
+		Sidecar:  ingest.NewSidecarClient(cfg.SidecarURL, cfg.SidecarSecret),
+		Resolver: resolver,
+		Logger:   logger,
+	}
+	logger.Info("worker starting", "sidecar", cfg.SidecarURL)
+	return ingest.RunWorkers(ctx, pool, svc, logger)
 }
 
 func migrate(cfg *config.Config, logger *slog.Logger) error {
