@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -79,13 +81,36 @@ func RunWorkers(ctx context.Context, pool *pgxpool.Pool, svc *Service, logger *s
 	return client.Stop(stopCtx)
 }
 
-// ConnectionResolver adapts providers.ConnectionService to
-// ProviderResolver: first active connection wins.
-type ConnectionResolver struct {
-	Svc *providers.ConnectionService
+// ConnectionLister is the providers.ConnectionService surface that
+// ConnectionResolver needs. *providers.ConnectionService satisfies it.
+type ConnectionLister interface {
+	List(ctx context.Context, userID pgtype.UUID) ([]providers.ConnectionView, error)
+	Resolve(ctx context.Context, userID, id pgtype.UUID) (providers.Provider, providers.ConnectionView, error)
 }
 
-var ErrNoConnection = errors.New("ingest: user has no provider connection")
+// ConnectionResolver adapts a connection service to ProviderResolver.
+//
+// Connection choice (AI plan: the automatic default is the most
+// recently used/connected provider): active connections are ordered by
+// last_used_at descending (never-used connections last), then by
+// created_at descending (most recently connected first) — never the
+// oldest connection. A candidate that fails to resolve, or that yields
+// no usable model, is skipped in favour of the next candidate.
+//
+// Model choice: the connection's default_model when set. Otherwise the
+// resolver asks the provider for its model list (ListModels) and picks
+// the first free model, falling back to the first listed model; if no
+// candidate yields a model it fails with ErrNoUsableModel rather than
+// calling the provider model-less (which could only fail downstream
+// with a confusing model_unavailable).
+type ConnectionResolver struct {
+	Svc ConnectionLister
+}
+
+var (
+	ErrNoConnection  = errors.New("ingest: user has no provider connection")
+	ErrNoUsableModel = errors.New("ingest: no provider connection has a usable model")
+)
 
 func (r ConnectionResolver) ResolveDefault(ctx context.Context, userID pgtype.UUID) (providers.Provider, string, error) {
 	if r.Svc == nil {
@@ -95,15 +120,82 @@ func (r ConnectionResolver) ResolveDefault(ctx context.Context, userID pgtype.UU
 	if err != nil {
 		return nil, "", err
 	}
-	for _, v := range views {
-		if v.Status != "active" {
-			continue
-		}
+	ordered := orderConnectionViews(views)
+	if len(ordered) == 0 {
+		return nil, "", ErrNoConnection
+	}
+	var firstErr error
+	for _, v := range ordered {
 		provider, view, err := r.Svc.Resolve(ctx, userID, v.ID)
 		if err != nil {
-			return nil, "", err
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
 		}
-		return provider, view.DefaultModel, nil
+		model := strings.TrimSpace(view.DefaultModel)
+		if model == "" {
+			models, listErr := provider.ListModels(ctx)
+			if listErr != nil {
+				if firstErr == nil {
+					firstErr = listErr
+				}
+				continue
+			}
+			model = pickSaneModel(models)
+		}
+		if model == "" {
+			if firstErr == nil {
+				firstErr = ErrNoUsableModel
+			}
+			continue
+		}
+		return provider, model, nil
 	}
-	return nil, "", ErrNoConnection
+	if errors.Is(firstErr, ErrNoUsableModel) {
+		return nil, "", firstErr
+	}
+	return nil, "", fmt.Errorf("%w: %w", ErrNoUsableModel, firstErr)
+}
+
+// orderConnectionViews keeps only active connections, most recently
+// used first (never-used last), then most recently created first.
+func orderConnectionViews(views []providers.ConnectionView) []providers.ConnectionView {
+	ordered := make([]providers.ConnectionView, 0, len(views))
+	for _, v := range views {
+		if v.Status == "active" {
+			ordered = append(ordered, v)
+		}
+	}
+	sort.SliceStable(ordered, func(i, j int) bool {
+		a, b := ordered[i], ordered[j]
+		if (a.LastUsedAt == nil) != (b.LastUsedAt == nil) {
+			return a.LastUsedAt != nil
+		}
+		if a.LastUsedAt != nil && b.LastUsedAt != nil && !a.LastUsedAt.Equal(*b.LastUsedAt) {
+			return a.LastUsedAt.After(*b.LastUsedAt)
+		}
+		if !a.CreatedAt.Equal(b.CreatedAt) {
+			return a.CreatedAt.After(b.CreatedAt)
+		}
+		return a.ID.String() < b.ID.String()
+	})
+	return ordered
+}
+
+// pickSaneModel chooses a model from a provider's model list for
+// background summarisation: the first free model if there is one (free
+// tiers are the norm for lazy summaries), otherwise the first listed.
+func pickSaneModel(models []providers.Model) string {
+	for _, m := range models {
+		if m.Free && strings.TrimSpace(m.ID) != "" {
+			return m.ID
+		}
+	}
+	for _, m := range models {
+		if strings.TrimSpace(m.ID) != "" {
+			return m.ID
+		}
+	}
+	return ""
 }

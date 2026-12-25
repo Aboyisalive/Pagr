@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -342,7 +343,11 @@ func TestIngestRetryableKeepsProcessingUntilFinal(t *testing.T) {
 	assert.Equal(t, "failed", store.src.Status)
 }
 
-type fakeProvider struct{ text string }
+type fakeProvider struct {
+	text    string
+	models  []providers.Model
+	listErr error
+}
 
 func (f fakeProvider) Kind() providers.ProviderKind { return providers.KindOpenAIChat }
 func (f fakeProvider) Capabilities() providers.Capabilities {
@@ -357,7 +362,9 @@ func (f fakeProvider) Complete(_ context.Context, req providers.ChatRequest) (*p
 	}
 	return &providers.Completion{Text: f.text}, nil
 }
-func (f fakeProvider) ListModels(context.Context) ([]providers.Model, error) { return nil, nil }
+func (f fakeProvider) ListModels(context.Context) ([]providers.Model, error) {
+	return f.models, f.listErr
+}
 
 type fakeResolver struct{ err error }
 
@@ -398,4 +405,152 @@ func TestSidecarClientErrorMapping(t *testing.T) {
 	var se *SidecarError
 	require.ErrorAs(t, err, &se)
 	assert.Equal(t, "scanned_pdf_unsupported", se.Code)
+}
+
+// --- ConnectionResolver (summarize connection choice) ---
+
+type fakeConnectionLister struct {
+	views       []providers.ConnectionView
+	providers   map[string]providers.Provider
+	resolveErrs map[string]error
+}
+
+func (f *fakeConnectionLister) List(context.Context, pgtype.UUID) ([]providers.ConnectionView, error) {
+	return f.views, nil
+}
+
+func (f *fakeConnectionLister) Resolve(_ context.Context, _ pgtype.UUID, id pgtype.UUID) (providers.Provider, providers.ConnectionView, error) {
+	if err := f.resolveErrs[id.String()]; err != nil {
+		return nil, providers.ConnectionView{}, err
+	}
+	provider, ok := f.providers[id.String()]
+	if !ok {
+		return nil, providers.ConnectionView{}, errors.New("unknown connection")
+	}
+	for _, v := range f.views {
+		if v.ID == id {
+			return provider, v, nil
+		}
+	}
+	return nil, providers.ConnectionView{}, errors.New("unknown connection")
+}
+
+func connView(id byte, status string, created time.Time, lastUsed *time.Time, model string) providers.ConnectionView {
+	return providers.ConnectionView{
+		ID: testUUID(id), Status: status, CreatedAt: created,
+		LastUsedAt: lastUsed, DefaultModel: model,
+	}
+}
+
+func TestResolveDefaultMostRecentlyUsedNotOldest(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	t1 := t0.Add(time.Hour)
+	t2 := t0.Add(2 * time.Hour)
+	t3 := t0.Add(3 * time.Hour)
+	recent := t3
+	// List order is creation order (oldest first), as the DB returns.
+	views := []providers.ConnectionView{
+		connView(1, "active", t0, nil, "old-model"),
+		connView(3, "active", t1, &recent, "mru-model"),
+		connView(2, "active", t2, nil, "new-model"),
+		connView(4, "disabled", t2, &t3, "disabled-model"),
+	}
+	svc := &fakeConnectionLister{
+		views: views,
+		providers: map[string]providers.Provider{
+			testUUID(1).String(): fakeProvider{},
+			testUUID(2).String(): fakeProvider{},
+			testUUID(3).String(): fakeProvider{},
+			testUUID(4).String(): fakeProvider{},
+		},
+		resolveErrs: map[string]error{},
+	}
+	_, model, err := ConnectionResolver{Svc: svc}.ResolveDefault(context.Background(), testUUID(9))
+	require.NoError(t, err)
+	assert.Equal(t, "mru-model", model, "most recently used active connection wins")
+
+	// With nothing ever used, the most recently connected wins (not
+	// the oldest, which the previous first-active-wins logic picked).
+	views[1].LastUsedAt = nil
+	_, model, err = ConnectionResolver{Svc: svc}.ResolveDefault(context.Background(), testUUID(9))
+	require.NoError(t, err)
+	assert.Equal(t, "new-model", model)
+}
+
+func TestResolveDefaultModelFallbackViaListModels(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	svc := &fakeConnectionLister{
+		views: []providers.ConnectionView{connView(1, "active", t0, nil, "")},
+		providers: map[string]providers.Provider{
+			testUUID(1).String(): fakeProvider{models: []providers.Model{
+				{ID: "paid-model"},
+				{ID: "free-model", Free: true},
+				{ID: "later-free-model", Free: true},
+			}},
+		},
+		resolveErrs: map[string]error{},
+	}
+	_, model, err := ConnectionResolver{Svc: svc}.ResolveDefault(context.Background(), testUUID(9))
+	require.NoError(t, err)
+	assert.Equal(t, "free-model", model, "first free model is the sane background choice")
+
+	svc.providers[testUUID(1).String()] = fakeProvider{models: []providers.Model{{ID: "only-model"}}}
+	_, model, err = ConnectionResolver{Svc: svc}.ResolveDefault(context.Background(), testUUID(9))
+	require.NoError(t, err)
+	assert.Equal(t, "only-model", model, "falls back to first listed model")
+}
+
+func TestResolveDefaultSkipsUnusableCandidates(t *testing.T) {
+	ctx := context.Background()
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	recent := t0.Add(time.Hour)
+	// MRU candidate has no default model and lists none; the older
+	// candidate has a default model and must be used instead.
+	svc := &fakeConnectionLister{
+		views: []providers.ConnectionView{
+			connView(2, "active", t0, nil, "fallback-model"),
+			connView(1, "active", t0, &recent, ""),
+		},
+		providers: map[string]providers.Provider{
+			testUUID(1).String(): fakeProvider{models: nil},
+			testUUID(2).String(): fakeProvider{},
+		},
+		resolveErrs: map[string]error{},
+	}
+	_, model, err := ConnectionResolver{Svc: svc}.ResolveDefault(ctx, testUUID(9))
+	require.NoError(t, err)
+	assert.Equal(t, "fallback-model", model)
+
+	// A resolve failure on the MRU candidate also falls through.
+	svc.resolveErrs[testUUID(1).String()] = errors.New("needs reconnect")
+	svc.views[1].DefaultModel = "mru-model"
+	_, model, err = ConnectionResolver{Svc: svc}.ResolveDefault(ctx, testUUID(9))
+	require.NoError(t, err)
+	assert.Equal(t, "fallback-model", model)
+}
+
+func TestResolveDefaultClearFailures(t *testing.T) {
+	ctx := context.Background()
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	_, _, err := ConnectionResolver{}.ResolveDefault(ctx, testUUID(9))
+	assert.ErrorIs(t, err, ErrNoConnection)
+
+	svc := &fakeConnectionLister{
+		views:       []providers.ConnectionView{connView(1, "needs_reconnect", t0, nil, "m")},
+		providers:   map[string]providers.Provider{},
+		resolveErrs: map[string]error{},
+	}
+	_, _, err = ConnectionResolver{Svc: svc}.ResolveDefault(ctx, testUUID(9))
+	assert.ErrorIs(t, err, ErrNoConnection)
+
+	svc.views = []providers.ConnectionView{connView(1, "active", t0, nil, "")}
+	svc.providers[testUUID(1).String()] = fakeProvider{models: nil}
+	_, _, err = ConnectionResolver{Svc: svc}.ResolveDefault(ctx, testUUID(9))
+	assert.ErrorIs(t, err, ErrNoUsableModel)
+
+	svc.providers[testUUID(1).String()] = fakeProvider{listErr: errors.New("upstream down")}
+	_, _, err = ConnectionResolver{Svc: svc}.ResolveDefault(ctx, testUUID(9))
+	assert.ErrorIs(t, err, ErrNoUsableModel)
+	assert.ErrorContains(t, err, "upstream down")
 }
