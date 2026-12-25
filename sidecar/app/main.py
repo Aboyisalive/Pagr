@@ -20,12 +20,13 @@ import hmac
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, File, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app import extract as extract_module
 from app.config import (
     EMBED_DIM,
     MAX_EMBED_TEXT_CHARS,
@@ -152,3 +153,24 @@ async def embed(request: Request, body: EmbedRequest) -> dict[str, Any]:
         "count": len(vectors),
         "vectors": vectors,
     }
+
+
+@app.post("/extract/pdf", dependencies=[Depends(require_secret)])
+async def extract_pdf(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
+    """Extract per-page text from an uploaded PDF."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > extract_module.MAX_PDF_BYTES:
+            raise ApiError(
+                413,
+                "too_large",
+                f"PDF exceeds the maximum size of {extract_module.MAX_PDF_BYTES} bytes",
+            )
+        chunks.append(chunk)
+    pages = await asyncio.to_thread(extract_module.extract_pdf_pages, b"".join(chunks))
+    return {"pages": pages, "page_count": len(pages)}
