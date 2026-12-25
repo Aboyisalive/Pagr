@@ -174,3 +174,14 @@ async def extract_pdf(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
         chunks.append(chunk)
     pages = await asyncio.to_thread(extract_module.extract_pdf_pages, b"".join(chunks))
     return {"pages": pages, "page_count": len(pages)}
+
+
+class UrlRequest(BaseModel):
+    url: str
+
+
+@app.post("/extract/url", dependencies=[Depends(require_secret)])
+async def extract_url(request: Request, body: UrlRequest) -> dict[str, Any]:
+    """Fetch a URL (SSRF-guarded) and extract its main article text."""
+    transport = getattr(request.app.state, "http_transport", None)
+    return await extract_module.extract_url_text(body.url, transport=transport)
