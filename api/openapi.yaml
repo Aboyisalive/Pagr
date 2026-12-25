@@ -4,10 +4,14 @@ info:
   title: Pagr API
   version: 0.1.0
   description: >-
-    Pagr API contract (build plan section 5). Auth and notebooks are
-    implemented (Phase 2). Errors use RFC 7807 problem details. Ops probes
-    live at the root; the v1 API is under /api/v1. All mutating requests
-    require the X-Pagr-CSRF header (any value) and pass an Origin check.
+    Pagr API contract (build plan section 5). Auth, notebooks and provider
+    connections (Phase 3A: API-key/Meta-key connections, model lists,
+    connection tests, today's usage) are implemented. The OpenRouter and
+    ChatGPT OAuth start/callback routes are 501 stubs until Phase 3B.
+    Errors use RFC 7807 problem details. Ops probes live at the root; the
+    v1 API is under /api/v1. All mutating requests require the
+    X-Pagr-CSRF header (any value) and pass an Origin check. Provider
+    credentials are write-only: they are never returned by any endpoint.
 servers:
   - url: /
 paths:
@@ -263,6 +267,191 @@ paths:
           $ref: "#/components/responses/NotFound"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/v1/connections:
+    get:
+      operationId: listConnections
+      summary: List the signed-in user's provider connections (masked)
+      tags:
+        - providers
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Connections visible to the user (credentials masked).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createConnection
+      summary: Create a provider connection from an API key (or Meta key)
+      tags:
+        - providers
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateConnectionRequest"
+      responses:
+        "201":
+          description: Connection created (credential stored encrypted, never returned).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderConnection"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/connections/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ConnectionID"
+    delete:
+      operationId: deleteConnection
+      summary: Delete a provider connection
+      tags:
+        - providers
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Connection deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/connections/{id}/test:
+    parameters:
+      - $ref: "#/components/parameters/ConnectionID"
+    post:
+      operationId: testConnection
+      summary: Test a connection by listing its models
+      tags:
+        - providers
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Connection works; models listed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionTestResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+  /api/v1/connections/{id}/models:
+    parameters:
+      - $ref: "#/components/parameters/ConnectionID"
+    get:
+      operationId: listConnectionModels
+      summary: List models available on a connection
+      tags:
+        - providers
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Models available on the connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderModelListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+  /api/v1/connections/openrouter/start:
+    get:
+      operationId: startOpenRouterConnection
+      summary: Start the OpenRouter OAuth flow (Phase 3B)
+      tags:
+        - providers
+      security:
+        - sessionCookie: []
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+  /api/v1/connections/openrouter/callback:
+    get:
+      operationId: openRouterConnectionCallback
+      summary: OpenRouter OAuth callback (Phase 3B)
+      tags:
+        - providers
+      security:
+        - sessionCookie: []
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+  /api/v1/connections/chatgpt/start:
+    get:
+      operationId: startChatGPTConnection
+      summary: Start the Sign in with ChatGPT flow (Phase 3B, feature flagged)
+      tags:
+        - providers
+      security:
+        - sessionCookie: []
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+  /api/v1/connections/chatgpt/callback:
+    get:
+      operationId: chatGPTConnectionCallback
+      summary: Sign in with ChatGPT callback (Phase 3B, feature flagged)
+      tags:
+        - providers
+      security:
+        - sessionCookie: []
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+  /api/v1/usage/today:
+    get:
+      operationId: getUsageToday
+      summary: Provider calls made by the signed-in user today (UTC)
+      tags:
+        - providers
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Today's provider-call counts and token totals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageTodayResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 components:
   securitySchemes:
     sessionCookie:
@@ -283,6 +472,14 @@ components:
       in: path
       required: true
       description: Notebook ID.
+      schema:
+        type: string
+        format: uuid
+    ConnectionID:
+      name: id
+      in: path
+      required: true
+      description: Provider connection ID.
       schema:
         type: string
         format: uuid
@@ -325,6 +522,18 @@ components:
             $ref: "#/components/schemas/Problem"
     ServiceUnavailable:
       description: A dependency (the database) is not ready.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    BadGateway:
+      description: The upstream provider failed (see detail for the provider error code).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotImplemented:
+      description: Not implemented yet (Phase 3B OAuth flows).
       content:
         application/problem+json:
           schema:
@@ -528,3 +737,180 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Notebook"
+    ProviderConnection:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - adapter
+        - label
+        - status
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+            - openrouter
+            - meta
+            - chatgpt_plan
+            - api_key
+            - local_endpoint
+        adapter:
+          type: string
+          enum:
+            - openai_chat
+            - openai_responses
+            - anthropic
+        base_url:
+          type:
+            - string
+            - "null"
+        default_model:
+          type:
+            - string
+            - "null"
+        label:
+          type: string
+        status:
+          type: string
+          enum:
+            - active
+            - needs_reconnect
+            - disabled
+        credential_last4:
+          type:
+            - string
+            - "null"
+          description: Last 4 characters of the stored credential (masking hint only).
+        last_used_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateConnectionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - api_key
+      properties:
+        kind:
+          type: string
+          enum:
+            - api_key
+            - meta
+            - openrouter
+        adapter:
+          type: string
+          enum:
+            - openai_chat
+            - openai_responses
+            - anthropic
+        api_key:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 512
+          description: Plaintext credential to store encrypted. Never returned by the API.
+        base_url:
+          type: string
+          description: Optional custom base URL (SSRF-validated server-side).
+        default_model:
+          type: string
+          maxLength: 200
+        label:
+          type: string
+          maxLength: 100
+    ConnectionListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderConnection"
+    ProviderModel:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - free
+        - context_length
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        free:
+          type: boolean
+        context_length:
+          type: integer
+          format: int32
+          description: Context window in tokens; 0 when unknown.
+    ProviderModelListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderModel"
+    ConnectionTestResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - ok
+        - models
+      properties:
+        ok:
+          type: boolean
+        models:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderModel"
+    UsageTodayResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - day
+        - calls
+        - ok_calls
+        - error_calls
+        - tokens_in
+        - tokens_out
+      properties:
+        day:
+          type: string
+          format: date
+          description: UTC day the counts cover (YYYY-MM-DD).
+        calls:
+          type: integer
+          format: int64
+        ok_calls:
+          type: integer
+          format: int64
+        error_calls:
+          type: integer
+          format: int64
+        tokens_in:
+          type: integer
+          format: int64
+        tokens_out:
+          type: integer
+          format: int64

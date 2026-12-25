@@ -14,6 +14,7 @@ import (
 
 	"github.com/Aboyisalive/Pagr/backend/internal/auth"
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
+	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 )
 
 // DefaultRequestTimeout bounds a request when Options.RequestTimeout is 0.
@@ -53,6 +54,17 @@ type Options struct {
 	// Limiter rate-limits auth endpoints; nil means defaults.
 	// In-memory/per-process for MVP (see auth.AuthLimiter).
 	Limiter *auth.AuthLimiter
+	// MasterKey (32 bytes) encrypts provider credentials at rest;
+	// connection endpoints 503 when it (or the pool) is unset.
+	MasterKey []byte
+	// MetaBaseURL overrides the Meta preset base URL.
+	MetaBaseURL string
+	// SSRFGuard validates user-supplied provider base URLs; nil means
+	// the strict production guard. Tests inject a permissive guard.
+	SSRFGuard *providers.SSRFGuard
+	// ProviderFactory builds resolved providers; nil means the real
+	// adapters. Tests inject fakes.
+	ProviderFactory func(cfg providers.Config) (providers.Provider, error)
 }
 
 // Server is the HTTP API server: middleware, health probes, and (via the
@@ -71,6 +83,7 @@ type Server struct {
 	passwordParams auth.PasswordParams
 	sessionTTL     time.Duration
 	limiter        *auth.AuthLimiter
+	connSvc        *providers.ConnectionService
 }
 
 // NewServer builds a Server from opts, applying defaults.
@@ -103,6 +116,20 @@ func NewServer(opts Options) *Server {
 	if opts.Pool != nil {
 		queries = db.New(opts.Pool)
 	}
+	var connSvc *providers.ConnectionService
+	if queries != nil && len(opts.MasterKey) == providers.KeySize {
+		if ring, err := providers.NewSingleKeyCipher(opts.MasterKey); err != nil {
+			logger.Warn("provider connection service disabled: invalid master key",
+				"error", providers.ScrubString(err.Error(), string(opts.MasterKey)))
+		} else {
+			connSvc = providers.NewConnectionService(queries, ring, providers.ConnectionOptions{
+				Guard:           opts.SSRFGuard,
+				MetaBaseURL:     opts.MetaBaseURL,
+				ProviderFactory: opts.ProviderFactory,
+				Logger:          logger,
+			})
+		}
+	}
 	return &Server{
 		logger:         logger,
 		db:             opts.DB,
@@ -117,6 +144,7 @@ func NewServer(opts Options) *Server {
 		passwordParams: params,
 		sessionTTL:     ttl,
 		limiter:        limiter,
+		connSvc:        connSvc,
 	}
 }
 
