@@ -7,11 +7,18 @@ info:
     Pagr API contract (build plan section 5). Auth, notebooks and provider
     connections (Phase 3A: API-key/Meta-key connections, model lists,
     connection tests, today's usage) are implemented. The OpenRouter and
-    ChatGPT OAuth start/callback routes are 501 stubs until Phase 3B.
+    ChatGPT (Sign in with ChatGPT, feature flagged) OAuth start/callback
+    routes (Phase 3B) are browser flows: start replies 302 to the provider
+    authorization URL; callback accepts the provider redirect (302 back to
+    the app settings page, or 200 with the connection when the caller asks
+    for application/json, e.g. a frontend shim forwarding code+state).
     Errors use RFC 7807 problem details. Ops probes live at the root; the
     v1 API is under /api/v1. All mutating requests require the
-    X-Pagr-CSRF header (any value) and pass an Origin check. Provider
-    credentials are write-only: they are never returned by any endpoint.
+    X-Pagr-CSRF header (any value) and pass an Origin check; the OAuth
+    routes are safe-method GETs exempt from that header and are protected
+    by the session cookie plus server-side single-use state bound to the
+    initiating user and session. Provider credentials are write-only:
+    they are never returned by any endpoint.
 servers:
   - url: /
 paths:
@@ -386,55 +393,172 @@ paths:
   /api/v1/connections/openrouter/start:
     get:
       operationId: startOpenRouterConnection
-      summary: Start the OpenRouter OAuth flow (Phase 3B)
+      summary: Start the OpenRouter OAuth PKCE flow (Phase 3B)
+      description: >-
+        Stores a single-use PKCE verifier+state server-side (10 minutes,
+        bound to this user and session) and replies 302 to OpenRouter's
+        authorization URL. Top-level browser navigation (window.location);
+        a fetch cannot follow the cross-origin redirect to the consent page.
       tags:
         - providers
       security:
         - sessionCookie: []
       responses:
+        "302":
+          description: Redirect to the OpenRouter authorization URL (Location header).
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "501":
-          $ref: "#/components/responses/NotImplemented"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/connections/openrouter/callback:
     get:
       operationId: openRouterConnectionCallback
       summary: OpenRouter OAuth callback (Phase 3B)
+      description: >-
+        Exchanges the authorization code for a user-controlled API key
+        (after single-use state verification) and stores it encrypted.
+        Browser-mode callers (provider redirect, no JSON Accept) are
+        redirected 302 to the app connections settings page with
+        ?connected=openrouter on success or ?connection_error=<code> on
+        failure; callers sending Accept: application/json (frontend shim)
+        get 200 with the masked connection or an RFC 7807 problem.
       tags:
         - providers
       security:
         - sessionCookie: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          description: Authorization code from OpenRouter (validated by the handler/service, not the binder, so browser-mode failures can redirect).
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: State issued by the matching start call; must match the server-side pending flow for this user and session.
+          schema:
+            type: string
       responses:
+        "200":
+          description: Connection stored (JSON mode only; credential never returned).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderConnection"
+        "302":
+          description: Redirect to the app connections settings page in browser mode (connected=openrouter or connection_error query parameter).
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "501":
-          $ref: "#/components/responses/NotImplemented"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/connections/chatgpt/start:
     get:
       operationId: startChatGPTConnection
       summary: Start the Sign in with ChatGPT flow (Phase 3B, feature flagged)
+      description: >-
+        Behind PAGR_CHATGPT_SIWC_ENABLED; while the flag is off this is
+        403 with a "coming soon" detail and no pending flow is created.
+        Without connection_id it performs first registration
+        (dynamic_agent_client); with connection_id it reauthorizes that
+        existing chatgpt_plan connection using its issued client id.
+        Replies 302 to OpenAI's authorization URL.
       tags:
         - providers
       security:
         - sessionCookie: []
+      parameters:
+        - name: connection_id
+          in: query
+          required: false
+          description: Existing chatgpt_plan connection to reauthorize (issued client id is reused); omit for first registration.
+          schema:
+            type: string
+            format: uuid
       responses:
+        "302":
+          description: Redirect to OpenAI's authorization URL (Location header).
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "501":
-          $ref: "#/components/responses/NotImplemented"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/connections/chatgpt/callback:
     get:
       operationId: chatGPTConnectionCallback
       summary: Sign in with ChatGPT callback (Phase 3B, feature flagged)
+      description: >-
+        Verifies single-use state, resolves the issued client id, exchanges
+        the code, validates the ID token (JWKS, issuer, audience, nonce)
+        and the granted chatgpt.tokens.use.direct scope, then stores the
+        encrypted token bundle. Response modes match the OpenRouter
+        callback: 302 to the app in browser mode (?connected=chatgpt or
+        ?connection_error=<code>), or 200/problem JSON when the caller
+        sends Accept: application/json. While the feature flag is off:
+        403 in JSON mode, connection_error=disabled in browser mode.
       tags:
         - providers
       security:
         - sessionCookie: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          description: Authorization code from OpenAI (validated by the handler/service).
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: State issued by the matching start call.
+          schema:
+            type: string
+        - name: client_id
+          in: query
+          required: false
+          description: Issued client id returned on first registration (oaiapp_...); omitted when reauthorizing.
+          schema:
+            type: string
+        - name: scope
+          in: query
+          required: false
+          description: Granted scopes echoed by the provider (informational; the token response scope is authoritative).
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          description: Provider error parameter, e.g. access_denied when the user declines consent.
+          schema:
+            type: string
       responses:
+        "200":
+          description: Connection stored (JSON mode only; credential never returned).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderConnection"
+        "302":
+          description: Redirect to the app connections settings page in browser mode (connected=chatgpt or connection_error query parameter).
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "501":
-          $ref: "#/components/responses/NotImplemented"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/usage/today:
     get:
       operationId: getUsageToday
@@ -528,12 +652,6 @@ components:
             $ref: "#/components/schemas/Problem"
     BadGateway:
       description: The upstream provider failed (see detail for the provider error code).
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/Problem"
-    NotImplemented:
-      description: Not implemented yet (Phase 3B OAuth flows).
       content:
         application/problem+json:
           schema:

@@ -232,7 +232,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Start the OpenRouter OAuth flow (Phase 3B) */
+        /**
+         * Start the OpenRouter OAuth PKCE flow (Phase 3B)
+         * @description Stores a single-use PKCE verifier+state server-side (10 minutes, bound to this user and session) and replies 302 to OpenRouter's authorization URL. Top-level browser navigation (window.location); a fetch cannot follow the cross-origin redirect to the consent page.
+         */
         get: operations["startOpenRouterConnection"];
         put?: never;
         post?: never;
@@ -249,7 +252,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** OpenRouter OAuth callback (Phase 3B) */
+        /**
+         * OpenRouter OAuth callback (Phase 3B)
+         * @description Exchanges the authorization code for a user-controlled API key (after single-use state verification) and stores it encrypted. Browser-mode callers (provider redirect, no JSON Accept) are redirected 302 to the app connections settings page with ?connected=openrouter on success or ?connection_error=<code> on failure; callers sending Accept: application/json (frontend shim) get 200 with the masked connection or an RFC 7807 problem.
+         */
         get: operations["openRouterConnectionCallback"];
         put?: never;
         post?: never;
@@ -266,7 +272,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Start the Sign in with ChatGPT flow (Phase 3B, feature flagged) */
+        /**
+         * Start the Sign in with ChatGPT flow (Phase 3B, feature flagged)
+         * @description Behind PAGR_CHATGPT_SIWC_ENABLED; while the flag is off this is 403 with a "coming soon" detail and no pending flow is created. Without connection_id it performs first registration (dynamic_agent_client); with connection_id it reauthorizes that existing chatgpt_plan connection using its issued client id. Replies 302 to OpenAI's authorization URL.
+         */
         get: operations["startChatGPTConnection"];
         put?: never;
         post?: never;
@@ -283,7 +292,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Sign in with ChatGPT callback (Phase 3B, feature flagged) */
+        /**
+         * Sign in with ChatGPT callback (Phase 3B, feature flagged)
+         * @description Verifies single-use state, resolves the issued client id, exchanges the code, validates the ID token (JWKS, issuer, audience, nonce) and the granted chatgpt.tokens.use.direct scope, then stores the encrypted token bundle. Response modes match the OpenRouter callback: 302 to the app in browser mode (?connected=chatgpt or ?connection_error=<code>), or 200/problem JSON when the caller sends Accept: application/json. While the feature flag is off: 403 in JSON mode, connection_error=disabled in browser mode.
+         */
         get: operations["chatGPTConnectionCallback"];
         put?: never;
         post?: never;
@@ -544,15 +556,6 @@ export interface components {
         };
         /** @description The upstream provider failed (see detail for the provider error code). */
         BadGateway: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
-        /** @description Not implemented yet (Phase 3B OAuth flows). */
-        NotImplemented: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1027,47 +1030,120 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Redirect to the OpenRouter authorization URL (Location header). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["Unauthorized"];
-            501: components["responses"]["NotImplemented"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     openRouterConnectionCallback: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Authorization code from OpenRouter (validated by the handler/service, not the binder, so browser-mode failures can redirect). */
+                code?: string;
+                /** @description State issued by the matching start call; must match the server-side pending flow for this user and session. */
+                state?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description Connection stored (JSON mode only; credential never returned). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnection"];
+                };
+            };
+            /** @description Redirect to the app connections settings page in browser mode (connected=openrouter or connection_error query parameter). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            501: components["responses"]["NotImplemented"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     startChatGPTConnection: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Existing chatgpt_plan connection to reauthorize (issued client id is reused); omit for first registration. */
+                connection_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description Redirect to OpenAI's authorization URL (Location header). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            501: components["responses"]["NotImplemented"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     chatGPTConnectionCallback: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Authorization code from OpenAI (validated by the handler/service). */
+                code?: string;
+                /** @description State issued by the matching start call. */
+                state?: string;
+                /** @description Issued client id returned on first registration (oaiapp_...); omitted when reauthorizing. */
+                client_id?: string;
+                /** @description Granted scopes echoed by the provider (informational; the token response scope is authoritative). */
+                scope?: string;
+                /** @description Provider error parameter, e.g. access_denied when the user declines consent. */
+                error?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description Connection stored (JSON mode only; credential never returned). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnection"];
+                };
+            };
+            /** @description Redirect to the app connections settings page in browser mode (connected=chatgpt or connection_error query parameter). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            501: components["responses"]["NotImplemented"];
+            403: components["responses"]["Forbidden"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     getUsageToday: {

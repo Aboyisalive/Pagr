@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -26,7 +27,9 @@ import (
 
 // Phase 3A integration: connection CRUD against a real database with a
 // stub upstream (recorded shapes), credential encryption at rest,
-// masking, ownership 404s, usage counting, and the 501 OAuth stubs.
+// masking, ownership 404s, and usage counting; plus the Phase 3B OAuth
+// start/callback handlers against the real service (provider token
+// endpoints stay stubbed at the service layer in unit tests).
 func TestIntegrationConnections(t *testing.T) {
 	dsn := testDSN(t)
 	lockIntegrationDB(t, dsn)
@@ -69,6 +72,12 @@ func TestIntegrationConnections(t *testing.T) {
 		SessionTTL: time.Hour,
 		MasterKey:  masterKey,
 		SSRFGuard:  &providers.SSRFGuard{AllowPrivate: true, AllowHTTPToLoopback: true},
+		// Phase 3B OAuth: callback URIs point back at this API (browser
+		// mode); ChatGPT sign-in stays flag-off for the 403 assertions.
+		BaseURL:               "http://localhost:5173",
+		OpenRouterCallbackURL: "http://localhost:8080/api/v1/connections/openrouter/callback",
+		ChatGPTCallbackURL:    "http://localhost:8080/api/v1/connections/chatgpt/callback",
+		ChatGPTHostID:         "urn:uuid:123e4567-e89b-12d3-a456-426614174000",
 	})
 
 	alice := &client{t: t, router: router}
@@ -90,16 +99,40 @@ func TestIntegrationConnections(t *testing.T) {
 		`{"email":"bob@example.com","password":"bob password 123"}`)
 	require.Equal(t, http.StatusCreated, code, string(body))
 
-	// OAuth stubs are authenticated 501s (Phase 3B).
-	for _, path := range []string{
-		"/api/v1/connections/openrouter/start",
-		"/api/v1/connections/openrouter/callback",
-		"/api/v1/connections/chatgpt/start",
-		"/api/v1/connections/chatgpt/callback",
-	} {
-		code, _ = alice.do(http.MethodGet, path, "")
-		assert.Equal(t, http.StatusNotImplemented, code, path)
-	}
+	// OAuth (Phase 3B): OpenRouter start 302s to the provider with a
+	// fresh state; a bogus callback state is 400 in JSON mode and a
+	// coded redirect in browser mode; ChatGPT is flag-gated off (403).
+	code, header, _ := alice.doRaw(http.MethodGet, "/api/v1/connections/openrouter/start", nil)
+	require.Equal(t, http.StatusFound, code)
+	startURL, err := url.Parse(header.Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "openrouter.ai", startURL.Host)
+	assert.Equal(t, "/auth", startURL.Path)
+	assert.Equal(t, "S256", startURL.Query().Get("code_challenge_method"))
+	assert.Equal(t, "PAGR", startURL.Query().Get("key_label"))
+	assert.NotEmpty(t, startURL.Query().Get("code_challenge"))
+	assert.NotEmpty(t, startURL.Query().Get("state"))
+	assert.Equal(t, "http://localhost:8080/api/v1/connections/openrouter/callback",
+		startURL.Query().Get("callback_url"))
+
+	code, _, body = alice.doRaw(http.MethodGet,
+		"/api/v1/connections/openrouter/callback?code=bogus-code&state=bogus-state",
+		map[string]string{"Accept": "application/json"})
+	assert.Equal(t, http.StatusBadRequest, code, string(body))
+	assert.NotContains(t, string(body), "bogus-code")
+
+	code, header, _ = alice.doRaw(http.MethodGet,
+		"/api/v1/connections/openrouter/callback?code=bogus-code&state=bogus-state", nil)
+	require.Equal(t, http.StatusFound, code)
+	assert.Equal(t,
+		"http://localhost:5173/settings/connections/openrouter?connection_error=state_invalid",
+		header.Get("Location"))
+
+	code, body = alice.do(http.MethodGet, "/api/v1/connections/chatgpt/start", "")
+	assert.Equal(t, http.StatusForbidden, code, string(body))
+	assert.Contains(t, string(body), "coming soon")
+	code, _ = alice.doRawJSON("/api/v1/connections/chatgpt/callback?code=c&state=s")
+	assert.Equal(t, http.StatusForbidden, code)
 
 	// Create a Meta connection against the stub upstream. The API key
 	// must never come back, and only its last 4 chars are hinted.
@@ -179,4 +212,32 @@ func TestIntegrationConnections(t *testing.T) {
 	code, _ = alice.do(http.MethodPost, "/api/v1/connections",
 		`{"kind":"api_key","api_key":"some-key-1234","base_url":"http://10.0.0.1/v1"}`)
 	assert.Equal(t, http.StatusBadRequest, code)
+}
+
+// doRaw is client.do for bodiless requests where the test needs the
+// response headers (OAuth redirects) and/or custom request headers.
+func (c *client) doRaw(method, path string, headers map[string]string) (int, http.Header, []byte) {
+	c.t.Helper()
+	req := httptest.NewRequest(method, path, nil)
+	req.Header.Set("X-Pagr-CSRF", "1")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	if c.cookie != "" {
+		req.AddCookie(&http.Cookie{Name: "pagr_session", Value: c.cookie})
+	}
+	rec := httptest.NewRecorder()
+	c.router.ServeHTTP(rec, req)
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name == "pagr_session" {
+			c.cookie = cookie.Value
+		}
+	}
+	return rec.Code, rec.Header(), rec.Body.Bytes()
+}
+
+func (c *client) doRawJSON(path string) (int, []byte) {
+	c.t.Helper()
+	code, _, body := c.doRaw(http.MethodGet, path, map[string]string{"Accept": "application/json"})
+	return code, body
 }

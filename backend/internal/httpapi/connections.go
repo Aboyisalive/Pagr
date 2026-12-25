@@ -3,10 +3,13 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,13 +19,33 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 )
 
-// Provider connection handlers (Phase 3A). Connections are per-user, not
-// per-notebook, so authorization is the session plus the service-level
-// ownership check (foreign ids are 404, never 403); notebook actions
-// still go through access.Can. CSRF is enforced by middleware plus the
-// generated header parameters. Credentials are write-only here: the
+// Provider connection handlers (Phase 3A) and OAuth connection flows
+// (Phase 3B, below). Connections are per-user, not per-notebook, so
+// authorization is the session plus the service-level ownership check
+// (foreign ids are 404, never 403); notebook actions still go through
+// access.Can. CSRF is enforced by middleware plus the generated header
+// parameters on mutating requests. Credentials are write-only here: the
 // plaintext key in CreateConnectionRequest is encrypted by the service
 // and never appears in responses or logs.
+
+// connectionService is the provider-layer surface these handlers need.
+// *providers.ConnectionService satisfies it; handler tests stub it.
+type connectionService interface {
+	List(ctx context.Context, userID pgtype.UUID) ([]providers.ConnectionView, error)
+	Create(ctx context.Context, userID pgtype.UUID, in providers.CreateInput) (providers.ConnectionView, error)
+	Delete(ctx context.Context, userID, id pgtype.UUID) error
+	TestConnection(ctx context.Context, userID, id pgtype.UUID) ([]providers.Model, error)
+	ListConnectionModels(ctx context.Context, userID, id pgtype.UUID) ([]providers.Model, error)
+	UsageToday(ctx context.Context, userID pgtype.UUID) (db.CountProviderCallsTodayRow, error)
+
+	// Phase 3B OAuth flows (AI integration plan 5.2/5.3).
+	StartOpenRouterOAuth(ctx context.Context, userID, sessionID pgtype.UUID) (string, error)
+	CompleteOpenRouterOAuth(ctx context.Context, userID, sessionID pgtype.UUID, code, state string) (providers.ConnectionView, error)
+	StartChatGPTSignIn(ctx context.Context, userID, sessionID, reauthConnectionID pgtype.UUID) (string, error)
+	CompleteChatGPTSignIn(ctx context.Context, userID, sessionID pgtype.UUID, in providers.ChatGPTCallbackInput) (providers.ConnectionView, error)
+}
+
+var _ connectionService = (*providers.ConnectionService)(nil)
 
 func toAPIConnection(view providers.ConnectionView) ProviderConnection {
 	out := ProviderConnection{
@@ -278,33 +301,236 @@ func (s *Server) GetUsageToday(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// OAuth start/callback stubs (Phase 3B). Authenticated requests get a
-// clear 501; the browser flows land with OpenRouter PKCE and Sign in
-// with ChatGPT behind their feature flags.
+// OAuth start/callback handlers (Phase 3B; AI integration plan 5.2/5.3).
+//
+// These are browser flows, not fetch APIs: start is a top-level navigation
+// that 302s to the provider (the frontend button is a plain link/location
+// assignment), and the provider redirects the browser back to the
+// configured callback. Two callback deployments are supported:
+//
+//   - callback_url/redirect_uri points at this backend endpoint: the
+//     browser lands here top-level, so success/failure reply 302 to the
+//     app connections settings page (?connected=<provider> or
+//     ?connection_error=<code>; codes only, never provider detail).
+//   - callback_url/redirect_uri points at a frontend route (the shipped
+//     defaults): the frontend page forwards code+state here with
+//     Accept: application/json and gets 200 (masked connection) or an
+//     RFC 7807 problem. The code still transits the frontend URL, which
+//     is inherent to that deployment; the verifier never leaves the server.
+//
+// GETs are exempt from the X-Pagr-CSRF middleware (safe methods, and a
+// cross-site provider redirect cannot set the header); protection is the
+// session cookie (SameSite=Lax sends it on the top-level redirect back)
+// plus the provider layer's single-use state bound to the initiating
+// user+session. Responses carry no-store + no-referrer so codes/states
+// in the request URL are not cached or leaked via Referer.
 
-func (s *Server) oauthStub(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := s.requireUser(w, r); !ok {
+func strParam(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
+}
+
+// requireOAuthUser resolves the session (or the test seam) and the
+// connection service, mirroring requireConnections but keeping the
+// session id the OAuth state binding needs.
+func (s *Server) requireOAuthUser(w http.ResponseWriter, r *http.Request) (db.User, db.Session, bool) {
+	var user db.User
+	var session db.Session
+	var ok bool
+	if s.userResolver != nil {
+		user, session, ok = s.userResolver(w, r)
+	} else {
+		user, session, ok = s.requireUser(w, r)
+	}
+	if !ok {
+		return db.User{}, db.Session{}, false
+	}
+	if s.connSvc == nil {
+		WriteProblem(w, r, ProblemDetails{
+			Status: http.StatusServiceUnavailable,
+			Title:  "Service Unavailable",
+			Detail: "provider connections are not configured",
+		})
+		return db.User{}, db.Session{}, false
+	}
+	return user, session, true
+}
+
+// writeOAuthError maps OAuth service errors to problem responses (JSON
+// mode and the start handlers). Details are fixed strings: upstream
+// bodies and wrapped messages may mention codes/tokens and must not be
+// echoed (the provider layer already scrubs; this is defence in depth).
+func (s *Server) writeOAuthError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, providers.ErrChatGPTDisabled):
+		WriteProblem(w, r, ProblemDetails{
+			Status: http.StatusForbidden,
+			Title:  "Forbidden",
+			Detail: "Sign in with ChatGPT is coming soon",
+		})
+	case errors.Is(err, providers.ErrOAuthStateInvalid):
+		WriteBadRequest(w, r, "invalid or expired OAuth state; restart the connection flow")
+	case errors.Is(err, providers.ErrOAuthCallbackInvalid):
+		WriteBadRequest(w, r, "OAuth callback could not be verified; restart the connection flow")
+	case errors.Is(err, providers.ErrConnectionNotFound):
+		WriteNotFound(w, r)
+	case errors.Is(err, providers.ErrConnectionNotConfigured):
+		WriteProblem(w, r, ProblemDetails{
+			Status: http.StatusServiceUnavailable,
+			Title:  "Service Unavailable",
+			Detail: "provider connections are not configured",
+		})
+	case errors.Is(err, providers.ErrInvalidConnectionInput):
+		WriteBadRequest(w, r, "invalid connection request")
+	default:
+		// ProviderError codes (429 with Retry-After, 502, ...) and the
+		// generic 500 fallback live in writeProviderError.
+		s.writeProviderError(w, r, err)
+	}
+}
+
+// oauthErrorCode maps an OAuth failure to the fixed code used in the
+// browser-mode redirect (never any provider-supplied text).
+func oauthErrorCode(err error) string {
+	switch {
+	case errors.Is(err, providers.ErrChatGPTDisabled):
+		return "disabled"
+	case errors.Is(err, providers.ErrOAuthStateInvalid):
+		return "state_invalid"
+	case errors.Is(err, providers.ErrOAuthCallbackInvalid):
+		return "callback_invalid"
+	case errors.Is(err, providers.ErrConnectionNotConfigured):
+		return "not_configured"
+	case errors.Is(err, providers.ErrConnectionNotFound):
+		return "not_found"
+	case errors.Is(err, providers.ErrInvalidConnectionInput):
+		return "invalid_input"
+	default:
+		var pe *providers.ProviderError
+		if errors.As(err, &pe) {
+			return "upstream"
+		}
+		return "internal"
+	}
+}
+
+func oauthWantsJSON(r *http.Request) bool {
+	return strings.Contains(strings.ToLower(r.Header.Get("Accept")), "application/json")
+}
+
+func oauthResponseHeaders(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+}
+
+func redirectOAuth(w http.ResponseWriter, r *http.Request, target string) {
+	oauthResponseHeaders(w)
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+// oauthReturnURL builds the app settings URL for browser-mode callback
+// redirects. Base resolution: BaseURL, then AllowedOrigin, then the dev
+// CORS origin; with none configured the path is relative to this origin.
+func (s *Server) oauthReturnURL(provider string, query url.Values) string {
+	base := s.baseURL
+	if base == "" {
+		base = s.allowedOrigin
+	}
+	if base == "" {
+		base = s.corsOrigin
+	}
+	base = strings.TrimSuffix(base, "/")
+	path := "/settings/connections/openrouter"
+	if provider == "chatgpt" {
+		path = "/settings/connections/chatgpt"
+	}
+	target := base + path
+	if len(query) > 0 {
+		target += "?" + query.Encode()
+	}
+	return target
+}
+
+// completeOAuthCallback finishes a callback in JSON or browser mode.
+func (s *Server) completeOAuthCallback(w http.ResponseWriter, r *http.Request, provider string, complete func() (providers.ConnectionView, error)) {
+	view, err := complete()
+	if err != nil {
+		if oauthWantsJSON(r) {
+			oauthResponseHeaders(w)
+			s.writeOAuthError(w, r, err)
+			return
+		}
+		q := url.Values{"connection_error": {oauthErrorCode(err)}}
+		redirectOAuth(w, r, s.oauthReturnURL(provider, q))
 		return
 	}
-	WriteNotImplemented(w, r, "OAuth provider connection flows are not available yet (Phase 3B)")
+	if oauthWantsJSON(r) {
+		oauthResponseHeaders(w)
+		writeJSON(w, http.StatusOK, toAPIConnection(view))
+		return
+	}
+	q := url.Values{"connected": {provider}}
+	redirectOAuth(w, r, s.oauthReturnURL(provider, q))
 }
 
 // StartOpenRouterConnection implements GET /api/v1/connections/openrouter/start.
 func (s *Server) StartOpenRouterConnection(w http.ResponseWriter, r *http.Request) {
-	s.oauthStub(w, r)
+	user, session, ok := s.requireOAuthUser(w, r)
+	if !ok {
+		return
+	}
+	target, err := s.connSvc.StartOpenRouterOAuth(r.Context(), user.ID, session.ID)
+	if err != nil {
+		s.writeOAuthError(w, r, err)
+		return
+	}
+	redirectOAuth(w, r, target)
 }
 
 // OpenRouterConnectionCallback implements GET /api/v1/connections/openrouter/callback.
-func (s *Server) OpenRouterConnectionCallback(w http.ResponseWriter, r *http.Request) {
-	s.oauthStub(w, r)
+func (s *Server) OpenRouterConnectionCallback(w http.ResponseWriter, r *http.Request, params OpenRouterConnectionCallbackParams) {
+	user, session, ok := s.requireOAuthUser(w, r)
+	if !ok {
+		return
+	}
+	s.completeOAuthCallback(w, r, "openrouter", func() (providers.ConnectionView, error) {
+		return s.connSvc.CompleteOpenRouterOAuth(r.Context(), user.ID, session.ID, strParam(params.Code), strParam(params.State))
+	})
 }
 
 // StartChatGPTConnection implements GET /api/v1/connections/chatgpt/start.
-func (s *Server) StartChatGPTConnection(w http.ResponseWriter, r *http.Request) {
-	s.oauthStub(w, r)
+func (s *Server) StartChatGPTConnection(w http.ResponseWriter, r *http.Request, params StartChatGPTConnectionParams) {
+	user, session, ok := s.requireOAuthUser(w, r)
+	if !ok {
+		return
+	}
+	reauth := pgtype.UUID{}
+	if params.ConnectionId != nil {
+		reauth = pgtype.UUID{Bytes: [16]byte(*params.ConnectionId), Valid: true}
+	}
+	target, err := s.connSvc.StartChatGPTSignIn(r.Context(), user.ID, session.ID, reauth)
+	if err != nil {
+		s.writeOAuthError(w, r, err)
+		return
+	}
+	redirectOAuth(w, r, target)
 }
 
 // ChatGPTConnectionCallback implements GET /api/v1/connections/chatgpt/callback.
-func (s *Server) ChatGPTConnectionCallback(w http.ResponseWriter, r *http.Request) {
-	s.oauthStub(w, r)
+func (s *Server) ChatGPTConnectionCallback(w http.ResponseWriter, r *http.Request, params ChatGPTConnectionCallbackParams) {
+	user, session, ok := s.requireOAuthUser(w, r)
+	if !ok {
+		return
+	}
+	s.completeOAuthCallback(w, r, "chatgpt", func() (providers.ConnectionView, error) {
+		return s.connSvc.CompleteChatGPTSignIn(r.Context(), user.ID, session.ID, providers.ChatGPTCallbackInput{
+			Code:     strParam(params.Code),
+			State:    strParam(params.State),
+			ClientID: strParam(params.ClientId),
+			Scope:    strParam(params.Scope),
+			Error:    strParam(params.Error),
+		})
+	})
 }

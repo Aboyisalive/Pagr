@@ -148,6 +148,13 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 			SessionTTL:  cfg.SessionTTL,
 			MasterKey:   cfg.MasterKey,
 			MetaBaseURL: cfg.MetaBaseURL,
+			BaseURL:     cfg.BaseURL,
+			// Phase 3B OAuth (sign-in flows); callback URLs default to
+			// the frontend settings routes unless overridden.
+			OpenRouterCallbackURL: cfg.OpenRouterCallbackURL,
+			ChatGPTCallbackURL:    cfg.ChatGPTCallbackURL,
+			ChatGPTEnabled:        cfg.ChatGPTSIWCEnabled,
+			ChatGPTHostID:         cfg.ChatGPTHostID,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

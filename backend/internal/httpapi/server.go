@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -65,6 +66,20 @@ type Options struct {
 	// ProviderFactory builds resolved providers; nil means the real
 	// adapters. Tests inject fakes.
 	ProviderFactory func(cfg providers.Config) (providers.Provider, error)
+	// BaseURL is the app (frontend) base URL used to build the OAuth
+	// callback return redirects; empty falls back to AllowedOrigin,
+	// then CORSOrigin.
+	BaseURL string
+	// Phase 3B OAuth configuration, passed to the connection service.
+	// OpenRouterCallbackURL / ChatGPTCallbackURL are the redirect URIs
+	// registered with the providers (provider redirects land there with
+	// code+state). ChatGPTEnabled gates Sign in with ChatGPT
+	// (PAGR_CHATGPT_SIWC_ENABLED); ChatGPTHostID is the persistent
+	// PAGR_CHATGPT_HOST_ID.
+	OpenRouterCallbackURL string
+	ChatGPTCallbackURL    string
+	ChatGPTEnabled        bool
+	ChatGPTHostID         string
 }
 
 // Server is the HTTP API server: middleware, health probes, and (via the
@@ -83,7 +98,14 @@ type Server struct {
 	passwordParams auth.PasswordParams
 	sessionTTL     time.Duration
 	limiter        *auth.AuthLimiter
-	connSvc        *providers.ConnectionService
+	connSvc        connectionService
+	baseURL        string
+	// userResolver, when set, replaces requireUser for the OAuth
+	// handlers. Test seam only: handler tests stub the authenticated
+	// user/session so they can run without a database while the
+	// provider layer is stubbed behind connSvc. Production wiring
+	// always leaves it nil (real session lookup).
+	userResolver func(w http.ResponseWriter, r *http.Request) (db.User, db.Session, bool)
 }
 
 // NewServer builds a Server from opts, applying defaults.
@@ -116,17 +138,21 @@ func NewServer(opts Options) *Server {
 	if opts.Pool != nil {
 		queries = db.New(opts.Pool)
 	}
-	var connSvc *providers.ConnectionService
+	var connSvc connectionService
 	if queries != nil && len(opts.MasterKey) == providers.KeySize {
 		if ring, err := providers.NewSingleKeyCipher(opts.MasterKey); err != nil {
 			logger.Warn("provider connection service disabled: invalid master key",
 				"error", providers.ScrubString(err.Error(), string(opts.MasterKey)))
 		} else {
 			connSvc = providers.NewConnectionService(queries, ring, providers.ConnectionOptions{
-				Guard:           opts.SSRFGuard,
-				MetaBaseURL:     opts.MetaBaseURL,
-				ProviderFactory: opts.ProviderFactory,
-				Logger:          logger,
+				Guard:                 opts.SSRFGuard,
+				MetaBaseURL:           opts.MetaBaseURL,
+				ProviderFactory:       opts.ProviderFactory,
+				Logger:                logger,
+				OpenRouterCallbackURL: opts.OpenRouterCallbackURL,
+				ChatGPTEnabled:        opts.ChatGPTEnabled,
+				ChatGPTCallbackURL:    opts.ChatGPTCallbackURL,
+				ChatGPTHostID:         opts.ChatGPTHostID,
 			})
 		}
 	}
@@ -145,6 +171,7 @@ func NewServer(opts Options) *Server {
 		sessionTTL:     ttl,
 		limiter:        limiter,
 		connSvc:        connSvc,
+		baseURL:        strings.TrimSuffix(opts.BaseURL, "/"),
 	}
 }
 
