@@ -27,6 +27,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app import extract as extract_module
+from app import youtube as youtube_module
 from app.config import (
     EMBED_DIM,
     MAX_EMBED_TEXT_CHARS,
@@ -185,3 +186,17 @@ async def extract_url(request: Request, body: UrlRequest) -> dict[str, Any]:
     """Fetch a URL (SSRF-guarded) and extract its main article text."""
     transport = getattr(request.app.state, "http_transport", None)
     return await extract_module.extract_url_text(body.url, transport=transport)
+
+
+class YoutubeRequest(BaseModel):
+    url: str
+    lang: str | None = None
+
+
+@app.post("/extract/youtube", dependencies=[Depends(require_secret)])
+async def extract_youtube(request: Request, body: YoutubeRequest) -> dict[str, Any]:
+    """Fetch timestamped YouTube captions (manual preferred, auto fallback)."""
+    transport = getattr(request.app.state, "http_transport", None)
+    return await youtube_module.fetch_youtube_transcript(
+        body.url, preferred_lang=body.lang, transport=transport
+    )
