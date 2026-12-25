@@ -89,6 +89,9 @@ services:
       context: ./sidecar
     environment:
       PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:-}"
+      PAGR_SIDECAR_EMBED_CACHE_DIR: "/cache/fastembed"
+    volumes:
+      - sidecar-cache:/cache/fastembed
     ports:
       - "8000:8000"
     healthcheck:
@@ -124,3 +127,4 @@ services:
 volumes:
   postgres-data:
   blob-data:
+  sidecar-cache:

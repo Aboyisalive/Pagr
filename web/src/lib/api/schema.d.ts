@@ -305,6 +305,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notebooks/{id}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        /** List sources in a notebook */
+        get: operations["listSources"];
+        put?: never;
+        /**
+         * Add a source (PDF upload, URL, pasted text, or YouTube link)
+         * @description Multipart form: type (pdf|url|text|youtube), optional title, and file (pdf, max 25 MB), url (url/youtube), or text (max 500k chars). Ingestion runs async; poll the source until ready/failed.
+         */
+        post: operations["createSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        /** Get a source */
+        get: operations["getSource"];
+        put?: never;
+        post?: never;
+        /** Delete a source, its chunks, blobs, and highlights */
+        delete: operations["deleteSource"];
+        options?: never;
+        head?: never;
+        /** Toggle a source on/off for chat, or rename it */
+        patch: operations["updateSource"];
+        trace?: never;
+    };
+    "/api/v1/sources/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        /** Extracted text per page for the reader view */
+        get: operations["getSourceContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/{id}/summarize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueue a summary + key topics for a ready source */
+        post: operations["summarizeSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usage/today": {
         parameters: {
             query?: never;
@@ -489,6 +575,51 @@ export interface components {
             /** Format: int64 */
             tokens_out: number;
         };
+        Source: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            notebook_id: string;
+            /** @enum {string} */
+            type: "pdf" | "url" | "text" | "youtube";
+            title: string;
+            original_ref?: string | null;
+            /** @enum {string} */
+            status: "queued" | "processing" | "ready" | "failed";
+            /** @description User-readable failure reason when status is failed. */
+            error?: string | null;
+            summary?: string | null;
+            key_topics: string[];
+            /** @description Whether the source is selected for chat by default. */
+            enabled: boolean;
+            /** Format: int32 */
+            page_count: number;
+            /** Format: int32 */
+            char_count: number;
+            embedding_model?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SourceListResponse: {
+            items: components["schemas"]["Source"][];
+        };
+        UpdateSourceRequest: {
+            enabled?: boolean;
+            title?: string;
+        };
+        SourceContentResponse: {
+            /** Format: uuid */
+            source_id: string;
+            pages: {
+                /** Format: int32 */
+                page: number;
+                text: string;
+            }[];
+            /** Format: int32 */
+            page_count: number;
+        };
     };
     responses: {
         /** @description The request was invalid. */
@@ -571,6 +702,8 @@ export interface components {
         NotebookID: string;
         /** @description Provider connection ID. */
         ConnectionID: string;
+        /** @description Source ID. */
+        SourceID: string;
     };
     requestBodies: never;
     headers: never;
@@ -1143,6 +1276,217 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sources in the notebook. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createSource: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @enum {string} */
+                    type: "pdf" | "url" | "text" | "youtube";
+                    title?: string;
+                    url?: string;
+                    text?: string;
+                    /** Format: binary */
+                    file?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Source queued for ingestion. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteSource: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Source deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateSource: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getSourceContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Extracted pages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceContentResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    summarizeSource: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Summarisation queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

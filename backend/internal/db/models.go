@@ -19,16 +19,27 @@ type Chat struct {
 }
 
 type Chunk struct {
+	ID        pgtype.UUID        `json:"id"`
+	SourceID  pgtype.UUID        `json:"source_id"`
+	Position  int32              `json:"position"`
+	Text      string             `json:"text"`
+	Page      pgtype.Int4        `json:"page"`
+	CharStart int32              `json:"char_start"`
+	CharEnd   int32              `json:"char_end"`
+	Tsv       pgtype.TSVector    `json:"tsv"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type ChunkEmbedding struct {
 	ID             pgtype.UUID        `json:"id"`
+	ChunkID        pgtype.UUID        `json:"chunk_id"`
 	SourceID       pgtype.UUID        `json:"source_id"`
-	Position       int32              `json:"position"`
-	Text           string             `json:"text"`
-	Page           pgtype.Int4        `json:"page"`
+	NotebookID     pgtype.UUID        `json:"notebook_id"`
+	ChildIndex     int32              `json:"child_index"`
 	CharStart      int32              `json:"char_start"`
 	CharEnd        int32              `json:"char_end"`
 	Embedding      pgvector_go.Vector `json:"embedding"`
 	EmbeddingModel pgtype.Text        `json:"embedding_model"`
-	Tsv            pgtype.TSVector    `json:"tsv"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
@@ -174,29 +185,33 @@ type Session struct {
 }
 
 type Source struct {
-	ID             pgtype.UUID        `json:"id"`
-	NotebookID     pgtype.UUID        `json:"notebook_id"`
-	Type           string             `json:"type"`
-	Title          string             `json:"title"`
-	OriginalRef    pgtype.Text        `json:"original_ref"`
-	BlobKey        pgtype.Text        `json:"blob_key"`
-	Status         string             `json:"status"`
-	Error          pgtype.Text        `json:"error"`
-	Summary        pgtype.Text        `json:"summary"`
-	KeyTopics      []byte             `json:"key_topics"`
-	PageCount      int32              `json:"page_count"`
-	CharCount      int32              `json:"char_count"`
-	EmbeddingModel pgtype.Text        `json:"embedding_model"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	ID               pgtype.UUID        `json:"id"`
+	NotebookID       pgtype.UUID        `json:"notebook_id"`
+	Type             string             `json:"type"`
+	Title            string             `json:"title"`
+	OriginalRef      pgtype.Text        `json:"original_ref"`
+	BlobKey          pgtype.Text        `json:"blob_key"`
+	Status           string             `json:"status"`
+	Error            pgtype.Text        `json:"error"`
+	Summary          pgtype.Text        `json:"summary"`
+	KeyTopics        []byte             `json:"key_topics"`
+	PageCount        int32              `json:"page_count"`
+	CharCount        int32              `json:"char_count"`
+	EmbeddingModel   pgtype.Text        `json:"embedding_model"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	Enabled          bool               `json:"enabled"`
+	ExtractedBlobKey pgtype.Text        `json:"extracted_blob_key"`
+	CreatedBy        pgtype.UUID        `json:"created_by"`
 }
 
 type User struct {
-	ID           pgtype.UUID        `json:"id"`
-	Email        string             `json:"email"`
-	PasswordHash string             `json:"password_hash"`
-	DisplayName  string             `json:"display_name"`
-	UiLanguage   string             `json:"ui_language"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	ID            pgtype.UUID        `json:"id"`
+	Email         string             `json:"email"`
+	PasswordHash  string             `json:"password_hash"`
+	DisplayName   string             `json:"display_name"`
+	UiLanguage    string             `json:"ui_language"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	AutoSummarize bool               `json:"auto_summarize"`
 }

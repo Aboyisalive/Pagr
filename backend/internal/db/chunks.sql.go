@@ -9,26 +9,22 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/pgvector/pgvector-go"
-	pgvector_go "github.com/pgvector/pgvector-go"
 )
 
 const createChunk = `-- name: CreateChunk :one
 
-INSERT INTO chunks (source_id, position, text, page, char_start, char_end, embedding, embedding_model)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, source_id, position, text, page, char_start, char_end, embedding, embedding_model, tsv, created_at
+INSERT INTO chunks (source_id, position, text, page, char_start, char_end)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, source_id, position, text, page, char_start, char_end, tsv, created_at
 `
 
 type CreateChunkParams struct {
-	SourceID       pgtype.UUID        `json:"source_id"`
-	Position       int32              `json:"position"`
-	Text           string             `json:"text"`
-	Page           pgtype.Int4        `json:"page"`
-	CharStart      int32              `json:"char_start"`
-	CharEnd        int32              `json:"char_end"`
-	Embedding      pgvector_go.Vector `json:"embedding"`
-	EmbeddingModel pgtype.Text        `json:"embedding_model"`
+	SourceID  pgtype.UUID `json:"source_id"`
+	Position  int32       `json:"position"`
+	Text      string      `json:"text"`
+	Page      pgtype.Int4 `json:"page"`
+	CharStart int32       `json:"char_start"`
+	CharEnd   int32       `json:"char_end"`
 }
 
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -40,8 +36,6 @@ func (q *Queries) CreateChunk(ctx context.Context, arg CreateChunkParams) (Chunk
 		arg.Page,
 		arg.CharStart,
 		arg.CharEnd,
-		arg.Embedding,
-		arg.EmbeddingModel,
 	)
 	var i Chunk
 	err := row.Scan(
@@ -52,8 +46,6 @@ func (q *Queries) CreateChunk(ctx context.Context, arg CreateChunkParams) (Chunk
 		&i.Page,
 		&i.CharStart,
 		&i.CharEnd,
-		&i.Embedding,
-		&i.EmbeddingModel,
 		&i.Tsv,
 		&i.CreatedAt,
 	)
@@ -79,7 +71,7 @@ func (q *Queries) DeleteChunksBySource(ctx context.Context, sourceID pgtype.UUID
 }
 
 const getChunk = `-- name: GetChunk :one
-SELECT id, source_id, position, text, page, char_start, char_end, embedding, embedding_model, tsv, created_at FROM chunks WHERE id = $1
+SELECT id, source_id, position, text, page, char_start, char_end, tsv, created_at FROM chunks WHERE id = $1
 `
 
 func (q *Queries) GetChunk(ctx context.Context, id pgtype.UUID) (Chunk, error) {
@@ -93,8 +85,6 @@ func (q *Queries) GetChunk(ctx context.Context, id pgtype.UUID) (Chunk, error) {
 		&i.Page,
 		&i.CharStart,
 		&i.CharEnd,
-		&i.Embedding,
-		&i.EmbeddingModel,
 		&i.Tsv,
 		&i.CreatedAt,
 	)
@@ -102,7 +92,7 @@ func (q *Queries) GetChunk(ctx context.Context, id pgtype.UUID) (Chunk, error) {
 }
 
 const listChunksBySource = `-- name: ListChunksBySource :many
-SELECT id, source_id, position, text, page, char_start, char_end, embedding, embedding_model, tsv, created_at FROM chunks WHERE source_id = $1 ORDER BY position
+SELECT id, source_id, position, text, page, char_start, char_end, tsv, created_at FROM chunks WHERE source_id = $1 ORDER BY position
 `
 
 func (q *Queries) ListChunksBySource(ctx context.Context, sourceID pgtype.UUID) ([]Chunk, error) {
@@ -122,8 +112,6 @@ func (q *Queries) ListChunksBySource(ctx context.Context, sourceID pgtype.UUID) 
 			&i.Page,
 			&i.CharStart,
 			&i.CharEnd,
-			&i.Embedding,
-			&i.EmbeddingModel,
 			&i.Tsv,
 			&i.CreatedAt,
 		); err != nil {
@@ -138,7 +126,7 @@ func (q *Queries) ListChunksBySource(ctx context.Context, sourceID pgtype.UUID) 
 }
 
 const searchChunksByFullText = `-- name: SearchChunksByFullText :many
-SELECT c.id, c.source_id, c.position, c.text, c.page, c.char_start, c.char_end, c.embedding, c.embedding_model, c.tsv, c.created_at, ts_rank_cd(c.tsv, websearch_to_tsquery('english', $1)) AS search_rank
+SELECT c.id, c.source_id, c.position, c.text, c.page, c.char_start, c.char_end, c.tsv, c.created_at, ts_rank_cd(c.tsv, websearch_to_tsquery('english', $1)) AS search_rank
 FROM chunks c
 WHERE c.source_id = ANY($2::uuid[])
   AND c.tsv @@ websearch_to_tsquery('english', $1)
@@ -153,20 +141,20 @@ type SearchChunksByFullTextParams struct {
 }
 
 type SearchChunksByFullTextRow struct {
-	ID             pgtype.UUID        `json:"id"`
-	SourceID       pgtype.UUID        `json:"source_id"`
-	Position       int32              `json:"position"`
-	Text           string             `json:"text"`
-	Page           pgtype.Int4        `json:"page"`
-	CharStart      int32              `json:"char_start"`
-	CharEnd        int32              `json:"char_end"`
-	Embedding      pgvector_go.Vector `json:"embedding"`
-	EmbeddingModel pgtype.Text        `json:"embedding_model"`
-	Tsv            pgtype.TSVector    `json:"tsv"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	SearchRank     float32            `json:"search_rank"`
+	ID         pgtype.UUID        `json:"id"`
+	SourceID   pgtype.UUID        `json:"source_id"`
+	Position   int32              `json:"position"`
+	Text       string             `json:"text"`
+	Page       pgtype.Int4        `json:"page"`
+	CharStart  int32              `json:"char_start"`
+	CharEnd    int32              `json:"char_end"`
+	Tsv        pgtype.TSVector    `json:"tsv"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	SearchRank float32            `json:"search_rank"`
 }
 
+// Vector search runs over child embeddings (chunk_embeddings.sql);
+// parents have no embedding column since migration 0010.
 func (q *Queries) SearchChunksByFullText(ctx context.Context, arg SearchChunksByFullTextParams) ([]SearchChunksByFullTextRow, error) {
 	rows, err := q.db.Query(ctx, searchChunksByFullText, arg.QueryText, arg.SourceIds, arg.LimitCount)
 	if err != nil {
@@ -184,58 +172,9 @@ func (q *Queries) SearchChunksByFullText(ctx context.Context, arg SearchChunksBy
 			&i.Page,
 			&i.CharStart,
 			&i.CharEnd,
-			&i.Embedding,
-			&i.EmbeddingModel,
 			&i.Tsv,
 			&i.CreatedAt,
 			&i.SearchRank,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const searchChunksByVector = `-- name: SearchChunksByVector :many
-SELECT id, source_id, position, text, page, char_start, char_end, embedding, embedding_model, tsv, created_at
-FROM chunks
-WHERE source_id = ANY($1::uuid[])
-  AND embedding IS NOT NULL
-ORDER BY embedding <=> $2::vector(384)
-LIMIT $3
-`
-
-type SearchChunksByVectorParams struct {
-	SourceIds      []pgtype.UUID   `json:"source_ids"`
-	QueryEmbedding pgvector.Vector `json:"query_embedding"`
-	LimitCount     int32           `json:"limit_count"`
-}
-
-func (q *Queries) SearchChunksByVector(ctx context.Context, arg SearchChunksByVectorParams) ([]Chunk, error) {
-	rows, err := q.db.Query(ctx, searchChunksByVector, arg.SourceIds, arg.QueryEmbedding, arg.LimitCount)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Chunk
-	for rows.Next() {
-		var i Chunk
-		if err := rows.Scan(
-			&i.ID,
-			&i.SourceID,
-			&i.Position,
-			&i.Text,
-			&i.Page,
-			&i.CharStart,
-			&i.CharEnd,
-			&i.Embedding,
-			&i.EmbeddingModel,
-			&i.Tsv,
-			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

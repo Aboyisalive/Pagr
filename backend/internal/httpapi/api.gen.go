@@ -197,6 +197,54 @@ func (e ProviderConnectionStatus) Valid() bool {
 	}
 }
 
+// Defines values for SourceStatus.
+const (
+	Failed     SourceStatus = "failed"
+	Processing SourceStatus = "processing"
+	Queued     SourceStatus = "queued"
+	Ready      SourceStatus = "ready"
+)
+
+// Valid indicates whether the value is a known member of the SourceStatus enum.
+func (e SourceStatus) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Processing:
+		return true
+	case Queued:
+		return true
+	case Ready:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SourceType.
+const (
+	SourceTypePdf     SourceType = "pdf"
+	SourceTypeText    SourceType = "text"
+	SourceTypeUrl     SourceType = "url"
+	SourceTypeYoutube SourceType = "youtube"
+)
+
+// Valid indicates whether the value is a known member of the SourceType enum.
+func (e SourceType) Valid() bool {
+	switch e {
+	case SourceTypePdf:
+		return true
+	case SourceTypeText:
+		return true
+	case SourceTypeUrl:
+		return true
+	case SourceTypeYoutube:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateNotebookRequestAccessMode.
 const (
 	UpdateNotebookRequestAccessModeInviteOnly UpdateNotebookRequestAccessMode = "invite_only"
@@ -209,6 +257,30 @@ func (e UpdateNotebookRequestAccessMode) Valid() bool {
 	case UpdateNotebookRequestAccessModeInviteOnly:
 		return true
 	case UpdateNotebookRequestAccessModeLink:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateSourceMultipartBodyType.
+const (
+	CreateSourceMultipartBodyTypePdf     CreateSourceMultipartBodyType = "pdf"
+	CreateSourceMultipartBodyTypeText    CreateSourceMultipartBodyType = "text"
+	CreateSourceMultipartBodyTypeUrl     CreateSourceMultipartBodyType = "url"
+	CreateSourceMultipartBodyTypeYoutube CreateSourceMultipartBodyType = "youtube"
+)
+
+// Valid indicates whether the value is a known member of the CreateSourceMultipartBodyType enum.
+func (e CreateSourceMultipartBodyType) Valid() bool {
+	switch e {
+	case CreateSourceMultipartBodyTypePdf:
+		return true
+	case CreateSourceMultipartBodyTypeText:
+		return true
+	case CreateSourceMultipartBodyTypeUrl:
+		return true
+	case CreateSourceMultipartBodyTypeYoutube:
 		return true
 	default:
 		return false
@@ -359,6 +431,50 @@ type SignupRequest struct {
 	UiLanguage  *string             `json:"ui_language,omitempty"`
 }
 
+// Source defines model for Source.
+type Source struct {
+	CharCount      int32     `json:"char_count"`
+	CreatedAt      time.Time `json:"created_at"`
+	EmbeddingModel *string   `json:"embedding_model,omitempty"`
+
+	// Enabled Whether the source is selected for chat by default.
+	Enabled bool `json:"enabled"`
+
+	// Error User-readable failure reason when status is failed.
+	Error       *string            `json:"error,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+	KeyTopics   []string           `json:"key_topics"`
+	NotebookId  openapi_types.UUID `json:"notebook_id"`
+	OriginalRef *string            `json:"original_ref,omitempty"`
+	PageCount   int32              `json:"page_count"`
+	Status      SourceStatus       `json:"status"`
+	Summary     *string            `json:"summary,omitempty"`
+	Title       string             `json:"title"`
+	Type        SourceType         `json:"type"`
+	UpdatedAt   time.Time          `json:"updated_at"`
+}
+
+// SourceStatus defines model for Source.Status.
+type SourceStatus string
+
+// SourceType defines model for Source.Type.
+type SourceType string
+
+// SourceContentResponse defines model for SourceContentResponse.
+type SourceContentResponse struct {
+	PageCount int32 `json:"page_count"`
+	Pages     []struct {
+		Page int32  `json:"page"`
+		Text string `json:"text"`
+	} `json:"pages"`
+	SourceId openapi_types.UUID `json:"source_id"`
+}
+
+// SourceListResponse defines model for SourceListResponse.
+type SourceListResponse struct {
+	Items []Source `json:"items"`
+}
+
 // UpdateMeRequest defines model for UpdateMeRequest.
 type UpdateMeRequest struct {
 	DisplayName *string `json:"display_name,omitempty"`
@@ -375,6 +491,12 @@ type UpdateNotebookRequest struct {
 
 // UpdateNotebookRequestAccessMode defines model for UpdateNotebookRequest.AccessMode.
 type UpdateNotebookRequestAccessMode string
+
+// UpdateSourceRequest defines model for UpdateSourceRequest.
+type UpdateSourceRequest struct {
+	Enabled *bool   `json:"enabled,omitempty"`
+	Title   *string `json:"title,omitempty"`
+}
 
 // UsageTodayResponse defines model for UsageTodayResponse.
 type UsageTodayResponse struct {
@@ -408,6 +530,9 @@ type ConnectionID = openapi_types.UUID
 
 // NotebookID defines model for NotebookID.
 type NotebookID = openapi_types.UUID
+
+// SourceID defines model for SourceID.
+type SourceID = openapi_types.UUID
 
 // BadGateway defines model for BadGateway.
 type BadGateway = Problem
@@ -526,6 +651,42 @@ type UpdateNotebookParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// CreateSourceMultipartBody defines body for CreateSource for multipart/form-data ContentType.
+type CreateSourceMultipartBody struct {
+	File  *openapi_types.File           `json:"file,omitempty"`
+	Text  *string                       `json:"text,omitempty"`
+	Title *string                       `json:"title,omitempty"`
+	Type  CreateSourceMultipartBodyType `json:"type"`
+	Url   *string                       `json:"url,omitempty"`
+}
+
+// CreateSourceParams defines parameters for CreateSource.
+type CreateSourceParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// CreateSourceMultipartBodyType defines model for CreateSourceMultipartBody.Type.
+type CreateSourceMultipartBodyType string
+
+// DeleteSourceParams defines parameters for DeleteSource.
+type DeleteSourceParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// UpdateSourceParams defines parameters for UpdateSource.
+type UpdateSourceParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// SummarizeSourceParams defines parameters for SummarizeSource.
+type SummarizeSourceParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -543,6 +704,12 @@ type CreateNotebookJSONRequestBody = CreateNotebookRequest
 
 // UpdateNotebookJSONRequestBody defines body for UpdateNotebook for application/json ContentType.
 type UpdateNotebookJSONRequestBody = UpdateNotebookRequest
+
+// CreateSourceMultipartRequestBody defines body for CreateSource for multipart/form-data ContentType.
+type CreateSourceMultipartRequestBody CreateSourceMultipartBody
+
+// UpdateSourceJSONRequestBody defines body for UpdateSource for application/json ContentType.
+type UpdateSourceJSONRequestBody = UpdateSourceRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -603,6 +770,27 @@ type ServerInterface interface {
 	// UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 	// (PATCH /api/v1/notebooks/{id})
 	UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams)
+	// ListSources List sources in a notebook
+	// (GET /api/v1/notebooks/{id}/sources)
+	ListSources(w http.ResponseWriter, r *http.Request, id NotebookID)
+	// CreateSource Add a source (PDF upload, URL, pasted text, or YouTube link)
+	// (POST /api/v1/notebooks/{id}/sources)
+	CreateSource(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateSourceParams)
+	// DeleteSource Delete a source, its chunks, blobs, and highlights
+	// (DELETE /api/v1/sources/{id})
+	DeleteSource(w http.ResponseWriter, r *http.Request, id SourceID, params DeleteSourceParams)
+	// GetSource Get a source
+	// (GET /api/v1/sources/{id})
+	GetSource(w http.ResponseWriter, r *http.Request, id SourceID)
+	// UpdateSource Toggle a source on/off for chat, or rename it
+	// (PATCH /api/v1/sources/{id})
+	UpdateSource(w http.ResponseWriter, r *http.Request, id SourceID, params UpdateSourceParams)
+	// GetSourceContent Extracted text per page for the reader view
+	// (GET /api/v1/sources/{id}/content)
+	GetSourceContent(w http.ResponseWriter, r *http.Request, id SourceID)
+	// SummarizeSource Enqueue a summary + key topics for a ready source
+	// (POST /api/v1/sources/{id}/summarize)
+	SummarizeSource(w http.ResponseWriter, r *http.Request, id SourceID, params SummarizeSourceParams)
 	// GetUsageToday Provider calls made by the signed-in user today (UTC)
 	// (GET /api/v1/usage/today)
 	GetUsageToday(w http.ResponseWriter, r *http.Request)
@@ -728,6 +916,48 @@ func (_ Unimplemented) GetNotebook(w http.ResponseWriter, r *http.Request, id No
 // UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 // (PATCH /api/v1/notebooks/{id})
 func (_ Unimplemented) UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListSources List sources in a notebook
+// (GET /api/v1/notebooks/{id}/sources)
+func (_ Unimplemented) ListSources(w http.ResponseWriter, r *http.Request, id NotebookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateSource Add a source (PDF upload, URL, pasted text, or YouTube link)
+// (POST /api/v1/notebooks/{id}/sources)
+func (_ Unimplemented) CreateSource(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateSourceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteSource Delete a source, its chunks, blobs, and highlights
+// (DELETE /api/v1/sources/{id})
+func (_ Unimplemented) DeleteSource(w http.ResponseWriter, r *http.Request, id SourceID, params DeleteSourceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSource Get a source
+// (GET /api/v1/sources/{id})
+func (_ Unimplemented) GetSource(w http.ResponseWriter, r *http.Request, id SourceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateSource Toggle a source on/off for chat, or rename it
+// (PATCH /api/v1/sources/{id})
+func (_ Unimplemented) UpdateSource(w http.ResponseWriter, r *http.Request, id SourceID, params UpdateSourceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSourceContent Extracted text per page for the reader view
+// (GET /api/v1/sources/{id}/content)
+func (_ Unimplemented) GetSourceContent(w http.ResponseWriter, r *http.Request, id SourceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SummarizeSource Enqueue a summary + key topics for a ready source
+// (POST /api/v1/sources/{id}/summarize)
+func (_ Unimplemented) SummarizeSource(w http.ResponseWriter, r *http.Request, id SourceID, params SummarizeSourceParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1516,6 +1746,300 @@ func (siw *ServerInterfaceWrapper) UpdateNotebook(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListSources operation middleware
+func (siw *ServerInterfaceWrapper) ListSources(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSources(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSource operation middleware
+func (siw *ServerInterfaceWrapper) CreateSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateSourceParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSource(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSource operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteSourceParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSource(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSource operation middleware
+func (siw *ServerInterfaceWrapper) GetSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSource(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSource operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateSourceParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSource(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSourceContent operation middleware
+func (siw *ServerInterfaceWrapper) GetSourceContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSourceContent(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SummarizeSource operation middleware
+func (siw *ServerInterfaceWrapper) SummarizeSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SummarizeSourceParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SummarizeSource(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetUsageToday operation middleware
 func (siw *ServerInterfaceWrapper) GetUsageToday(w http.ResponseWriter, r *http.Request) {
 
@@ -1734,6 +2258,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/connections/chatgpt/callback", wrapper.ChatGPTConnectionCallback)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/sources", wrapper.ListSources)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/sources", wrapper.CreateSource)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/sources/{id}", wrapper.DeleteSource)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/sources/{id}", wrapper.GetSource)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/sources/{id}", wrapper.UpdateSource)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/sources/{id}/content", wrapper.GetSourceContent)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/sources/{id}/summarize", wrapper.SummarizeSource)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/usage/today", wrapper.GetUsageToday)

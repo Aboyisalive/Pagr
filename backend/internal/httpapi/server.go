@@ -11,10 +11,14 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Aboyisalive/Pagr/backend/internal/auth"
+	"github.com/Aboyisalive/Pagr/backend/internal/blobstore"
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
+	"github.com/Aboyisalive/Pagr/backend/internal/ingest"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 )
 
@@ -80,6 +84,21 @@ type Options struct {
 	ChatGPTCallbackURL    string
 	ChatGPTEnabled        bool
 	ChatGPTHostID         string
+	// Phase 4B ingestion wiring. Blobs stores uploads/extracted text;
+	// Enqueuer queues River jobs; MaxPDFBytes caps PDF uploads
+	// (0 means 25 MiB). Source mutation endpoints 503 without them.
+	Blobs       blobstore.BlobStore
+	Enqueuer    IngestEnqueuer
+	MaxPDFBytes int64
+}
+
+// IngestEnqueuer queues ingestion jobs (ingest.Client in production).
+// EnqueueIngestTx inserts the job inside the caller's transaction (used
+// by atomic source creation).
+type IngestEnqueuer interface {
+	ingest.Enqueuer
+	EnqueueIngest(ctx context.Context, sourceID pgtype.UUID) error
+	EnqueueIngestTx(ctx context.Context, tx pgx.Tx, sourceID pgtype.UUID) error
 }
 
 // Server is the HTTP API server: middleware, health probes, and (via the
@@ -100,6 +119,9 @@ type Server struct {
 	limiter        *auth.AuthLimiter
 	connSvc        connectionService
 	baseURL        string
+	blobs          blobstore.BlobStore
+	enqueuer       IngestEnqueuer
+	maxPDFBytes    int64
 	// userResolver, when set, replaces requireUser for the OAuth
 	// handlers. Test seam only: handler tests stub the authenticated
 	// user/session so they can run without a database while the
@@ -172,6 +194,9 @@ func NewServer(opts Options) *Server {
 		limiter:        limiter,
 		connSvc:        connSvc,
 		baseURL:        strings.TrimSuffix(opts.BaseURL, "/"),
+		blobs:          opts.Blobs,
+		enqueuer:       opts.Enqueuer,
+		maxPDFBytes:    opts.MaxPDFBytes,
 	}
 }
 
