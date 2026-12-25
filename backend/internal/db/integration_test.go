@@ -496,12 +496,18 @@ func insertAndReadEveryTable(t *testing.T, ctx context.Context, q *db.Queries) {
 	assert.Equal(t, "ready", replacedSource.Status)
 	assert.Equal(t, "Cells paper v2", replacedSource.Title)
 
+	// Full-text search runs against the replacement rows: ReplaceSourceChunks
+	// deleted the original chunk2 and recreated it under a new ID, so the
+	// expected hit is replacedChunks[1] (position 1, the mitochondria text),
+	// not the pre-replace chunk2.ID.
 	ftsHits, err := q.SearchChunksByFullText(ctx, db.SearchChunksByFullTextParams{
 		SourceIds: []pgtype.UUID{source.ID}, QueryText: "mitochondria ATP", LimitCount: 10,
 	})
 	require.NoError(t, err)
 	require.NotEmpty(t, ftsHits)
-	assert.Equal(t, chunk2.ID, ftsHits[0].ID)
+	assert.Equal(t, replacedChunks[1].ID, ftsHits[0].ID)
+	assert.Equal(t, int32(1), ftsHits[0].Position)
+	assert.Equal(t, chunk2.Text, ftsHits[0].Text)
 
 	// chats + messages
 	chat, err := q.CreateChat(ctx, db.CreateChatParams{
