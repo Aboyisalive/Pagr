@@ -46,9 +46,10 @@ Toolchains: Go 1.26 (see `backend/go.mod`), Python 3.12 for the sidecar
 # backend
 cd backend && go mod tidy && go test ./... && go run ./cmd/pagr serve
 
-# sidecar
+# sidecar (see sidecar/README.md for endpoints, env vars, and test notes)
 cd sidecar && python3 -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]' && pytest
+PAGR_SIDECAR_SECRET=dev-secret uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # web
 cd web && npm install && npm run dev
