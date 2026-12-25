@@ -14,38 +14,45 @@ import (
 const createProviderConnection = `-- name: CreateProviderConnection :one
 
 INSERT INTO provider_connections (
-    user_id, provider, kind, base_url, credential_enc, nonce, label
+    user_id, kind, adapter, base_url, default_model, credential_enc, nonce, key_id, label, meta, status
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, user_id, provider, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, user_id, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at, adapter, default_model, key_id, meta, status
 `
 
 type CreateProviderConnectionParams struct {
 	UserID        pgtype.UUID `json:"user_id"`
-	Provider      string      `json:"provider"`
 	Kind          string      `json:"kind"`
+	Adapter       string      `json:"adapter"`
 	BaseUrl       pgtype.Text `json:"base_url"`
+	DefaultModel  pgtype.Text `json:"default_model"`
 	CredentialEnc []byte      `json:"credential_enc"`
 	Nonce         []byte      `json:"nonce"`
+	KeyID         string      `json:"key_id"`
 	Label         string      `json:"label"`
+	Meta          []byte      `json:"meta"`
+	Status        string      `json:"status"`
 }
 
 // SPDX-License-Identifier: AGPL-3.0-only
 func (q *Queries) CreateProviderConnection(ctx context.Context, arg CreateProviderConnectionParams) (ProviderConnection, error) {
 	row := q.db.QueryRow(ctx, createProviderConnection,
 		arg.UserID,
-		arg.Provider,
 		arg.Kind,
+		arg.Adapter,
 		arg.BaseUrl,
+		arg.DefaultModel,
 		arg.CredentialEnc,
 		arg.Nonce,
+		arg.KeyID,
 		arg.Label,
+		arg.Meta,
+		arg.Status,
 	)
 	var i ProviderConnection
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
-		&i.Provider,
 		&i.Kind,
 		&i.BaseUrl,
 		&i.CredentialEnc,
@@ -54,6 +61,11 @@ func (q *Queries) CreateProviderConnection(ctx context.Context, arg CreateProvid
 		&i.LastUsedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Adapter,
+		&i.DefaultModel,
+		&i.KeyID,
+		&i.Meta,
+		&i.Status,
 	)
 	return i, err
 }
@@ -68,7 +80,7 @@ func (q *Queries) DeleteProviderConnection(ctx context.Context, id pgtype.UUID) 
 }
 
 const getProviderConnection = `-- name: GetProviderConnection :one
-SELECT id, user_id, provider, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at FROM provider_connections WHERE id = $1
+SELECT id, user_id, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at, adapter, default_model, key_id, meta, status FROM provider_connections WHERE id = $1
 `
 
 func (q *Queries) GetProviderConnection(ctx context.Context, id pgtype.UUID) (ProviderConnection, error) {
@@ -77,7 +89,6 @@ func (q *Queries) GetProviderConnection(ctx context.Context, id pgtype.UUID) (Pr
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
-		&i.Provider,
 		&i.Kind,
 		&i.BaseUrl,
 		&i.CredentialEnc,
@@ -86,12 +97,17 @@ func (q *Queries) GetProviderConnection(ctx context.Context, id pgtype.UUID) (Pr
 		&i.LastUsedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Adapter,
+		&i.DefaultModel,
+		&i.KeyID,
+		&i.Meta,
+		&i.Status,
 	)
 	return i, err
 }
 
 const listProviderConnectionsByUser = `-- name: ListProviderConnectionsByUser :many
-SELECT id, user_id, provider, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at FROM provider_connections WHERE user_id = $1 ORDER BY created_at
+SELECT id, user_id, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at, adapter, default_model, key_id, meta, status FROM provider_connections WHERE user_id = $1 ORDER BY created_at
 `
 
 func (q *Queries) ListProviderConnectionsByUser(ctx context.Context, userID pgtype.UUID) ([]ProviderConnection, error) {
@@ -106,7 +122,6 @@ func (q *Queries) ListProviderConnectionsByUser(ctx context.Context, userID pgty
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
-			&i.Provider,
 			&i.Kind,
 			&i.BaseUrl,
 			&i.CredentialEnc,
@@ -115,6 +130,11 @@ func (q *Queries) ListProviderConnectionsByUser(ctx context.Context, userID pgty
 			&i.LastUsedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Adapter,
+			&i.DefaultModel,
+			&i.KeyID,
+			&i.Meta,
+			&i.Status,
 		); err != nil {
 			return nil, err
 		}
@@ -131,7 +151,7 @@ UPDATE provider_connections
 SET last_used_at = now(),
     updated_at   = now()
 WHERE id = $1
-RETURNING id, user_id, provider, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at
+RETURNING id, user_id, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at, adapter, default_model, key_id, meta, status
 `
 
 func (q *Queries) TouchProviderConnection(ctx context.Context, id pgtype.UUID) (ProviderConnection, error) {
@@ -140,7 +160,6 @@ func (q *Queries) TouchProviderConnection(ctx context.Context, id pgtype.UUID) (
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
-		&i.Provider,
 		&i.Kind,
 		&i.BaseUrl,
 		&i.CredentialEnc,
@@ -149,48 +168,64 @@ func (q *Queries) TouchProviderConnection(ctx context.Context, id pgtype.UUID) (
 		&i.LastUsedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Adapter,
+		&i.DefaultModel,
+		&i.KeyID,
+		&i.Meta,
+		&i.Status,
 	)
 	return i, err
 }
 
 const updateProviderConnection = `-- name: UpdateProviderConnection :one
 UPDATE provider_connections
-SET provider       = $2,
-    kind           = $3,
+SET kind           = $2,
+    adapter        = $3,
     base_url       = $4,
-    credential_enc = $5,
-    nonce          = $6,
-    label          = $7,
+    default_model  = $5,
+    credential_enc = $6,
+    nonce          = $7,
+    key_id         = $8,
+    label          = $9,
+    meta           = $10,
+    status         = $11,
     updated_at     = now()
 WHERE id = $1
-RETURNING id, user_id, provider, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at
+RETURNING id, user_id, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at, adapter, default_model, key_id, meta, status
 `
 
 type UpdateProviderConnectionParams struct {
 	ID            pgtype.UUID `json:"id"`
-	Provider      string      `json:"provider"`
 	Kind          string      `json:"kind"`
+	Adapter       string      `json:"adapter"`
 	BaseUrl       pgtype.Text `json:"base_url"`
+	DefaultModel  pgtype.Text `json:"default_model"`
 	CredentialEnc []byte      `json:"credential_enc"`
 	Nonce         []byte      `json:"nonce"`
+	KeyID         string      `json:"key_id"`
 	Label         string      `json:"label"`
+	Meta          []byte      `json:"meta"`
+	Status        string      `json:"status"`
 }
 
 func (q *Queries) UpdateProviderConnection(ctx context.Context, arg UpdateProviderConnectionParams) (ProviderConnection, error) {
 	row := q.db.QueryRow(ctx, updateProviderConnection,
 		arg.ID,
-		arg.Provider,
 		arg.Kind,
+		arg.Adapter,
 		arg.BaseUrl,
+		arg.DefaultModel,
 		arg.CredentialEnc,
 		arg.Nonce,
+		arg.KeyID,
 		arg.Label,
+		arg.Meta,
+		arg.Status,
 	)
 	var i ProviderConnection
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
-		&i.Provider,
 		&i.Kind,
 		&i.BaseUrl,
 		&i.CredentialEnc,
@@ -199,6 +234,47 @@ func (q *Queries) UpdateProviderConnection(ctx context.Context, arg UpdateProvid
 		&i.LastUsedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Adapter,
+		&i.DefaultModel,
+		&i.KeyID,
+		&i.Meta,
+		&i.Status,
+	)
+	return i, err
+}
+
+const updateProviderConnectionStatus = `-- name: UpdateProviderConnectionStatus :one
+UPDATE provider_connections
+SET status     = $2,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, user_id, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at, adapter, default_model, key_id, meta, status
+`
+
+type UpdateProviderConnectionStatusParams struct {
+	ID     pgtype.UUID `json:"id"`
+	Status string      `json:"status"`
+}
+
+func (q *Queries) UpdateProviderConnectionStatus(ctx context.Context, arg UpdateProviderConnectionStatusParams) (ProviderConnection, error) {
+	row := q.db.QueryRow(ctx, updateProviderConnectionStatus, arg.ID, arg.Status)
+	var i ProviderConnection
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Kind,
+		&i.BaseUrl,
+		&i.CredentialEnc,
+		&i.Nonce,
+		&i.Label,
+		&i.LastUsedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Adapter,
+		&i.DefaultModel,
+		&i.KeyID,
+		&i.Meta,
+		&i.Status,
 	)
 	return i, err
 }

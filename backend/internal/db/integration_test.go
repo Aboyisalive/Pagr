@@ -144,7 +144,7 @@ func TestIntegrationMigrationsAndQueries(t *testing.T) {
 	require.NoError(t, migrations.Up(ctx, sqlDB))
 	version, err := migrations.Version(ctx, sqlDB)
 	require.NoError(t, err)
-	assert.Equal(t, int64(6), version)
+	assert.Equal(t, int64(7), version)
 
 	pool := newPool(t, dsn)
 	require.NoError(t, migrations.UpRiver(ctx, pool))
@@ -268,17 +268,20 @@ func insertAndReadEveryTable(t *testing.T, ctx context.Context, q *db.Queries) {
 	require.NoError(t, err)
 	assert.Equal(t, "Biology", gotNotebook.Title)
 
-	// provider_connections
+	// provider_connections (Phase 3 schema: kind + adapter + key_id)
 	connection, err := q.CreateProviderConnection(ctx, db.CreateProviderConnectionParams{
-		UserID: alice.ID, Provider: "openrouter", Kind: "api_key",
+		UserID: alice.ID, Kind: "openrouter", Adapter: "openai_chat",
 		BaseUrl:       text("https://openrouter.ai/api/v1"),
-		CredentialEnc: []byte("encrypted-credential"), Nonce: []byte("nonce"),
-		Label: "main key",
+		DefaultModel:  text("test-model"),
+		CredentialEnc: []byte("encrypted-credential"), Nonce: []byte("nonce-123456789012"),
+		KeyID: "v1", Label: "main key", Meta: []byte(`{}`), Status: "active",
 	})
 	require.NoError(t, err)
 	gotConnection, err := q.GetProviderConnection(ctx, connection.ID)
 	require.NoError(t, err)
-	assert.Equal(t, "openrouter", gotConnection.Provider)
+	assert.Equal(t, "openrouter", gotConnection.Kind)
+	assert.Equal(t, "openai_chat", gotConnection.Adapter)
+	assert.Equal(t, "v1", gotConnection.KeyID)
 	assert.Equal(t, []byte("encrypted-credential"), gotConnection.CredentialEnc)
 
 	// sources + chunks

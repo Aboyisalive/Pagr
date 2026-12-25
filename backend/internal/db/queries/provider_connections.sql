@@ -2,9 +2,9 @@
 
 -- name: CreateProviderConnection :one
 INSERT INTO provider_connections (
-    user_id, provider, kind, base_url, credential_enc, nonce, label
+    user_id, kind, adapter, base_url, default_model, credential_enc, nonce, key_id, label, meta, status
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING *;
 
 -- name: GetProviderConnection :one
@@ -15,13 +15,24 @@ SELECT * FROM provider_connections WHERE user_id = $1 ORDER BY created_at;
 
 -- name: UpdateProviderConnection :one
 UPDATE provider_connections
-SET provider       = $2,
-    kind           = $3,
+SET kind           = $2,
+    adapter        = $3,
     base_url       = $4,
-    credential_enc = $5,
-    nonce          = $6,
-    label          = $7,
+    default_model  = $5,
+    credential_enc = $6,
+    nonce          = $7,
+    key_id         = $8,
+    label          = $9,
+    meta           = $10,
+    status         = $11,
     updated_at     = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: UpdateProviderConnectionStatus :one
+UPDATE provider_connections
+SET status     = $2,
+    updated_at = now()
 WHERE id = $1
 RETURNING *;
 

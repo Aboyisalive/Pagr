@@ -11,6 +11,42 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countProviderCallsToday = `-- name: CountProviderCallsToday :one
+SELECT
+    count(*)::bigint AS calls,
+    count(*) FILTER (WHERE payload ->> 'status' = 'ok')::bigint AS ok_calls,
+    count(*) FILTER (WHERE payload ->> 'status' = 'error')::bigint AS error_calls,
+    coalesce(sum(coalesce(nullif(payload ->> 'tokens_in', '')::bigint, 0)), 0)::bigint AS tokens_in,
+    coalesce(sum(coalesce(nullif(payload ->> 'tokens_out', '')::bigint, 0)), 0)::bigint AS tokens_out
+FROM events
+WHERE user_id = $1
+  AND type = 'provider_call'
+  AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+`
+
+type CountProviderCallsTodayRow struct {
+	Calls      int64 `json:"calls"`
+	OkCalls    int64 `json:"ok_calls"`
+	ErrorCalls int64 `json:"error_calls"`
+	TokensIn   int64 `json:"tokens_in"`
+	TokensOut  int64 `json:"tokens_out"`
+}
+
+// Today's (UTC) provider_call events for one user: call counts split by
+// payload status plus token totals (missing token fields count as zero).
+func (q *Queries) CountProviderCallsToday(ctx context.Context, userID pgtype.UUID) (CountProviderCallsTodayRow, error) {
+	row := q.db.QueryRow(ctx, countProviderCallsToday, userID)
+	var i CountProviderCallsTodayRow
+	err := row.Scan(
+		&i.Calls,
+		&i.OkCalls,
+		&i.ErrorCalls,
+		&i.TokensIn,
+		&i.TokensOut,
+	)
+	return i, err
+}
+
 const createEvent = `-- name: CreateEvent :one
 
 INSERT INTO events (user_id, notebook_id, type, payload)
