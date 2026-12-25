@@ -1,7 +1,7 @@
 # PAGR: MVP Build Plan
 
 Audience: the coding agent building PAGR.
-Companion document: `docs/SPEC.md` (product spec). If the two disagree, ask the owner.
+Companion documents: `docs/SPEC.md` (product spec) and `docs/AI_INTEGRATION_PLAN.md` (everything about AI connections: on-device model, ChatGPT, OpenRouter, Meta). If documents disagree, ask the owner.
 
 ---
 
@@ -14,6 +14,7 @@ Companion document: `docs/SPEC.md` (product spec). If the two disagree, ask the 
 5. When something is ambiguous, pick the simplest option, write the assumption in the PR description, and continue. Do not stall.
 6. Never build anything listed in **Out of scope** (section 1.2).
 7. Every source file gets the header `SPDX-License-Identifier: AGPL-3.0-only`.
+8. Before Phases 3, 5, 11 and 11A, read `docs/AI_INTEGRATION_PLAN.md` in full. Items there marked VERIFY must be checked against the provider's current documentation before you implement them.
 
 Effort labels: S (under half a day), M (about a day), L (2 to 3 days).
 
@@ -34,7 +35,7 @@ Effort labels: S (under half a day), M (about a day), L (2 to 3 days).
 | Notes | Manual notes with no source required (rich text editor). Autosave |
 | Highlighting | Colored highlights anchored to text ranges in sources. Personal to the user. Optional note on a highlight |
 | Specific replying | Select text, ask about it in chat (selection becomes priority context and citation target) |
-| BYOAI | OpenRouter sign-in (default), personal API key, local OpenAI-compatible endpoint. Model picker. Usage meter |
+| AI connection | Two-path chooser at first launch and at sign-in: the on-device model (default, no account, no cost) or bring your own AI (Continue with ChatGPT, Sign in with OpenRouter, Meta Muse Spark key). Personal API key and local endpoint under Advanced. Model picker. Usage meter |
 | Generation | Summary, study guide, FAQ, briefing doc. Multiple saved outputs per notebook. Multi-language outputs |
 | Platform | Responsive web app, installable PWA, works at 360px width |
 | Groundwork | `events` table logging; `notebook_access` roles; `groups` tables created but unused in UI |
@@ -58,7 +59,8 @@ The schema may include tables for some of these (marked below) so migrations sta
 | Database | Postgres 16+ with `pgvector` and full-text search |
 | Jobs | River (`riverqueue/river`, pgx driver) |
 | Sidecar | Python 3.12 FastAPI service for extraction and embeddings (PyMuPDF/`pymupdf4llm`, `fastembed`, `yt-dlp`). Python is only for separate services needing deep logic or ML. Core API stays in Go |
-| Frontend | Vite, React, TypeScript, TanStack Query, Zustand, Tailwind, shadcn/ui, `vite-plugin-pwa`, PDF.js, TipTap, `react-i18next` |
+| Frontend | Vite, React, TypeScript, TanStack Query, Zustand, Tailwind, shadcn/ui, `vite-plugin-pwa`, PDF.js, TipTap, `react-i18next`, `@mlc-ai/web-llm` (on-device model via WebGPU, in a Web Worker) |
+| Mobile | Installable PWA now; native Android in Kotlin after launch; desktop later |
 | Realtime | SSE for chat streaming (WebSockets and Yjs come later) |
 | Storage | Local disk behind a `BlobStore` interface; S3-compatible implementation (Garage or MinIO) |
 | Packaging | Docker, docker-compose, Caddy for HTTPS in production |
@@ -73,8 +75,10 @@ The schema may include tables for some of these (marked below) so migrations sta
 - **Outputs belong to the notebook** (`notebook_id`, `created_by`). Several of the same kind can coexist.
 - **Study and behavior data is per user**, even on shared notebooks. Log everything meaningful to `events` from day one.
 - **Highlights are personal** by default (`user_id` on each row, a `shared` flag reserved for later).
-- **BYOAI:** chat and generation always run on the credentials of the user who triggered them. PAGR never pays for model usage. Credentials are encrypted at rest and never returned to the client.
-- **Free-tier frugality:** providers' free tiers allow few requests per day. Batch generation into one request, cache outputs, make summaries lazy by default, local embeddings (zero API cost).
+- **Two-path launch choice:** on first launch and at sign-in the user picks (1) the model on this device, or (2) bring your own AI. The interface never says "local model". Use "Use the model on this device".
+- **BYOAI:** chat and generation always run on the connection of the user who triggered them. PAGR never pays for model usage, and the aim is that users spend nothing either. Credentials are encrypted at rest and never returned to the client. A hosted default model is deferred until premium revenue can pay for it.
+- **CLI-based provider login (T3 Code style) is desktop only.** Not part of this MVP.
+- **Free-tier frugality:** providers' free tiers allow few requests per day. Batch generation into one request, cache outputs, make summaries lazy by default, local embeddings (zero API cost). Keep prompts short and context small on the on-device path.
 - **Grounding:** answers come from the selected sources and cite them. If sources do not contain the answer, say so.
 - Claude and Gemini consumer-subscription logins are **not** supported.
 
@@ -136,7 +140,7 @@ All ids are UUIDv7 (or `uuid` with `gen_random_uuid()` if v7 unavailable). All t
 | `chats` | id, notebook_id, user_id, title | |
 | `messages` | id, chat_id, role (`user`\|`assistant`), content, citations (jsonb), selection (jsonb), model, connection_id, tokens_in, tokens_out | |
 | `outputs` | id, notebook_id, created_by, kind (`summary`\|`study_guide`\|`faq`\|`briefing`), title, language, payload (jsonb: markdown + citations), source_ids (uuid[]), model, version, status | |
-| `provider_connections` | id, user_id, provider, kind (`openrouter_oauth`\|`api_key`\|`local`), base_url, credential_enc (bytea), nonce, label, last_used_at | |
+| `provider_connections` | id, user_id, kind (`openrouter`\|`meta`\|`chatgpt_plan`\|`api_key`\|`local_endpoint`), adapter (`openai_chat`\|`openai_responses`\|`anthropic`), base_url, default_model, credential_enc (bytea), nonce, key_id, label, meta (jsonb), status (`active`\|`needs_reconnect`\|`disabled`), last_used_at | browser-side connections store only non-secret config |
 | `events` | id, user_id, notebook_id (nullable), type, payload jsonb, created_at | append-only |
 | `river_*` | created by River migrations | |
 
@@ -155,7 +159,8 @@ Base path `/api/v1`. JSON. Errors use RFC 7807 problem details. All mutating rou
 - **Notes:** `GET/POST /notebooks/{id}/notes`, `GET/PATCH/DELETE /notes/{id}`, `POST /messages/{id}/save-as-note`
 - **Highlights:** `GET /sources/{id}/highlights`, `POST /sources/{id}/highlights`, `PATCH/DELETE /highlights/{id}`
 - **Outputs:** `GET /notebooks/{id}/outputs`, `POST /notebooks/{id}/outputs` (kind, language, source_ids), `GET/DELETE /outputs/{id}`
-- **Providers:** `GET/POST /connections`, `DELETE /connections/{id}`, `GET /connections/{id}/models`, `GET /connections/openrouter/start`, `GET /connections/openrouter/callback`, `GET /usage/today`
+- **Providers:** `GET/POST /connections`, `DELETE /connections/{id}`, `POST /connections/{id}/test`, `GET /connections/{id}/models`, `GET /connections/openrouter/start`, `GET /connections/openrouter/callback`, `GET /connections/chatgpt/start`, `GET /connections/chatgpt/callback` (feature flagged), `GET /usage/today`
+- **On-device path support:** `POST /notebooks/{id}/retrieve` (returns the assembled prompt context and citation map for a question, used when the model runs in the browser) and `POST /chats/{id}/messages/client` (saves a user and assistant message pair produced in the browser)
 - **Ops:** `GET /healthz`, `GET /readyz`
 
 Chat SSE events: `event: token` (`{text}`), `event: citations` (`{items:[{n, chunk_id, source_id, page, quote}]}`), `event: done` (`{message_id, tokens_in, tokens_out}`), `event: error` (`{code, message}`).
@@ -214,30 +219,36 @@ Chat SSE events: `event: token` (`{text}`), `event: citations` (`{items:[{n, chu
 
 ### Phase 3: Provider layer and credentials (L)
 
-This phase makes the AI layer swappable. See section 7 for the later "T3 Code style" extension.
+Read `docs/AI_INTEGRATION_PLAN.md` sections 4, 5.2 to 5.5, 6 and 7 first. This phase builds the **server-side** provider layer. The browser-side on-device provider is Phase 11A.
 
 - [ ] Define in `providers/`:
 
 ```go
 type Provider interface {
     Kind() ProviderKind
+    Capabilities() Capabilities
     Chat(ctx context.Context, req ChatRequest) (<-chan StreamEvent, error)
     Complete(ctx context.Context, req ChatRequest) (*Completion, error) // non-streaming, for generation
     ListModels(ctx context.Context) ([]Model, error)
 }
+type Capabilities struct { Streaming, JSONSchema, ModelList, Free bool; MaxContext int }
 type ChatRequest struct { Model string; System string; Messages []Message; MaxTokens int; Temperature *float32; JSONSchema json.RawMessage }
 ```
 
-- [ ] Adapter 1: **OpenAI-compatible** (configurable `base_url`; covers OpenRouter, OpenAI, Ollama, Groq, local servers). Streams via SSE. Maps errors (401, 402, 429, 5xx) to typed errors (`ErrAuth`, `ErrCredits`, `ErrRateLimited`, `ErrUpstream`).
-- [ ] Adapter 2: **Anthropic native** (Messages API with streaming).
-- [ ] `ProviderKind` enum includes `openai_compat`, `anthropic`, `local`, and a **reserved** `cli_bridge` (not implemented; see section 7).
-- [ ] Credential crypto: AES-256-GCM, master key from `PAGR_MASTER_KEY` (32 bytes, base64), fresh random nonce per record. Never log or return credentials. Provide key rotation notes in the README.
-- [ ] `ConnectionService`: create (API key or local endpoint), list (masked: label plus last 4 characters), delete, test (calls `ListModels`), resolve (`user + connection id` to ready `Provider`).
-- [ ] **OpenRouter OAuth (PKCE):** `GET /connections/openrouter/start` generates a `code_verifier` and `code_challenge` (S256), stores the verifier in a short-lived server-side session, and redirects to OpenRouter's auth page with the callback URL. The callback exchanges the code for a user-controlled API key and stores it as an encrypted `openrouter_oauth` connection. Verify the exact endpoints against the current OpenRouter OAuth docs before implementing.
-- [ ] Usage tracking: every provider call writes an `events` row (`provider_call`, model, tokens, status). `GET /usage/today` returns request counts so the UI can show a meter.
-- [ ] Mock provider for tests (deterministic streaming).
+- [ ] `ProviderKind` / adapters: `openai_chat`, `openai_responses`, `anthropic`, and reserved `on_device` and `local_endpoint` (browser side) and `cli_bridge` (desktop only, not implemented).
+- [ ] Adapter 1: **`openai_chat`** (configurable `base_url`, headers, model). Used for OpenRouter, Meta, and personal API keys. Streams via SSE. Maps errors (401, 402, 403, 429, 5xx) to typed errors (`auth_failed`, `no_credits`, `region_blocked`, `rate_limited`, `upstream_error`). Honors `Retry-After`.
+- [ ] Preset for **Meta Muse Spark**: base URL `https://api.meta.ai/v1`, bearer key, model id fetched from the model list (it was `muse-spark-1.1` at research time). Preview API; verify region availability and pricing before launch.
+- [ ] Adapter 2: **`openai_responses`** for ChatGPT plan usage (Responses API with a bearer access token, `store: false`, `stream: true`, process the stream through `response.completed`). Strip parameters and tools the preview rejects (VERIFY the "Preview limitations" page).
+- [ ] Adapter 3: **`anthropic`** (Messages API, streaming), for personal API keys only.
+- [ ] Credential crypto: AES-256-GCM, master key from `PAGR_MASTER_KEY` (32 bytes, base64), fresh random nonce per record, a key id per record for rotation. Never log or return credentials. Add a scrubbing logger and a test that greps logs for secrets.
+- [ ] `ConnectionService`: create (API key, Meta key), list (masked label plus last 4 characters), delete, test (`ListModels`), resolve (`user + connection id` to a ready `Provider`, checking ownership).
+- [ ] **OpenRouter OAuth (PKCE)** exactly as in `AI_INTEGRATION_PLAN.md` section 5.3: generate `code_verifier` and `state`, store them server-side for 10 minutes, redirect to `https://openrouter.ai/auth` with `callback_url`, `code_challenge`, `code_challenge_method=S256`, `state` and `key_label`; on callback verify `state`, `POST https://openrouter.ai/api/v1/auth/keys` with the code and verifier, encrypt and store the returned key.
+- [ ] **Sign in with ChatGPT** (ChatGPT plan usage) behind `PAGR_CHATGPT_SIWC_ENABLED`, following `AI_INTEGRATION_PLAN.md` section 5.2: persistent host id, `dynamic_agent_client` first registration with `agent_name_hint=PAGR`, PKCE, scopes `openid profile email offline_access resource.invoke chatgpt.tokens.use.direct`, resource `https://api.openai.com/v1`, ID token validation against OpenAI's JWKS, save the **issued** client id, encrypted token storage, refresh with a per-connection lock. Open-source and self-hosted use is allowed now; the hosted site needs OpenAI's approval, so the hosted button shows "Coming soon" until the flag is enabled.
+- [ ] SSRF protection for user-supplied base URLs (resolve DNS first, block private, loopback, link-local and metadata ranges, https only for remote hosts, re-check after redirects, timeouts and size caps).
+- [ ] Usage tracking: every provider call writes an `events` row (`provider_call`: model, tokens, status). `GET /usage/today` returns counts.
+- [ ] Mock provider for tests (deterministic streaming) and recorded-HTTP fixtures per adapter.
 
-**Acceptance:** with a mock provider and a recorded-HTTP test for the OpenAI-compatible adapter, streaming and error mapping pass; stored credentials are unreadable in the DB; the OAuth flow works end to end against a real OpenRouter account in a manual test.
+**Acceptance:** the shared provider contract suite passes for every adapter; stored credentials are unreadable in the DB and absent from logs; the OpenRouter flow works end to end with a real account in a manual test; the ChatGPT flow works end to end against a real account in a self-host test; SSRF tests pass.
 
 ### Phase 4: Sidecar and ingestion pipeline (L)
 
@@ -277,6 +288,7 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
   - History: last 10 turns (token-budgeted).
 - [ ] `POST /chats/{id}/messages` streams SSE: forward `token` events; parse `[n]` markers from the output; emit a `citations` event mapping `n` to chunk and source; persist the assistant message with `citations` and token counts; emit `done`.
 - [ ] If retrieval returns nothing relevant (all scores below a configurable threshold), the assistant says the sources do not cover it. Also handle the zero-sources case by answering normally and labeling it "not from your sources".
+- [ ] **On-device path:** `POST /notebooks/{id}/retrieve` runs retrieval and returns the assembled prompt context plus the citation map (using a smaller context budget). The browser runs the on-device model, then saves the finished exchange with `POST /chats/{id}/messages/client`. The server never calls a provider for this path.
 - [ ] Chat titles: derive from the first user message (no extra model call).
 - [ ] Error handling: map provider errors to friendly SSE `error` events (no credits, rate limited, invalid key, model unavailable) with a code the UI can act on.
 - [ ] Tests: retrieval ranks a known passage first; RRF merging is deterministic; the prompt contains only selected sources; citations map back to real chunk ids; cancelling the HTTP request cancels the provider call.
@@ -348,18 +360,41 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
 
 **Acceptance:** from a notebook with two sources, the user can generate each of the four output kinds in two different languages, and all are saved and viewable.
 
-### Phase 11: BYOAI UI and per-notebook instructions (M)
+### Phase 11: Launch choice, AI connection UI, and per-notebook instructions (L)
 
-- [ ] **Connections screen** (Settings): cards for **Sign in with OpenRouter** (default, primary button), **Use an API key** (provider dropdown, key field, optional base URL), **Local model** (endpoint URL). Test button shows models found or the error. List existing connections (masked), set default, remove.
-- [ ] **Model picker** in the chat composer and generation dialog (searchable; show a "free" badge when the provider marks a model free; remember last choice per notebook).
-- [ ] **Guided free-key help:** a short helper explaining how to get a free key from providers with free tiers, with deep links and screenshots-free text steps. No provider is endorsed in code.
-- [ ] **Usage meter:** show "requests today" with a note when a free-tier limit is likely; friendly error copy for rate-limit and credit errors.
-- [ ] **Per-notebook instructions:** a settings panel in the notebook (textarea, 2000-char limit, examples like "Explain like I'm new to this" or "Use Nigerian examples"). Applied to chat and generation system prompts.
-- [ ] Output language setting for the notebook (dropdown).
-- [ ] `auto_summarize` user setting with a clear warning about request usage.
-- [ ] Tests: connection creation and masking, test-connection failure messages, instructions appear in the prompt.
+- [ ] **Two-path launch screen** (shown after first sign-up, and at sign-in whenever the user has no working connection; reopenable from Settings; never blocks the app, with a "Decide later" link and a banner):
+  - Card 1: **"Use the model on this device."** Copy: runs on your phone or computer, no account, no cost, works offline after setup, simpler answers. Never use the words "local model". Shows the device check result (good, limited, unsupported) and disables the primary button when unsupported.
+  - Card 2: **"Bring your own AI."** Copy: log in to get stronger answers. Three large buttons: **Continue with ChatGPT**, **Sign in with OpenRouter**, **Use Meta (Muse Spark)**. A "More options" disclosure for a personal API key and a custom or local endpoint.
+  - Availability badges: ChatGPT shows "Coming soon" when its flag is off; Meta shows "Preview".
+  - Copy deck and states are in `AI_INTEGRATION_PLAN.md` sections 2 and 10.
+- [ ] **Meta key screen:** short guide, paste field, Test button, masked storage, honest note about preview, region limits, and charges after free credits.
+- [ ] **ChatGPT button:** "Continue with ChatGPT" with approved branding, plain explanation ("Uses your ChatGPT plan. PAGR can't see your ChatGPT chats."), link to ChatGPT usage settings, Disconnect.
+- [ ] **OpenRouter button:** starts the PKCE flow, shows a notice on free models ("may keep or learn from what you send").
+- [ ] **Connections settings:** list (masked), set default, test, reconnect, remove.
+- [ ] **Consent card** the first time each provider is used, naming where the text goes.
+- [ ] **Model picker** in the chat composer and generation dialog (searchable, free badge, remembers the last choice per notebook). The on-device model appears as "This device".
+- [ ] **Usage meter** and friendly error actions: reconnect, add credits, wait, choose another model, switch connection (never an automatic switch).
+- [ ] **Per-notebook instructions:** settings panel (textarea, 2000 characters, examples). Applied to chat and generation prompts.
+- [ ] Notebook output language dropdown. `auto_summarize` user setting with a request-usage warning.
+- [ ] Tests: connection creation and masking, launch screen shows only when no working connection exists, ChatGPT button hidden or "Coming soon" per flag, instructions appear in the prompt.
 
-**Acceptance:** a user with no technical knowledge can connect OpenRouter in two clicks; a technical user can add an API key or local endpoint; instructions visibly change answers.
+**Acceptance:** a new user sees the two-path choice; connects ChatGPT (where enabled) or OpenRouter in two clicks, or sets up the on-device model; a technical user can add a key under More options; instructions visibly change answers.
+
+### Phase 11A: On-device model (L)
+
+Read `AI_INTEGRATION_PLAN.md` section 5.1 first. Goal: the default path. A small model runs inside the user's browser or installed PWA on their own device, with no server cost.
+
+- [ ] Add `@mlc-ai/web-llm`. Run the engine in a **dedicated Web Worker**. Wrap it in the TypeScript `BrowserProvider` interface (streaming tokens, abort via `AbortSignal`, same contract tests as server providers).
+- [ ] **Model config file** (`web/src/config/ondevice-models.ts`) with tiers S, M, L, each with model id, approximate download size, minimum memory and context length. Verify ids, sizes and licenses against the current WebLLM model list. No ids in code paths.
+- [ ] **Device check:** WebGPU present, adapter available, memory estimate, free storage, optional timing benchmark. Classify as `good`, `limited` or `unsupported`; pick a tier. Log results to `events` (`ondevice_check`) for tuning. Treat iPhones as `limited` by default because of per-tab memory limits, and retry with a smaller tier if the page is killed.
+- [ ] **Download manager:** show size first, recommend Wi-Fi, progress bar, pause and resume where possible, retry, persistent storage request, "Remove downloaded model" in Settings, storage-low warning. Warm-up generation after download.
+- [ ] **Small-model prompting:** top 3 to 4 chunks, trimmed; strict grounded instructions with `[n]` citations; low temperature; max output length. Long outputs (study guide, briefing) are generated per section and stitched in the browser, then saved through the outputs API.
+- [ ] Use the on-device flow of Phase 5 (`/retrieve` then `/messages/client`) and the outputs API for generation results.
+- [ ] Battery and heat: pause when the tab is hidden for long; warn on low battery where the Battery API exists. Be honest in the UI that answers on this path are simpler and some languages are best effort.
+- [ ] Test matrix: recent Chrome on Android, Safari 26 on iPhone, one low-end Android phone (fallback path), Chrome on desktop.
+- [ ] Tests: device classification with mocked capabilities, provider contract tests, Playwright with a mocked engine.
+
+**Acceptance:** on a supported phone, a user with no accounts can add a source, ask a question, and get a streamed answer with citations from the on-device model; on an unsupported device the app steers cleanly to bring-your-own.
 
 ### Phase 12: Hardening (L)
 
@@ -394,35 +429,21 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
 
 ---
 
-## 7. AI integration: "T3 Code style" (to be completed by the owner)
+## 7. AI integration summary
 
-> **STATUS: placeholder.** Do not implement beyond what is listed under "Prepare now". The owner will add the full specification here.
+Full detail lives in `docs/AI_INTEGRATION_PLAN.md`. Summary:
 
-**What is known so far**
+**Launch**
 
-- T3 Code is a server that wraps the official provider CLIs (such as Codex and Claude Code) and drives them on the host machine, instead of reselling tokens or reading subscription tokens directly. Users sign in to each CLI locally.
-- This works naturally on a **local or desktop** deployment where the user's CLIs live on their own machine. A hosted web instance cannot run a user's CLI.
-- CLIs are agent tools, not plain chat endpoints, so they need an adapter that maps notebook chat and generation requests to a CLI session.
-- Provider terms vary. Anthropic prohibits third-party use of consumer-subscription logins; the legality of wrapping the official Claude Code CLI is **unconfirmed**. OpenAI offers an official "Sign in with ChatGPT" program. Check each provider's current terms before enabling any route.
+1. **On-device model (default).** WebGPU in a Web Worker; no account, no cost (Phase 11A).
+2. **Bring your own AI:** Continue with ChatGPT (official Sign in with ChatGPT plan usage; open-source and self-hosted now, hosted site after OpenAI approval), Sign in with OpenRouter (OAuth PKCE), Meta Muse Spark (API key, public preview).
+3. **Advanced:** personal API key for any provider; custom or local endpoint called from the browser.
 
-**Prepare now (small, safe)**
+**Not supported:** Claude and Gemini consumer-subscription logins (providers prohibit third-party use).
 
-- [ ] The `Provider` interface and `ProviderKind` enum already reserve `cli_bridge`. Keep `Chat` and `Complete` generic enough that a CLI-backed implementation fits (streaming events, cancellation, model listing optional).
-- [ ] `provider_connections.kind` allows adding new kinds without a migration of existing rows.
-- [ ] Capability flags on providers (`SupportsStreaming`, `SupportsJSONSchema`, `SupportsModelList`) so the UI can adapt per provider.
+**Desktop only, later:** T3 Code style CLI bridge. The `cli_bridge` provider kind is reserved. Do not implement it now.
 
-**To be filled in by the owner**
-
-| Question | Answer |
-|---|---|
-| Target providers and CLIs for the bridge (Codex, Claude Code, others) | _TBD_ |
-| Where does the bridge run: user's machine (desktop app or local helper), or self-hosted server? | _TBD_ |
-| How does the web app talk to a local bridge (localhost WebSocket, native messaging, desktop shell)? | _TBD_ |
-| Authentication between PAGR and the bridge | _TBD_ |
-| How are notebook context and citations passed to a CLI session? | _TBD_ |
-| Terms-of-service review per provider (link and date) | _TBD_ |
-| Release phase (post-MVP, with the desktop app?) | _TBD_ |
-| UI for choosing and troubleshooting this connection type | _TBD_ |
+**Cost principle:** PAGR never pays for users' model usage, and the aim is that users spend nothing. A hosted default model is deferred until premium revenue can fund it.
 
 ---
 
@@ -443,8 +464,8 @@ Rules: no real provider calls in CI; deterministic mock provider; tests must pas
 
 ## 9. Release checklist (MVP "done")
 
-- [ ] All phases 0 to 13 acceptance criteria pass
-- [ ] A new user can complete the full journey on a phone: sign up, connect OpenRouter, create a notebook, add a PDF and a URL, ask a cited question, highlight and ask about a passage, write a manual note, save a chat answer as a note, generate a study guide in another language, install the PWA
+- [ ] All phases 0 to 13 (including 11A) acceptance criteria pass
+- [ ] A new user can complete the full journey on a phone: sign up, pick the on-device model or connect ChatGPT or OpenRouter, create a notebook, add a PDF and a URL, ask a cited question, highlight and ask about a passage, write a manual note, save a chat answer as a note, generate a study guide in another language, install the PWA
 - [ ] No feature from section 1.2 leaked in
 - [ ] Authorization matrix, SSRF, and secret-leak tests pass
 - [ ] Credentials verified encrypted at rest and absent from logs
@@ -464,7 +485,7 @@ Rules: no real provider calls in CI; deterministic mock provider; tests must pas
 5. Adaptive study (user chooses scheduling or content adaptation)
 6. Enhanced diagrams
 7. Premium: editing a notebook shared to you as a non-member
-8. T3 Code style integration (section 7)
+8. T3 Code style CLI bridge, desktop only (section 7)
 9. Native Android (Kotlin client generated from the OpenAPI spec), then desktop
 10. OCR for scanned PDFs
 
@@ -486,6 +507,13 @@ PAGR_BLOB_PATH=/data/blobs
 PAGR_S3_ENDPOINT= PAGR_S3_BUCKET= PAGR_S3_ACCESS_KEY= PAGR_S3_SECRET_KEY=
 PAGR_MAX_PDF_MB=25
 PAGR_OPENROUTER_CALLBACK_URL=http://localhost:5173/settings/connections/openrouter
+PAGR_CHATGPT_SIWC_ENABLED=false   # true for self-host, or after OpenAI approval for the hosted site
+PAGR_CHATGPT_CALLBACK_URL=http://localhost:5173/settings/connections/chatgpt
+PAGR_CHATGPT_HOST_ID=             # stable per deployment (urn:uuid:...), generate once and keep
+PAGR_META_BASE_URL=https://api.meta.ai/v1
+FEATURE_ONDEVICE=true
+FEATURE_META=true
+FEATURE_ADVANCED_ENDPOINTS=true
 PAGR_RETRIEVAL_MIN_SCORE=0.02
 PAGR_LOG_LEVEL=info
 ```
