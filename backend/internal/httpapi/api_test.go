@@ -29,6 +29,16 @@ func TestEndpointsWithoutDatabaseReturn503(t *testing.T) {
 		{http.MethodGet, "/api/v1/notebooks/" + id},
 		{http.MethodPatch, "/api/v1/notebooks/" + id},
 		{http.MethodDelete, "/api/v1/notebooks/" + id},
+		{http.MethodGet, "/api/v1/connections"},
+		{http.MethodPost, "/api/v1/connections"},
+		{http.MethodDelete, "/api/v1/connections/" + id},
+		{http.MethodPost, "/api/v1/connections/" + id + "/test"},
+		{http.MethodGet, "/api/v1/connections/" + id + "/models"},
+		{http.MethodGet, "/api/v1/connections/openrouter/start"},
+		{http.MethodGet, "/api/v1/connections/openrouter/callback"},
+		{http.MethodGet, "/api/v1/connections/chatgpt/start"},
+		{http.MethodGet, "/api/v1/connections/chatgpt/callback"},
+		{http.MethodGet, "/api/v1/usage/today"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {

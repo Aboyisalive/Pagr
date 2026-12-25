@@ -4,6 +4,7 @@
 package httpapi
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -12,6 +13,48 @@ import (
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for CreateConnectionRequestAdapter.
+const (
+	CreateConnectionRequestAdapterAnthropic       CreateConnectionRequestAdapter = "anthropic"
+	CreateConnectionRequestAdapterOpenaiChat      CreateConnectionRequestAdapter = "openai_chat"
+	CreateConnectionRequestAdapterOpenaiResponses CreateConnectionRequestAdapter = "openai_responses"
+)
+
+// Valid indicates whether the value is a known member of the CreateConnectionRequestAdapter enum.
+func (e CreateConnectionRequestAdapter) Valid() bool {
+	switch e {
+	case CreateConnectionRequestAdapterAnthropic:
+		return true
+	case CreateConnectionRequestAdapterOpenaiChat:
+		return true
+	case CreateConnectionRequestAdapterOpenaiResponses:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateConnectionRequestKind.
+const (
+	CreateConnectionRequestKindApiKey     CreateConnectionRequestKind = "api_key"
+	CreateConnectionRequestKindMeta       CreateConnectionRequestKind = "meta"
+	CreateConnectionRequestKindOpenrouter CreateConnectionRequestKind = "openrouter"
+)
+
+// Valid indicates whether the value is a known member of the CreateConnectionRequestKind enum.
+func (e CreateConnectionRequestKind) Valid() bool {
+	switch e {
+	case CreateConnectionRequestKindApiKey:
+		return true
+	case CreateConnectionRequestKindMeta:
+		return true
+	case CreateConnectionRequestKindOpenrouter:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for CreateNotebookRequestAccessMode.
 const (
@@ -85,6 +128,75 @@ func (e NotebookRole) Valid() bool {
 	}
 }
 
+// Defines values for ProviderConnectionAdapter.
+const (
+	ProviderConnectionAdapterAnthropic       ProviderConnectionAdapter = "anthropic"
+	ProviderConnectionAdapterOpenaiChat      ProviderConnectionAdapter = "openai_chat"
+	ProviderConnectionAdapterOpenaiResponses ProviderConnectionAdapter = "openai_responses"
+)
+
+// Valid indicates whether the value is a known member of the ProviderConnectionAdapter enum.
+func (e ProviderConnectionAdapter) Valid() bool {
+	switch e {
+	case ProviderConnectionAdapterAnthropic:
+		return true
+	case ProviderConnectionAdapterOpenaiChat:
+		return true
+	case ProviderConnectionAdapterOpenaiResponses:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderConnectionKind.
+const (
+	ProviderConnectionKindApiKey        ProviderConnectionKind = "api_key"
+	ProviderConnectionKindChatgptPlan   ProviderConnectionKind = "chatgpt_plan"
+	ProviderConnectionKindLocalEndpoint ProviderConnectionKind = "local_endpoint"
+	ProviderConnectionKindMeta          ProviderConnectionKind = "meta"
+	ProviderConnectionKindOpenrouter    ProviderConnectionKind = "openrouter"
+)
+
+// Valid indicates whether the value is a known member of the ProviderConnectionKind enum.
+func (e ProviderConnectionKind) Valid() bool {
+	switch e {
+	case ProviderConnectionKindApiKey:
+		return true
+	case ProviderConnectionKindChatgptPlan:
+		return true
+	case ProviderConnectionKindLocalEndpoint:
+		return true
+	case ProviderConnectionKindMeta:
+		return true
+	case ProviderConnectionKindOpenrouter:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderConnectionStatus.
+const (
+	Active         ProviderConnectionStatus = "active"
+	Disabled       ProviderConnectionStatus = "disabled"
+	NeedsReconnect ProviderConnectionStatus = "needs_reconnect"
+)
+
+// Valid indicates whether the value is a known member of the ProviderConnectionStatus enum.
+func (e ProviderConnectionStatus) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case Disabled:
+		return true
+	case NeedsReconnect:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateNotebookRequestAccessMode.
 const (
 	UpdateNotebookRequestAccessModeInviteOnly UpdateNotebookRequestAccessMode = "invite_only"
@@ -102,6 +214,37 @@ func (e UpdateNotebookRequestAccessMode) Valid() bool {
 		return false
 	}
 }
+
+// ConnectionListResponse defines model for ConnectionListResponse.
+type ConnectionListResponse struct {
+	Items []ProviderConnection `json:"items"`
+}
+
+// ConnectionTestResponse defines model for ConnectionTestResponse.
+type ConnectionTestResponse struct {
+	Models []ProviderModel `json:"models"`
+	Ok     bool            `json:"ok"`
+}
+
+// CreateConnectionRequest defines model for CreateConnectionRequest.
+type CreateConnectionRequest struct {
+	Adapter *CreateConnectionRequestAdapter `json:"adapter,omitempty"`
+
+	// ApiKey Plaintext credential to store encrypted. Never returned by the API.
+	ApiKey string `json:"api_key"`
+
+	// BaseUrl Optional custom base URL (SSRF-validated server-side).
+	BaseUrl      *string                     `json:"base_url,omitempty"`
+	DefaultModel *string                     `json:"default_model,omitempty"`
+	Kind         CreateConnectionRequestKind `json:"kind"`
+	Label        *string                     `json:"label,omitempty"`
+}
+
+// CreateConnectionRequestAdapter defines model for CreateConnectionRequest.Adapter.
+type CreateConnectionRequestAdapter string
+
+// CreateConnectionRequestKind defines model for CreateConnectionRequest.Kind.
+type CreateConnectionRequestKind string
 
 // CreateNotebookRequest defines model for CreateNotebookRequest.
 type CreateNotebookRequest struct {
@@ -168,6 +311,46 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// ProviderConnection defines model for ProviderConnection.
+type ProviderConnection struct {
+	Adapter   ProviderConnectionAdapter `json:"adapter"`
+	BaseUrl   *string                   `json:"base_url"`
+	CreatedAt time.Time                 `json:"created_at"`
+
+	// CredentialLast4 Last 4 characters of the stored credential (masking hint only).
+	CredentialLast4 *string                  `json:"credential_last4"`
+	DefaultModel    *string                  `json:"default_model"`
+	Id              openapi_types.UUID       `json:"id"`
+	Kind            ProviderConnectionKind   `json:"kind"`
+	Label           string                   `json:"label"`
+	LastUsedAt      *time.Time               `json:"last_used_at"`
+	Status          ProviderConnectionStatus `json:"status"`
+	UpdatedAt       time.Time                `json:"updated_at"`
+}
+
+// ProviderConnectionAdapter defines model for ProviderConnection.Adapter.
+type ProviderConnectionAdapter string
+
+// ProviderConnectionKind defines model for ProviderConnection.Kind.
+type ProviderConnectionKind string
+
+// ProviderConnectionStatus defines model for ProviderConnection.Status.
+type ProviderConnectionStatus string
+
+// ProviderModel defines model for ProviderModel.
+type ProviderModel struct {
+	// ContextLength Context window in tokens; 0 when unknown.
+	ContextLength int32  `json:"context_length"`
+	Free          bool   `json:"free"`
+	Id            string `json:"id"`
+	Name          string `json:"name"`
+}
+
+// ProviderModelListResponse defines model for ProviderModelListResponse.
+type ProviderModelListResponse struct {
+	Items []ProviderModel `json:"items"`
+}
+
 // SignupRequest defines model for SignupRequest.
 type SignupRequest struct {
 	DisplayName *string             `json:"display_name,omitempty"`
@@ -193,6 +376,18 @@ type UpdateNotebookRequest struct {
 // UpdateNotebookRequestAccessMode defines model for UpdateNotebookRequest.AccessMode.
 type UpdateNotebookRequestAccessMode string
 
+// UsageTodayResponse defines model for UsageTodayResponse.
+type UsageTodayResponse struct {
+	Calls int64 `json:"calls"`
+
+	// Day UTC day the counts cover (YYYY-MM-DD).
+	Day        openapi_types.Date `json:"day"`
+	ErrorCalls int64              `json:"error_calls"`
+	OkCalls    int64              `json:"ok_calls"`
+	TokensIn   int64              `json:"tokens_in"`
+	TokensOut  int64              `json:"tokens_out"`
+}
+
 // User defines model for User.
 type User struct {
 	CreatedAt   time.Time           `json:"created_at"`
@@ -208,8 +403,14 @@ type User struct {
 // CSRFHeader defines model for CSRFHeader.
 type CSRFHeader = string
 
+// ConnectionID defines model for ConnectionID.
+type ConnectionID = openapi_types.UUID
+
 // NotebookID defines model for NotebookID.
 type NotebookID = openapi_types.UUID
+
+// BadGateway defines model for BadGateway.
+type BadGateway = Problem
 
 // BadRequest defines model for BadRequest.
 type BadRequest = Problem
@@ -250,6 +451,57 @@ type SignupParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// CreateConnectionParams defines parameters for CreateConnection.
+type CreateConnectionParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// ChatGPTConnectionCallbackParams defines parameters for ChatGPTConnectionCallback.
+type ChatGPTConnectionCallbackParams struct {
+	// Code Authorization code from OpenAI (validated by the handler/service).
+	Code *string `form:"code,omitempty" json:"code,omitempty"`
+
+	// State State issued by the matching start call.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// ClientId Issued client id returned on first registration (oaiapp_...); omitted when reauthorizing.
+	ClientId *string `form:"client_id,omitempty" json:"client_id,omitempty"`
+
+	// Scope Granted scopes echoed by the provider (informational; the token response scope is authoritative).
+	Scope *string `form:"scope,omitempty" json:"scope,omitempty"`
+
+	// Error Provider error parameter, e.g. access_denied when the user declines consent.
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
+// StartChatGPTConnectionParams defines parameters for StartChatGPTConnection.
+type StartChatGPTConnectionParams struct {
+	// ConnectionId Existing chatgpt_plan connection to reauthorize (issued client id is reused); omit for first registration.
+	ConnectionId *openapi_types.UUID `form:"connection_id,omitempty" json:"connection_id,omitempty"`
+}
+
+// OpenRouterConnectionCallbackParams defines parameters for OpenRouterConnectionCallback.
+type OpenRouterConnectionCallbackParams struct {
+	// Code Authorization code from OpenRouter (validated by the handler/service, not the binder, so browser-mode failures can redirect).
+	Code *string `form:"code,omitempty" json:"code,omitempty"`
+
+	// State State issued by the matching start call; must match the server-side pending flow for this user and session.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// DeleteConnectionParams defines parameters for DeleteConnection.
+type DeleteConnectionParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// TestConnectionParams defines parameters for TestConnection.
+type TestConnectionParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // UpdateMeParams defines parameters for UpdateMe.
 type UpdateMeParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -280,6 +532,9 @@ type LoginJSONRequestBody = LoginRequest
 // SignupJSONRequestBody defines body for Signup for application/json ContentType.
 type SignupJSONRequestBody = SignupRequest
 
+// CreateConnectionJSONRequestBody defines body for CreateConnection for application/json ContentType.
+type CreateConnectionJSONRequestBody = CreateConnectionRequest
+
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
 
@@ -300,6 +555,33 @@ type ServerInterface interface {
 	// Signup Create an account and start a session
 	// (POST /api/v1/auth/signup)
 	Signup(w http.ResponseWriter, r *http.Request, params SignupParams)
+	// ListConnections List the signed-in user's provider connections (masked)
+	// (GET /api/v1/connections)
+	ListConnections(w http.ResponseWriter, r *http.Request)
+	// CreateConnection Create a provider connection from an API key (or Meta key)
+	// (POST /api/v1/connections)
+	CreateConnection(w http.ResponseWriter, r *http.Request, params CreateConnectionParams)
+	// ChatGPTConnectionCallback Sign in with ChatGPT callback (Phase 3B, feature flagged)
+	// (GET /api/v1/connections/chatgpt/callback)
+	ChatGPTConnectionCallback(w http.ResponseWriter, r *http.Request, params ChatGPTConnectionCallbackParams)
+	// StartChatGPTConnection Start the Sign in with ChatGPT flow (Phase 3B, feature flagged)
+	// (GET /api/v1/connections/chatgpt/start)
+	StartChatGPTConnection(w http.ResponseWriter, r *http.Request, params StartChatGPTConnectionParams)
+	// OpenRouterConnectionCallback OpenRouter OAuth callback (Phase 3B)
+	// (GET /api/v1/connections/openrouter/callback)
+	OpenRouterConnectionCallback(w http.ResponseWriter, r *http.Request, params OpenRouterConnectionCallbackParams)
+	// StartOpenRouterConnection Start the OpenRouter OAuth PKCE flow (Phase 3B)
+	// (GET /api/v1/connections/openrouter/start)
+	StartOpenRouterConnection(w http.ResponseWriter, r *http.Request)
+	// DeleteConnection Delete a provider connection
+	// (DELETE /api/v1/connections/{id})
+	DeleteConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params DeleteConnectionParams)
+	// ListConnectionModels List models available on a connection
+	// (GET /api/v1/connections/{id}/models)
+	ListConnectionModels(w http.ResponseWriter, r *http.Request, id ConnectionID)
+	// TestConnection Test a connection by listing its models
+	// (POST /api/v1/connections/{id}/test)
+	TestConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params TestConnectionParams)
 	// GetMe Get the signed-in user
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -321,6 +603,9 @@ type ServerInterface interface {
 	// UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 	// (PATCH /api/v1/notebooks/{id})
 	UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams)
+	// GetUsageToday Provider calls made by the signed-in user today (UTC)
+	// (GET /api/v1/usage/today)
+	GetUsageToday(w http.ResponseWriter, r *http.Request)
 	// GetHealthz Liveness probe
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
@@ -347,6 +632,60 @@ func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request, params Log
 // Signup Create an account and start a session
 // (POST /api/v1/auth/signup)
 func (_ Unimplemented) Signup(w http.ResponseWriter, r *http.Request, params SignupParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListConnections List the signed-in user's provider connections (masked)
+// (GET /api/v1/connections)
+func (_ Unimplemented) ListConnections(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateConnection Create a provider connection from an API key (or Meta key)
+// (POST /api/v1/connections)
+func (_ Unimplemented) CreateConnection(w http.ResponseWriter, r *http.Request, params CreateConnectionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChatGPTConnectionCallback Sign in with ChatGPT callback (Phase 3B, feature flagged)
+// (GET /api/v1/connections/chatgpt/callback)
+func (_ Unimplemented) ChatGPTConnectionCallback(w http.ResponseWriter, r *http.Request, params ChatGPTConnectionCallbackParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// StartChatGPTConnection Start the Sign in with ChatGPT flow (Phase 3B, feature flagged)
+// (GET /api/v1/connections/chatgpt/start)
+func (_ Unimplemented) StartChatGPTConnection(w http.ResponseWriter, r *http.Request, params StartChatGPTConnectionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// OpenRouterConnectionCallback OpenRouter OAuth callback (Phase 3B)
+// (GET /api/v1/connections/openrouter/callback)
+func (_ Unimplemented) OpenRouterConnectionCallback(w http.ResponseWriter, r *http.Request, params OpenRouterConnectionCallbackParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// StartOpenRouterConnection Start the OpenRouter OAuth PKCE flow (Phase 3B)
+// (GET /api/v1/connections/openrouter/start)
+func (_ Unimplemented) StartOpenRouterConnection(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteConnection Delete a provider connection
+// (DELETE /api/v1/connections/{id})
+func (_ Unimplemented) DeleteConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params DeleteConnectionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListConnectionModels List models available on a connection
+// (GET /api/v1/connections/{id}/models)
+func (_ Unimplemented) ListConnectionModels(w http.ResponseWriter, r *http.Request, id ConnectionID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestConnection Test a connection by listing its models
+// (POST /api/v1/connections/{id}/test)
+func (_ Unimplemented) TestConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params TestConnectionParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -389,6 +728,12 @@ func (_ Unimplemented) GetNotebook(w http.ResponseWriter, r *http.Request, id No
 // UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 // (PATCH /api/v1/notebooks/{id})
 func (_ Unimplemented) UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetUsageToday Provider calls made by the signed-in user today (UTC)
+// (GET /api/v1/usage/today)
+func (_ Unimplemented) GetUsageToday(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -539,6 +884,377 @@ func (siw *ServerInterfaceWrapper) Signup(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Signup(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListConnections(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListConnections(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateConnection operation middleware
+func (siw *ServerInterfaceWrapper) CreateConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateConnectionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateConnection(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChatGPTConnectionCallback operation middleware
+func (siw *ServerInterfaceWrapper) ChatGPTConnectionCallback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChatGPTConnectionCallbackParams
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "client_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "client_id", r.URL.Query(), &params.ClientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "client_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "client_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChatGPTConnectionCallback(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartChatGPTConnection operation middleware
+func (siw *ServerInterfaceWrapper) StartChatGPTConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartChatGPTConnectionParams
+
+	// ------------- Optional query parameter "connection_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "connection_id", r.URL.Query(), &params.ConnectionId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "connection_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartChatGPTConnection(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OpenRouterConnectionCallback operation middleware
+func (siw *ServerInterfaceWrapper) OpenRouterConnectionCallback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params OpenRouterConnectionCallbackParams
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenRouterConnectionCallback(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartOpenRouterConnection operation middleware
+func (siw *ServerInterfaceWrapper) StartOpenRouterConnection(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartOpenRouterConnection(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteConnection operation middleware
+func (siw *ServerInterfaceWrapper) DeleteConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ConnectionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteConnectionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteConnection(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListConnectionModels operation middleware
+func (siw *ServerInterfaceWrapper) ListConnectionModels(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ConnectionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListConnectionModels(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestConnection operation middleware
+func (siw *ServerInterfaceWrapper) TestConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ConnectionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params TestConnectionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestConnection(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -800,6 +1516,20 @@ func (siw *ServerInterfaceWrapper) UpdateNotebook(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetUsageToday operation middleware
+func (siw *ServerInterfaceWrapper) GetUsageToday(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUsageToday(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHealthz operation middleware
 func (siw *ServerInterfaceWrapper) GetHealthz(w http.ResponseWriter, r *http.Request) {
 
@@ -977,6 +1707,36 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/notebooks/{id}", wrapper.UpdateNotebook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/connections", wrapper.ListConnections)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/connections", wrapper.CreateConnection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/connections/{id}", wrapper.DeleteConnection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/connections/{id}/test", wrapper.TestConnection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/connections/{id}/models", wrapper.ListConnectionModels)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/connections/openrouter/start", wrapper.StartOpenRouterConnection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/connections/openrouter/callback", wrapper.OpenRouterConnectionCallback)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/connections/chatgpt/start", wrapper.StartChatGPTConnection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/connections/chatgpt/callback", wrapper.ChatGPTConnectionCallback)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/usage/today", wrapper.GetUsageToday)
 	})
 
 	return r

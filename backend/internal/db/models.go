@@ -133,7 +133,6 @@ type Output struct {
 type ProviderConnection struct {
 	ID            pgtype.UUID        `json:"id"`
 	UserID        pgtype.UUID        `json:"user_id"`
-	Provider      string             `json:"provider"`
 	Kind          string             `json:"kind"`
 	BaseUrl       pgtype.Text        `json:"base_url"`
 	CredentialEnc []byte             `json:"credential_enc"`
@@ -142,6 +141,27 @@ type ProviderConnection struct {
 	LastUsedAt    pgtype.Timestamptz `json:"last_used_at"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	Adapter       string             `json:"adapter"`
+	DefaultModel  pgtype.Text        `json:"default_model"`
+	KeyID         string             `json:"key_id"`
+	Meta          []byte             `json:"meta"`
+	Status        string             `json:"status"`
+}
+
+type ProviderOauthState struct {
+	ID              pgtype.UUID        `json:"id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	SessionID       pgtype.UUID        `json:"session_id"`
+	Provider        string             `json:"provider"`
+	StateHash       string             `json:"state_hash"`
+	CodeVerifierEnc []byte             `json:"code_verifier_enc"`
+	VerifierNonce   []byte             `json:"verifier_nonce"`
+	VerifierKeyID   string             `json:"verifier_key_id"`
+	NonceHash       pgtype.Text        `json:"nonce_hash"`
+	RedirectUri     pgtype.Text        `json:"redirect_uri"`
+	ClientID        pgtype.Text        `json:"client_id"`
+	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 }
 
 type Session struct {

@@ -147,6 +147,181 @@ export interface paths {
         patch: operations["updateNotebook"];
         trace?: never;
     };
+    "/api/v1/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the signed-in user's provider connections (masked) */
+        get: operations["listConnections"];
+        put?: never;
+        /** Create a provider connection from an API key (or Meta key) */
+        post: operations["createConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Provider connection ID. */
+                id: components["parameters"]["ConnectionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a provider connection */
+        delete: operations["deleteConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Provider connection ID. */
+                id: components["parameters"]["ConnectionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test a connection by listing its models */
+        post: operations["testConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/{id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Provider connection ID. */
+                id: components["parameters"]["ConnectionID"];
+            };
+            cookie?: never;
+        };
+        /** List models available on a connection */
+        get: operations["listConnectionModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/openrouter/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start the OpenRouter OAuth PKCE flow (Phase 3B)
+         * @description Stores a single-use PKCE verifier+state server-side (10 minutes, bound to this user and session) and replies 302 to OpenRouter's authorization URL. Top-level browser navigation (window.location); a fetch cannot follow the cross-origin redirect to the consent page.
+         */
+        get: operations["startOpenRouterConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/openrouter/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * OpenRouter OAuth callback (Phase 3B)
+         * @description Exchanges the authorization code for a user-controlled API key (after single-use state verification) and stores it encrypted. Browser-mode callers (provider redirect, no JSON Accept) are redirected 302 to the app connections settings page with ?connected=openrouter on success or ?connection_error=<code> on failure; callers sending Accept: application/json (frontend shim) get 200 with the masked connection or an RFC 7807 problem.
+         */
+        get: operations["openRouterConnectionCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/chatgpt/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start the Sign in with ChatGPT flow (Phase 3B, feature flagged)
+         * @description Behind PAGR_CHATGPT_SIWC_ENABLED; while the flag is off this is 403 with a "coming soon" detail and no pending flow is created. Without connection_id it performs first registration (dynamic_agent_client); with connection_id it reauthorizes that existing chatgpt_plan connection using its issued client id. Replies 302 to OpenAI's authorization URL.
+         */
+        get: operations["startChatGPTConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/chatgpt/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sign in with ChatGPT callback (Phase 3B, feature flagged)
+         * @description Verifies single-use state, resolves the issued client id, exchanges the code, validates the ID token (JWKS, issuer, audience, nonce) and the granted chatgpt.tokens.use.direct scope, then stores the encrypted token bundle. Response modes match the OpenRouter callback: 302 to the app in browser mode (?connected=chatgpt or ?connection_error=<code>), or 200/problem JSON when the caller sends Accept: application/json. While the feature flag is off: 403 in JSON mode, connection_error=disabled in browser mode.
+         */
+        get: operations["chatGPTConnectionCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Provider calls made by the signed-in user today (UTC) */
+        get: operations["getUsageToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -241,6 +416,79 @@ export interface components {
         NotebookListResponse: {
             items: components["schemas"]["Notebook"][];
         };
+        ProviderConnection: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "openrouter" | "meta" | "chatgpt_plan" | "api_key" | "local_endpoint";
+            /** @enum {string} */
+            adapter: "openai_chat" | "openai_responses" | "anthropic";
+            base_url?: string | null;
+            default_model?: string | null;
+            label: string;
+            /** @enum {string} */
+            status: "active" | "needs_reconnect" | "disabled";
+            /** @description Last 4 characters of the stored credential (masking hint only). */
+            credential_last4?: string | null;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CreateConnectionRequest: {
+            /** @enum {string} */
+            kind: "api_key" | "meta" | "openrouter";
+            /** @enum {string} */
+            adapter?: "openai_chat" | "openai_responses" | "anthropic";
+            /**
+             * Format: password
+             * @description Plaintext credential to store encrypted. Never returned by the API.
+             */
+            api_key: string;
+            /** @description Optional custom base URL (SSRF-validated server-side). */
+            base_url?: string;
+            default_model?: string;
+            label?: string;
+        };
+        ConnectionListResponse: {
+            items: components["schemas"]["ProviderConnection"][];
+        };
+        ProviderModel: {
+            id: string;
+            name: string;
+            free: boolean;
+            /**
+             * Format: int32
+             * @description Context window in tokens; 0 when unknown.
+             */
+            context_length: number;
+        };
+        ProviderModelListResponse: {
+            items: components["schemas"]["ProviderModel"][];
+        };
+        ConnectionTestResponse: {
+            ok: boolean;
+            models: components["schemas"]["ProviderModel"][];
+        };
+        UsageTodayResponse: {
+            /**
+             * Format: date
+             * @description UTC day the counts cover (YYYY-MM-DD).
+             */
+            day: string;
+            /** Format: int64 */
+            calls: number;
+            /** Format: int64 */
+            ok_calls: number;
+            /** Format: int64 */
+            error_calls: number;
+            /** Format: int64 */
+            tokens_in: number;
+            /** Format: int64 */
+            tokens_out: number;
+        };
     };
     responses: {
         /** @description The request was invalid. */
@@ -306,12 +554,23 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The upstream provider failed (see detail for the provider error code). */
+        BadGateway: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
         CSRFHeader: string;
         /** @description Notebook ID. */
         NotebookID: string;
+        /** @description Provider connection ID. */
+        ConnectionID: string;
     };
     requestBodies: never;
     headers: never;
@@ -626,6 +885,286 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connections visible to the user (credentials masked). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Connection created (credential stored encrypted, never returned). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnection"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Provider connection ID. */
+                id: components["parameters"]["ConnectionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connection deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    testConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Provider connection ID. */
+                id: components["parameters"]["ConnectionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connection works; models listed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTestResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            502: components["responses"]["BadGateway"];
+        };
+    };
+    listConnectionModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Provider connection ID. */
+                id: components["parameters"]["ConnectionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Models available on the connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderModelListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            502: components["responses"]["BadGateway"];
+        };
+    };
+    startOpenRouterConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to the OpenRouter authorization URL (Location header). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    openRouterConnectionCallback: {
+        parameters: {
+            query?: {
+                /** @description Authorization code from OpenRouter (validated by the handler/service, not the binder, so browser-mode failures can redirect). */
+                code?: string;
+                /** @description State issued by the matching start call; must match the server-side pending flow for this user and session. */
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connection stored (JSON mode only; credential never returned). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnection"];
+                };
+            };
+            /** @description Redirect to the app connections settings page in browser mode (connected=openrouter or connection_error query parameter). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    startChatGPTConnection: {
+        parameters: {
+            query?: {
+                /** @description Existing chatgpt_plan connection to reauthorize (issued client id is reused); omit for first registration. */
+                connection_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to OpenAI's authorization URL (Location header). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    chatGPTConnectionCallback: {
+        parameters: {
+            query?: {
+                /** @description Authorization code from OpenAI (validated by the handler/service). */
+                code?: string;
+                /** @description State issued by the matching start call. */
+                state?: string;
+                /** @description Issued client id returned on first registration (oaiapp_...); omitted when reauthorizing. */
+                client_id?: string;
+                /** @description Granted scopes echoed by the provider (informational; the token response scope is authoritative). */
+                scope?: string;
+                /** @description Provider error parameter, e.g. access_denied when the user declines consent. */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connection stored (JSON mode only; credential never returned). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnection"];
+                };
+            };
+            /** @description Redirect to the app connections settings page in browser mode (connected=chatgpt or connection_error query parameter). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getUsageToday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Today's provider-call counts and token totals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageTodayResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
 }

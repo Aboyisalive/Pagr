@@ -24,6 +24,10 @@ x-backend-environment: &backend-environment
   PAGR_S3_SECRET_KEY: "${PAGR_S3_SECRET_KEY:-}"
   PAGR_MAX_PDF_MB: "${PAGR_MAX_PDF_MB:-25}"
   PAGR_OPENROUTER_CALLBACK_URL: "${PAGR_OPENROUTER_CALLBACK_URL:-http://localhost:5173/settings/connections/openrouter}"
+  PAGR_CHATGPT_SIWC_ENABLED: "${PAGR_CHATGPT_SIWC_ENABLED:-false}"
+  PAGR_CHATGPT_CALLBACK_URL: "${PAGR_CHATGPT_CALLBACK_URL:-http://localhost:5173/settings/connections/chatgpt}"
+  PAGR_CHATGPT_HOST_ID: "${PAGR_CHATGPT_HOST_ID:-}"
+  PAGR_META_BASE_URL: "${PAGR_META_BASE_URL:-https://api.meta.ai/v1}"
   PAGR_RETRIEVAL_MIN_SCORE: "${PAGR_RETRIEVAL_MIN_SCORE:-0.02}"
   PAGR_LOG_LEVEL: "${PAGR_LOG_LEVEL:-info}"
 

@@ -25,5 +25,7 @@ func TestEmbeddedMigrationFiles(t *testing.T) {
 		"0004_chats_messages_notes_highlights.sql",
 		"0005_outputs_events.sql",
 		"0006_indexes.sql",
+		"0007_provider_connections_v2.sql",
+		"0008_provider_oauth_states.sql",
 	}, names)
 }

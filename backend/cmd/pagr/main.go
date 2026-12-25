@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +27,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
 	"github.com/Aboyisalive/Pagr/backend/internal/httpapi"
 	"github.com/Aboyisalive/Pagr/backend/internal/migrations"
+	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 )
 
 func main() {
@@ -56,7 +58,19 @@ func main() {
 		fmt.Fprintf(os.Stderr, "pagr %s: invalid configuration: %v\n", args[0], err)
 		os.Exit(1)
 	}
-	logger := newLogger(cfg.LogSlogLevel())
+	// Scrubbing logger (Phase 3): registered secrets can never reach
+	// log output through this logger.
+	var loggerSecrets []string
+	if len(cfg.MasterKey) > 0 {
+		loggerSecrets = append(loggerSecrets, base64.StdEncoding.EncodeToString(cfg.MasterKey))
+	}
+	if cfg.SidecarSecret != "" {
+		loggerSecrets = append(loggerSecrets, cfg.SidecarSecret)
+	}
+	logger := providers.NewScrubbingLogger(
+		slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogSlogLevel()}),
+		loggerSecrets...,
+	)
 	logger.Info("configuration loaded", "config", cfg.String())
 
 	var runErr error
@@ -131,7 +145,16 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 				Iterations:  cfg.Argon2Iterations,
 				Parallelism: uint8(cfg.Argon2Parallelism),
 			},
-			SessionTTL: cfg.SessionTTL,
+			SessionTTL:  cfg.SessionTTL,
+			MasterKey:   cfg.MasterKey,
+			MetaBaseURL: cfg.MetaBaseURL,
+			BaseURL:     cfg.BaseURL,
+			// Phase 3B OAuth (sign-in flows); callback URLs default to
+			// the frontend settings routes unless overridden.
+			OpenRouterCallbackURL: cfg.OpenRouterCallbackURL,
+			ChatGPTCallbackURL:    cfg.ChatGPTCallbackURL,
+			ChatGPTEnabled:        cfg.ChatGPTSIWCEnabled,
+			ChatGPTHostID:         cfg.ChatGPTHostID,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -199,8 +222,4 @@ func migrate(cfg *config.Config, logger *slog.Logger) error {
 	}
 	logger.Info("river migrations applied")
 	return nil
-}
-
-func newLogger(level slog.Level) *slog.Logger {
-	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
 }

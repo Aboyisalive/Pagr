@@ -47,6 +47,34 @@ func TestLoadDefaults(t *testing.T) {
 	assert.True(t, cfg.IsDev())
 	assert.False(t, cfg.IsProd())
 	assert.Equal(t, "http://localhost:5173", cfg.CORSOrigin())
+	assert.Equal(t, "https://api.meta.ai/v1", cfg.MetaBaseURL)
+	assert.False(t, cfg.ChatGPTSIWCEnabled)
+	assert.Equal(t, "http://localhost:5173/settings/connections/chatgpt", cfg.ChatGPTCallbackURL)
+	assert.Empty(t, cfg.ChatGPTHostID)
+}
+
+func TestLoadProviderSettings(t *testing.T) {
+	cfg, err := LoadFrom(lookupEnv(map[string]string{
+		"PAGR_CHATGPT_SIWC_ENABLED": "true",
+		"PAGR_CHATGPT_HOST_ID":      "urn:uuid:12345678-1234-1234-1234-123456789abc",
+		"PAGR_META_BASE_URL":        "https://api.meta.ai/v1/",
+		"PAGR_CHATGPT_CALLBACK_URL": "https://example.com/cb/",
+	}))
+	require.NoError(t, err)
+	assert.True(t, cfg.ChatGPTSIWCEnabled)
+	assert.Equal(t, "https://api.meta.ai/v1", cfg.MetaBaseURL)
+	assert.Equal(t, "https://example.com/cb", cfg.ChatGPTCallbackURL)
+	// Host id is an identifier, not a displayed secret.
+	assert.NotContains(t, cfg.String(), "urn:uuid:12345678")
+	assert.Contains(t, cfg.String(), "chatgpt_host_id=set")
+
+	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_CHATGPT_SIWC_ENABLED": "yes-please"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PAGR_CHATGPT_SIWC_ENABLED")
+
+	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_META_BASE_URL": "ftp://x"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PAGR_META_BASE_URL")
 }
 
 func TestLoadOverrides(t *testing.T) {
