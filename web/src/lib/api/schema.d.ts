@@ -329,6 +329,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notebooks/{id}/retrieve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hybrid retrieval over a notebook's sources (Phase 5A)
+         * @description Embeds the query (sidecar), runs vector search over child embeddings deduped to parent chunks plus full-text search over parents (top 30 each), and merges with Reciprocal Rank Fusion. Only enabled sources in this notebook contribute; source_ids restricts further (a disabled source stays excluded even when listed). Returns the ranked chunks, the assembled numbered prompt context, and the citation map resolving each [n] marker to its chunk. This is the on-device path: the browser runs the model over the returned context; the server calls no provider. Set on_device for the smaller context budget (fewer, trimmed chunks), or override with context_budget_chars. Requires the use role (recipients may retrieve).
+         */
+        post: operations["retrieveChunks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sources/{id}": {
         parameters: {
             query?: never;
@@ -619,6 +642,87 @@ export interface components {
             }[];
             /** Format: int32 */
             page_count: number;
+        };
+        /** @description A passage the user selected (specific replying / highlight). Its text leads the assembled context as priority context, and chunk_id/source_id boost matching hits in the ranking. */
+        RetrieveSelection: {
+            text?: string;
+            /** Format: uuid */
+            source_id?: string;
+            /** Format: uuid */
+            chunk_id?: string;
+        };
+        RetrieveRequest: {
+            query: string;
+            /** @description Restrict to these sources; omit or empty for every enabled source in the notebook. */
+            source_ids?: string[];
+            /**
+             * Format: int32
+             * @description Fused result size (default 8).
+             */
+            limit?: number;
+            /** @description Use the smaller on-device context budget (at most 4 chunks) unless context_budget_chars overrides it. */
+            on_device?: boolean;
+            /**
+             * Format: int32
+             * @description Assembled-context budget in characters.
+             */
+            context_budget_chars?: number;
+            selection?: components["schemas"]["RetrieveSelection"];
+        };
+        RetrievedChunk: {
+            /** Format: uuid */
+            chunk_id: string;
+            /** Format: uuid */
+            source_id: string;
+            source_title: string;
+            text: string;
+            /** Format: int32 */
+            page?: number | null;
+            /** Format: int32 */
+            char_start: number;
+            /** Format: int32 */
+            char_end: number;
+            /**
+             * Format: double
+             * @description Reciprocal Rank Fusion score (higher is better).
+             */
+            score: number;
+            /**
+             * Format: int32
+             * @description 1-based rank in the vector leg; null if absent.
+             */
+            vector_rank?: number | null;
+            /**
+             * Format: int32
+             * @description 1-based rank in the full-text leg; null if absent.
+             */
+            fts_rank?: number | null;
+        };
+        Citation: {
+            /**
+             * Format: int32
+             * @description The [n] marker in the assembled context.
+             */
+            n: number;
+            /** Format: uuid */
+            chunk_id: string;
+            /** Format: uuid */
+            source_id: string;
+            source_title: string;
+            /** Format: int32 */
+            page?: number | null;
+            /** @description First 200 characters of the chunk. */
+            quote: string;
+        };
+        CitationMap: {
+            items: components["schemas"]["Citation"][];
+        };
+        RetrieveResponse: {
+            query: string;
+            chunks: components["schemas"]["RetrievedChunk"][];
+            /** @description Assembled prompt context: optional selected passage first, then numbered [n] source blocks within the budget. */
+            context: string;
+            citations: components["schemas"]["CitationMap"];
         };
     };
     responses: {
@@ -1338,6 +1442,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Source"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    retrieveChunks: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetrieveRequest"];
+            };
+        };
+        responses: {
+            /** @description Ranked chunks with assembled context and citations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrieveResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

@@ -29,6 +29,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/ingest"
 	"github.com/Aboyisalive/Pagr/backend/internal/migrations"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
+	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
 )
 
 func main() {
@@ -139,6 +140,12 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 	if pool != nil {
 		pinger = pool
 	}
+	// Phase 5A retrieval embeds queries through the same sidecar the
+	// worker uses; without a sidecar URL the endpoint answers 503.
+	var embedder retrieval.Embedder
+	if cfg.SidecarURL != "" {
+		embedder = ingest.NewSidecarClient(cfg.SidecarURL, cfg.SidecarSecret)
+	}
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: httpapi.NewRouter(httpapi.Options{
@@ -168,6 +175,7 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 			Blobs:                 blobs,
 			Enqueuer:              enqueuer,
 			MaxPDFBytes:           cfg.MaxPDFBytes(),
+			Embedder:              embedder,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

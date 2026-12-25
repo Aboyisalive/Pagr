@@ -287,6 +287,25 @@ func (e CreateSourceMultipartBodyType) Valid() bool {
 	}
 }
 
+// Citation defines model for Citation.
+type Citation struct {
+	ChunkId openapi_types.UUID `json:"chunk_id"`
+
+	// N The [n] marker in the assembled context.
+	N    int32  `json:"n"`
+	Page *int32 `json:"page,omitempty"`
+
+	// Quote First 200 characters of the chunk.
+	Quote       string             `json:"quote"`
+	SourceId    openapi_types.UUID `json:"source_id"`
+	SourceTitle string             `json:"source_title"`
+}
+
+// CitationMap defines model for CitationMap.
+type CitationMap struct {
+	Items []Citation `json:"items"`
+}
+
 // ConnectionListResponse defines model for ConnectionListResponse.
 type ConnectionListResponse struct {
 	Items []ProviderConnection `json:"items"`
@@ -421,6 +440,62 @@ type ProviderModel struct {
 // ProviderModelListResponse defines model for ProviderModelListResponse.
 type ProviderModelListResponse struct {
 	Items []ProviderModel `json:"items"`
+}
+
+// RetrieveRequest defines model for RetrieveRequest.
+type RetrieveRequest struct {
+	// ContextBudgetChars Assembled-context budget in characters.
+	ContextBudgetChars *int32 `json:"context_budget_chars,omitempty"`
+
+	// Limit Fused result size (default 8).
+	Limit *int32 `json:"limit,omitempty"`
+
+	// OnDevice Use the smaller on-device context budget (at most 4 chunks) unless context_budget_chars overrides it.
+	OnDevice *bool  `json:"on_device,omitempty"`
+	Query    string `json:"query"`
+
+	// Selection A passage the user selected (specific replying / highlight). Its text leads the assembled context as priority context, and chunk_id/source_id boost matching hits in the ranking.
+	Selection *RetrieveSelection `json:"selection,omitempty"`
+
+	// SourceIds Restrict to these sources; omit or empty for every enabled source in the notebook.
+	SourceIds *[]openapi_types.UUID `json:"source_ids,omitempty"`
+}
+
+// RetrieveResponse defines model for RetrieveResponse.
+type RetrieveResponse struct {
+	Chunks    []RetrievedChunk `json:"chunks"`
+	Citations CitationMap      `json:"citations"`
+
+	// Context Assembled prompt context: optional selected passage first, then numbered [n] source blocks within the budget.
+	Context string `json:"context"`
+	Query   string `json:"query"`
+}
+
+// RetrieveSelection A passage the user selected (specific replying / highlight). Its text leads the assembled context as priority context, and chunk_id/source_id boost matching hits in the ranking.
+type RetrieveSelection struct {
+	ChunkId  *openapi_types.UUID `json:"chunk_id,omitempty"`
+	SourceId *openapi_types.UUID `json:"source_id,omitempty"`
+	Text     *string             `json:"text,omitempty"`
+}
+
+// RetrievedChunk defines model for RetrievedChunk.
+type RetrievedChunk struct {
+	CharEnd   int32              `json:"char_end"`
+	CharStart int32              `json:"char_start"`
+	ChunkId   openapi_types.UUID `json:"chunk_id"`
+
+	// FtsRank 1-based rank in the full-text leg; null if absent.
+	FtsRank *int32 `json:"fts_rank,omitempty"`
+	Page    *int32 `json:"page,omitempty"`
+
+	// Score Reciprocal Rank Fusion score (higher is better).
+	Score       float64            `json:"score"`
+	SourceId    openapi_types.UUID `json:"source_id"`
+	SourceTitle string             `json:"source_title"`
+	Text        string             `json:"text"`
+
+	// VectorRank 1-based rank in the vector leg; null if absent.
+	VectorRank *int32 `json:"vector_rank,omitempty"`
 }
 
 // SignupRequest defines model for SignupRequest.
@@ -651,6 +726,12 @@ type UpdateNotebookParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// RetrieveChunksParams defines parameters for RetrieveChunks.
+type RetrieveChunksParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // CreateSourceMultipartBody defines body for CreateSource for multipart/form-data ContentType.
 type CreateSourceMultipartBody struct {
 	File  *openapi_types.File           `json:"file,omitempty"`
@@ -704,6 +785,9 @@ type CreateNotebookJSONRequestBody = CreateNotebookRequest
 
 // UpdateNotebookJSONRequestBody defines body for UpdateNotebook for application/json ContentType.
 type UpdateNotebookJSONRequestBody = UpdateNotebookRequest
+
+// RetrieveChunksJSONRequestBody defines body for RetrieveChunks for application/json ContentType.
+type RetrieveChunksJSONRequestBody = RetrieveRequest
 
 // CreateSourceMultipartRequestBody defines body for CreateSource for multipart/form-data ContentType.
 type CreateSourceMultipartRequestBody CreateSourceMultipartBody
@@ -770,6 +854,9 @@ type ServerInterface interface {
 	// UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 	// (PATCH /api/v1/notebooks/{id})
 	UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams)
+	// RetrieveChunks Hybrid retrieval over a notebook's sources (Phase 5A)
+	// (POST /api/v1/notebooks/{id}/retrieve)
+	RetrieveChunks(w http.ResponseWriter, r *http.Request, id NotebookID, params RetrieveChunksParams)
 	// ListSources List sources in a notebook
 	// (GET /api/v1/notebooks/{id}/sources)
 	ListSources(w http.ResponseWriter, r *http.Request, id NotebookID)
@@ -916,6 +1003,12 @@ func (_ Unimplemented) GetNotebook(w http.ResponseWriter, r *http.Request, id No
 // UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 // (PATCH /api/v1/notebooks/{id})
 func (_ Unimplemented) UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RetrieveChunks Hybrid retrieval over a notebook's sources (Phase 5A)
+// (POST /api/v1/notebooks/{id}/retrieve)
+func (_ Unimplemented) RetrieveChunks(w http.ResponseWriter, r *http.Request, id NotebookID, params RetrieveChunksParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1746,6 +1839,60 @@ func (siw *ServerInterfaceWrapper) UpdateNotebook(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// RetrieveChunks operation middleware
+func (siw *ServerInterfaceWrapper) RetrieveChunks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RetrieveChunksParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetrieveChunks(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSources operation middleware
 func (siw *ServerInterfaceWrapper) ListSources(w http.ResponseWriter, r *http.Request) {
 
@@ -2264,6 +2411,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/sources", wrapper.CreateSource)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/retrieve", wrapper.RetrieveChunks)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/sources/{id}", wrapper.DeleteSource)

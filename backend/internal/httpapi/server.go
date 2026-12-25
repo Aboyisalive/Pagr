@@ -20,6 +20,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
 	"github.com/Aboyisalive/Pagr/backend/internal/ingest"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
+	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
 )
 
 // DefaultRequestTimeout bounds a request when Options.RequestTimeout is 0.
@@ -90,6 +91,9 @@ type Options struct {
 	Blobs       blobstore.BlobStore
 	Enqueuer    IngestEnqueuer
 	MaxPDFBytes int64
+	// Embedder embeds retrieval queries via the sidecar (Phase 5A);
+	// nil means POST /notebooks/{id}/retrieve answers 503.
+	Embedder retrieval.Embedder
 }
 
 // IngestEnqueuer queues ingestion jobs (ingest.Client in production).
@@ -122,6 +126,7 @@ type Server struct {
 	blobs          blobstore.BlobStore
 	enqueuer       IngestEnqueuer
 	maxPDFBytes    int64
+	retriever      *retrieval.Service
 	// userResolver, when set, replaces requireUser for the OAuth
 	// handlers. Test seam only: handler tests stub the authenticated
 	// user/session so they can run without a database while the
@@ -178,6 +183,10 @@ func NewServer(opts Options) *Server {
 			})
 		}
 	}
+	var retriever *retrieval.Service
+	if queries != nil && opts.Embedder != nil {
+		retriever = &retrieval.Service{Queries: queries, Embedder: opts.Embedder}
+	}
 	return &Server{
 		logger:         logger,
 		db:             opts.DB,
@@ -197,6 +206,7 @@ func NewServer(opts Options) *Server {
 		blobs:          opts.Blobs,
 		enqueuer:       opts.Enqueuer,
 		maxPDFBytes:    opts.MaxPDFBytes,
+		retriever:      retriever,
 	}
 }
 

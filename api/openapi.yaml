@@ -635,6 +635,54 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/notebooks/{id}/retrieve:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    post:
+      operationId: retrieveChunks
+      summary: Hybrid retrieval over a notebook's sources (Phase 5A)
+      description: >-
+        Embeds the query (sidecar), runs vector search over child
+        embeddings deduped to parent chunks plus full-text search over
+        parents (top 30 each), and merges with Reciprocal Rank Fusion.
+        Only enabled sources in this notebook contribute; source_ids
+        restricts further (a disabled source stays excluded even when
+        listed). Returns the ranked chunks, the assembled numbered
+        prompt context, and the citation map resolving each [n] marker
+        to its chunk. This is the on-device path: the browser runs the
+        model over the returned context; the server calls no provider.
+        Set on_device for the smaller context budget (fewer, trimmed
+        chunks), or override with context_budget_chars. Requires the
+        use role (recipients may retrieve).
+      tags:
+        - retrieval
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetrieveRequest"
+      responses:
+        "200":
+          description: Ranked chunks with assembled context and citations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetrieveResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/sources/{id}:
     parameters:
       - $ref: "#/components/parameters/SourceID"
@@ -1353,3 +1401,166 @@ components:
         page_count:
           type: integer
           format: int32
+
+    RetrieveSelection:
+      type: object
+      additionalProperties: false
+      description: >-
+        A passage the user selected (specific replying / highlight).
+        Its text leads the assembled context as priority context, and
+        chunk_id/source_id boost matching hits in the ranking.
+      properties:
+        text:
+          type: string
+          maxLength: 10000
+        source_id:
+          type: string
+          format: uuid
+        chunk_id:
+          type: string
+          format: uuid
+    RetrieveRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - query
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        source_ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+          description: >-
+            Restrict to these sources; omit or empty for every enabled
+            source in the notebook.
+        limit:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 20
+          description: Fused result size (default 8).
+        on_device:
+          type: boolean
+          description: >-
+            Use the smaller on-device context budget (at most 4
+            chunks) unless context_budget_chars overrides it.
+        context_budget_chars:
+          type: integer
+          format: int32
+          minimum: 500
+          maximum: 50000
+          description: Assembled-context budget in characters.
+        selection:
+          $ref: "#/components/schemas/RetrieveSelection"
+    RetrievedChunk:
+      type: object
+      additionalProperties: false
+      required:
+        - chunk_id
+        - source_id
+        - source_title
+        - text
+        - char_start
+        - char_end
+        - score
+      properties:
+        chunk_id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+          format: uuid
+        source_title:
+          type: string
+        text:
+          type: string
+        page:
+          type: integer
+          format: int32
+          nullable: true
+        char_start:
+          type: integer
+          format: int32
+        char_end:
+          type: integer
+          format: int32
+        score:
+          type: number
+          format: double
+          description: Reciprocal Rank Fusion score (higher is better).
+        vector_rank:
+          type: integer
+          format: int32
+          nullable: true
+          description: 1-based rank in the vector leg; null if absent.
+        fts_rank:
+          type: integer
+          format: int32
+          nullable: true
+          description: 1-based rank in the full-text leg; null if absent.
+    Citation:
+      type: object
+      additionalProperties: false
+      required:
+        - n
+        - chunk_id
+        - source_id
+        - source_title
+        - quote
+      properties:
+        n:
+          type: integer
+          format: int32
+          description: The [n] marker in the assembled context.
+        chunk_id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+          format: uuid
+        source_title:
+          type: string
+        page:
+          type: integer
+          format: int32
+          nullable: true
+        quote:
+          type: string
+          description: First 200 characters of the chunk.
+    CitationMap:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Citation"
+    RetrieveResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - query
+        - chunks
+        - context
+        - citations
+      properties:
+        query:
+          type: string
+        chunks:
+          type: array
+          items:
+            $ref: "#/components/schemas/RetrievedChunk"
+        context:
+          type: string
+          description: >-
+            Assembled prompt context: optional selected passage first,
+            then numbered [n] source blocks within the budget.
+        citations:
+          $ref: "#/components/schemas/CitationMap"
