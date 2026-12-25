@@ -124,6 +124,17 @@ func TestChunkPagesEmptyAndSmall(t *testing.T) {
 	assert.Equal(t, 11, chunks[0].CharEnd)
 }
 
+func TestTruncateRunes(t *testing.T) {
+	assert.Equal(t, "hello", truncateRunes("hello", 24000))
+	exact := strings.Repeat("é", 24000)
+	assert.Equal(t, exact, truncateRunes(exact, 24000))
+	long := strings.Repeat("é", 30000)
+	got := truncateRunes(long, 24000)
+	assert.Equal(t, 24000, utf8.RuneCountInString(got))
+	assert.True(t, utf8.ValidString(got), "truncation must not split a rune")
+	assert.Equal(t, "", truncateRunes(long, 0))
+}
+
 func TestParseSummary(t *testing.T) {
 	s, err := ParseSummary("```json\n{\"summary\":\"About cells.\",\"key_topics\":[\"mitosis\"]}\n```")
 	require.NoError(t, err)

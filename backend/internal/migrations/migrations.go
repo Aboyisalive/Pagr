@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package migrations embeds the goose SQL migrations (0001-0006, build plan
+// Package migrations embeds the goose SQL migrations (0001-0010, build plan
 // section 4) and runs them, plus River's own migrations through River's
 // migrator (never hand-written).
 package migrations

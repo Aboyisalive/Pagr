@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Command pagr is the single Pagr binary with serve, worker, and migrate
-// modes. Phase 1 implements config loading, goose + River migrations, and
-// the httpapi server (health/readyz, auth, notebooks); `worker` remains
-// a stub until River jobs land in Phase 4.
+// modes: config loading, goose + River migrations, the httpapi server
+// (health/readyz, auth, notebooks, sources, provider connections), and
+// the River worker (ingest + summarize jobs, Phase 4).
 package main
 
 import (

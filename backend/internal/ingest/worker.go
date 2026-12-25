@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	pgvector "github.com/pgvector/pgvector-go"
@@ -334,6 +335,18 @@ func ParseSummary(text string) (Summary, error) {
 	return out, nil
 }
 
+// truncateRunes caps s at maxRunes runes, never splitting a multi-byte
+// rune the way a byte slice would.
+func truncateRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(s) <= maxRunes {
+		return s
+	}
+	return string([]rune(s)[:maxRunes])
+}
+
 // Summarize generates and stores the per-source summary using the
 // triggering user's default provider connection. No connection is a
 // graceful no-op error the caller surfaces, never an ingestion crash.
@@ -362,9 +375,7 @@ func (s *Service) Summarize(ctx context.Context, sourceID, userID pgtype.UUID) e
 	if err != nil {
 		return err
 	}
-	if len(text) > 24000 {
-		text = text[:24000]
-	}
+	text = truncateRunes(text, 24000)
 	lang := nb.OutputLanguage
 	if lang == "" {
 		lang = "en"
