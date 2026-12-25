@@ -3,9 +3,9 @@
 -- name: CreateSource :one
 INSERT INTO sources (
     notebook_id, type, title, original_ref, blob_key, status, "error",
-    summary, key_topics, page_count, char_count, embedding_model
+    summary, key_topics, page_count, char_count, embedding_model, created_by
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING *;
 
 -- name: GetSource :one
@@ -53,3 +53,14 @@ RETURNING *;
 
 -- name: DeleteSource :exec
 DELETE FROM sources WHERE id = $1;
+
+-- name: SetSourceEnabled :one
+UPDATE sources SET enabled = $2, updated_at = now() WHERE id = $1 RETURNING *;
+
+-- name: SetSourceIngested :one
+UPDATE sources
+SET status = 'ready', "error" = NULL, title = $2, page_count = $3,
+    char_count = $4, embedding_model = $5, extracted_blob_key = $6,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;

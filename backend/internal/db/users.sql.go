@@ -15,7 +15,7 @@ const createUser = `-- name: CreateUser :one
 
 INSERT INTO users (email, password_hash, display_name, ui_language)
 VALUES ($1, $2, $3, $4)
-RETURNING id, email, password_hash, display_name, ui_language, created_at, updated_at
+RETURNING id, email, password_hash, display_name, ui_language, created_at, updated_at, auto_summarize
 `
 
 type CreateUserParams struct {
@@ -42,6 +42,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.UiLanguage,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AutoSummarize,
 	)
 	return i, err
 }
@@ -56,7 +57,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id pgtype.UUID) error {
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, password_hash, display_name, ui_language, created_at, updated_at FROM users WHERE id = $1
+SELECT id, email, password_hash, display_name, ui_language, created_at, updated_at, auto_summarize FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id pgtype.UUID) (User, error) {
@@ -70,12 +71,13 @@ func (q *Queries) GetUser(ctx context.Context, id pgtype.UUID) (User, error) {
 		&i.UiLanguage,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AutoSummarize,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, display_name, ui_language, created_at, updated_at FROM users WHERE email = $1
+SELECT id, email, password_hash, display_name, ui_language, created_at, updated_at, auto_summarize FROM users WHERE email = $1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -89,6 +91,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.UiLanguage,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AutoSummarize,
 	)
 	return i, err
 }
@@ -99,7 +102,7 @@ SET display_name = $2,
     ui_language  = $3,
     updated_at   = now()
 WHERE id = $1
-RETURNING id, email, password_hash, display_name, ui_language, created_at, updated_at
+RETURNING id, email, password_hash, display_name, ui_language, created_at, updated_at, auto_summarize
 `
 
 type UpdateUserParams struct {
@@ -119,6 +122,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.UiLanguage,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AutoSummarize,
 	)
 	return i, err
 }
@@ -128,7 +132,7 @@ UPDATE users
 SET password_hash = $2,
     updated_at    = now()
 WHERE id = $1
-RETURNING id, email, password_hash, display_name, ui_language, created_at, updated_at
+RETURNING id, email, password_hash, display_name, ui_language, created_at, updated_at, auto_summarize
 `
 
 type UpdateUserPasswordHashParams struct {
@@ -147,6 +151,7 @@ func (q *Queries) UpdateUserPasswordHash(ctx context.Context, arg UpdateUserPass
 		&i.UiLanguage,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AutoSummarize,
 	)
 	return i, err
 }

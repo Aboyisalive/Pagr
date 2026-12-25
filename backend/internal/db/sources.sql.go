@@ -15,10 +15,10 @@ const createSource = `-- name: CreateSource :one
 
 INSERT INTO sources (
     notebook_id, type, title, original_ref, blob_key, status, "error",
-    summary, key_topics, page_count, char_count, embedding_model
+    summary, key_topics, page_count, char_count, embedding_model, created_by
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by
 `
 
 type CreateSourceParams struct {
@@ -34,6 +34,7 @@ type CreateSourceParams struct {
 	PageCount      int32       `json:"page_count"`
 	CharCount      int32       `json:"char_count"`
 	EmbeddingModel pgtype.Text `json:"embedding_model"`
+	CreatedBy      pgtype.UUID `json:"created_by"`
 }
 
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -51,6 +52,7 @@ func (q *Queries) CreateSource(ctx context.Context, arg CreateSourceParams) (Sou
 		arg.PageCount,
 		arg.CharCount,
 		arg.EmbeddingModel,
+		arg.CreatedBy,
 	)
 	var i Source
 	err := row.Scan(
@@ -69,6 +71,9 @@ func (q *Queries) CreateSource(ctx context.Context, arg CreateSourceParams) (Sou
 		&i.EmbeddingModel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Enabled,
+		&i.ExtractedBlobKey,
+		&i.CreatedBy,
 	)
 	return i, err
 }
@@ -83,7 +88,7 @@ func (q *Queries) DeleteSource(ctx context.Context, id pgtype.UUID) error {
 }
 
 const getSource = `-- name: GetSource :one
-SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at FROM sources WHERE id = $1
+SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by FROM sources WHERE id = $1
 `
 
 func (q *Queries) GetSource(ctx context.Context, id pgtype.UUID) (Source, error) {
@@ -105,12 +110,15 @@ func (q *Queries) GetSource(ctx context.Context, id pgtype.UUID) (Source, error)
 		&i.EmbeddingModel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Enabled,
+		&i.ExtractedBlobKey,
+		&i.CreatedBy,
 	)
 	return i, err
 }
 
 const listReadySourcesByNotebook = `-- name: ListReadySourcesByNotebook :many
-SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at FROM sources
+SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by FROM sources
 WHERE notebook_id = $1 AND status = 'ready'
 ORDER BY created_at
 `
@@ -140,6 +148,9 @@ func (q *Queries) ListReadySourcesByNotebook(ctx context.Context, notebookID pgt
 			&i.EmbeddingModel,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Enabled,
+			&i.ExtractedBlobKey,
+			&i.CreatedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -152,7 +163,7 @@ func (q *Queries) ListReadySourcesByNotebook(ctx context.Context, notebookID pgt
 }
 
 const listSourcesByNotebook = `-- name: ListSourcesByNotebook :many
-SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at FROM sources WHERE notebook_id = $1 ORDER BY created_at
+SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by FROM sources WHERE notebook_id = $1 ORDER BY created_at
 `
 
 func (q *Queries) ListSourcesByNotebook(ctx context.Context, notebookID pgtype.UUID) ([]Source, error) {
@@ -180,6 +191,9 @@ func (q *Queries) ListSourcesByNotebook(ctx context.Context, notebookID pgtype.U
 			&i.EmbeddingModel,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Enabled,
+			&i.ExtractedBlobKey,
+			&i.CreatedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -191,13 +205,99 @@ func (q *Queries) ListSourcesByNotebook(ctx context.Context, notebookID pgtype.U
 	return items, nil
 }
 
+const setSourceEnabled = `-- name: SetSourceEnabled :one
+UPDATE sources SET enabled = $2, updated_at = now() WHERE id = $1 RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by
+`
+
+type SetSourceEnabledParams struct {
+	ID      pgtype.UUID `json:"id"`
+	Enabled bool        `json:"enabled"`
+}
+
+func (q *Queries) SetSourceEnabled(ctx context.Context, arg SetSourceEnabledParams) (Source, error) {
+	row := q.db.QueryRow(ctx, setSourceEnabled, arg.ID, arg.Enabled)
+	var i Source
+	err := row.Scan(
+		&i.ID,
+		&i.NotebookID,
+		&i.Type,
+		&i.Title,
+		&i.OriginalRef,
+		&i.BlobKey,
+		&i.Status,
+		&i.Error,
+		&i.Summary,
+		&i.KeyTopics,
+		&i.PageCount,
+		&i.CharCount,
+		&i.EmbeddingModel,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Enabled,
+		&i.ExtractedBlobKey,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
+const setSourceIngested = `-- name: SetSourceIngested :one
+UPDATE sources
+SET status = 'ready', "error" = NULL, title = $2, page_count = $3,
+    char_count = $4, embedding_model = $5, extracted_blob_key = $6,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by
+`
+
+type SetSourceIngestedParams struct {
+	ID               pgtype.UUID `json:"id"`
+	Title            string      `json:"title"`
+	PageCount        int32       `json:"page_count"`
+	CharCount        int32       `json:"char_count"`
+	EmbeddingModel   pgtype.Text `json:"embedding_model"`
+	ExtractedBlobKey pgtype.Text `json:"extracted_blob_key"`
+}
+
+func (q *Queries) SetSourceIngested(ctx context.Context, arg SetSourceIngestedParams) (Source, error) {
+	row := q.db.QueryRow(ctx, setSourceIngested,
+		arg.ID,
+		arg.Title,
+		arg.PageCount,
+		arg.CharCount,
+		arg.EmbeddingModel,
+		arg.ExtractedBlobKey,
+	)
+	var i Source
+	err := row.Scan(
+		&i.ID,
+		&i.NotebookID,
+		&i.Type,
+		&i.Title,
+		&i.OriginalRef,
+		&i.BlobKey,
+		&i.Status,
+		&i.Error,
+		&i.Summary,
+		&i.KeyTopics,
+		&i.PageCount,
+		&i.CharCount,
+		&i.EmbeddingModel,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Enabled,
+		&i.ExtractedBlobKey,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
 const setSourceSummary = `-- name: SetSourceSummary :one
 UPDATE sources
 SET summary    = $2,
     key_topics = $3,
     updated_at = now()
 WHERE id = $1
-RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at
+RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by
 `
 
 type SetSourceSummaryParams struct {
@@ -225,6 +325,9 @@ func (q *Queries) SetSourceSummary(ctx context.Context, arg SetSourceSummaryPara
 		&i.EmbeddingModel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Enabled,
+		&i.ExtractedBlobKey,
+		&i.CreatedBy,
 	)
 	return i, err
 }
@@ -243,7 +346,7 @@ SET title           = $2,
     embedding_model = $11,
     updated_at      = now()
 WHERE id = $1
-RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at
+RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by
 `
 
 type UpdateSourceParams struct {
@@ -291,6 +394,9 @@ func (q *Queries) UpdateSource(ctx context.Context, arg UpdateSourceParams) (Sou
 		&i.EmbeddingModel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Enabled,
+		&i.ExtractedBlobKey,
+		&i.CreatedBy,
 	)
 	return i, err
 }
@@ -301,7 +407,7 @@ SET status     = $2,
     "error"    = $3,
     updated_at = now()
 WHERE id = $1
-RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at
+RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by
 `
 
 type UpdateSourceStatusParams struct {
@@ -329,6 +435,9 @@ func (q *Queries) UpdateSourceStatus(ctx context.Context, arg UpdateSourceStatus
 		&i.EmbeddingModel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Enabled,
+		&i.ExtractedBlobKey,
+		&i.CreatedBy,
 	)
 	return i, err
 }
