@@ -804,6 +804,206 @@ paths:
           $ref: "#/components/responses/Conflict"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/notebooks/{id}/chats:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    get:
+      operationId: listChats
+      summary: List the signed-in user's chats in a notebook (Phase 5B)
+      description: >-
+        Chats are per-user: only the caller's own chats are listed, even
+        in a shared notebook. Requires the use role (recipients may
+        chat).
+      tags:
+        - chat
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The caller's chats in the notebook.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createChat
+      summary: Start a chat in a notebook (Phase 5B)
+      description: >-
+        Creates an empty chat owned by the caller. The title is derived
+        from the first user message when not given. Requires the use
+        role.
+      tags:
+        - chat
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChatRequest"
+      responses:
+        "201":
+          description: The new chat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Chat"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/chats/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ChatID"
+    delete:
+      operationId: deleteChat
+      summary: Delete one of the caller's chats (Phase 5B)
+      description: Only the chat's owner can delete it; anyone else gets 404.
+      tags:
+        - chat
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Chat deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/chats/{id}/messages:
+    parameters:
+      - $ref: "#/components/parameters/ChatID"
+    get:
+      operationId: listMessages
+      summary: List messages in one of the caller's chats (Phase 5B)
+      tags:
+        - chat
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Messages oldest first, with citations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: sendMessage
+      summary: Ask a question; stream the cited answer over SSE (Phase 5B)
+      description: >-
+        Server-side cited chat on the caller's own provider connection
+        (explicit connection_id, else their most-recently-used active
+        connection; explicit model, else the connection's
+        default_model). Retrieval runs over the selected enabled
+        sources (source_ids omit/empty = all enabled), the Appendix A
+        grounded prompt is assembled, and the answer streams as
+        text/event-stream: `token` events ({"text": ...}), then a
+        `citations` event (Appendix C items for the [n] markers
+        actually cited; invalid markers are dropped), then `done`
+        ({"message_id", "user_message_id", "model", "connection_id",
+        "tokens_in", "tokens_out", "grounded", "not_from_sources"}).
+        Provider failures after streaming starts arrive as an `error`
+        event ({"code", "message"} with code one of auth_failed,
+        no_credits, rate_limited, region_blocked, model_unavailable,
+        unsupported_request, upstream_error); the user message is
+        persisted, the assistant message is not. With zero
+        enabled/ready selected sources the model answers from general
+        knowledge and done carries not_from_sources=true with empty
+        citations. When retrieval finds nothing relevant (best cosine
+        similarity below PAGR_RETRIEVAL_MIN_SCORE and no full-text
+        hit) the assistant deterministically says the sources don't
+        cover it, without a provider call (done.grounded=false).
+        No usable connection/model is a 422 problem before streaming
+        (type urn:pagr:chat-error:no_connection or
+        urn:pagr:chat-error:no_model) and nothing is persisted.
+        Only the chat owner may post, and notebook use access is
+        rechecked; anyone else gets 404.
+      tags:
+        - chat
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageRequest"
+      responses:
+        "200":
+          description: >-
+            SSE stream of token/citations/done (or error) events; see
+            the operation description for payloads.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/chats/{id}/messages/client:
+    parameters:
+      - $ref: "#/components/parameters/ChatID"
+    post:
+      operationId: saveClientMessage
+      summary: Save an on-device exchange (Phase 5B)
+      description: >-
+        The browser ran the on-device model over /retrieve context;
+        this persists the finished user+assistant exchange. The server
+        never calls a provider. Citations are validated against this
+        notebook: any citation whose chunk is not in the notebook (or
+        whose source_id disagrees with the chunk) rejects the whole
+        request with 400 and nothing is persisted. Stored citation
+        fields (title, page, quote, anchors) are filled from the
+        database, not trusted from the client.
+      tags:
+        - chat
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientMessageRequest"
+      responses:
+        "201":
+          description: The persisted user and assistant messages.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientMessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/usage/today:
     get:
       operationId: getUsageToday
@@ -860,6 +1060,14 @@ components:
       schema:
         type: string
         format: uuid
+    ChatID:
+      name: id
+      in: path
+      required: true
+      description: Chat ID.
+      schema:
+        type: string
+        format: uuid
   responses:
     BadRequest:
       description: The request was invalid.
@@ -899,6 +1107,15 @@ components:
             $ref: "#/components/schemas/Problem"
     ServiceUnavailable:
       description: A dependency (the database) is not ready.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    UnprocessableEntity:
+      description: >-
+        The request was understood but cannot be served (e.g. no usable
+        provider connection or model; see the problem type URN for the
+        machine-readable code).
       content:
         application/problem+json:
           schema:
@@ -1532,6 +1749,14 @@ components:
         quote:
           type: string
           description: First 200 characters of the chunk.
+        char_start:
+          type: integer
+          format: int32
+          description: Chunk start offset in the source's extracted text.
+        char_end:
+          type: integer
+          format: int32
+          description: Chunk end offset in the source's extracted text.
     CitationMap:
       type: object
       additionalProperties: false
@@ -1564,3 +1789,188 @@ components:
             then numbered [n] source blocks within the budget.
         citations:
           $ref: "#/components/schemas/CitationMap"
+
+    Chat:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - notebook_id
+        - title
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        notebook_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          description: Derived from the first user message when not set explicitly.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ChatListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Chat"
+    CreateChatRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          maxLength: 200
+    Message:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - chat_id
+        - role
+        - content
+        - citations
+        - tokens_in
+        - tokens_out
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        chat_id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum:
+            - user
+            - assistant
+        content:
+          type: string
+        citations:
+          $ref: "#/components/schemas/CitationMap"
+        selection:
+          $ref: "#/components/schemas/RetrieveSelection"
+        model:
+          type: string
+          nullable: true
+        connection_id:
+          type: string
+          format: uuid
+          nullable: true
+        tokens_in:
+          type: integer
+          format: int32
+        tokens_out:
+          type: integer
+          format: int32
+        created_at:
+          type: string
+          format: date-time
+    MessageListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+    SendMessageRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - content
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        source_ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+          description: >-
+            Restrict retrieval to these sources; omit or empty for
+            every enabled source. Disabled sources never contribute.
+        connection_id:
+          type: string
+          format: uuid
+          description: >-
+            Provider connection to run on; omit for the caller's
+            most-recently-used active connection.
+        model:
+          type: string
+          maxLength: 200
+          description: Model override; omit for the connection's default_model.
+        selection:
+          $ref: "#/components/schemas/RetrieveSelection"
+    ClientCitation:
+      type: object
+      additionalProperties: false
+      required:
+        - n
+        - chunk_id
+      properties:
+        n:
+          type: integer
+          format: int32
+          minimum: 1
+        chunk_id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+          format: uuid
+          description: Optional; when given it must match the chunk's source.
+    ClientMessageRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - user_content
+        - assistant_content
+      properties:
+        user_content:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        assistant_content:
+          type: string
+          minLength: 1
+          maxLength: 50000
+        citations:
+          type: array
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/ClientCitation"
+        model:
+          type: string
+          maxLength: 200
+          description: On-device model id that produced the answer.
+        selection:
+          $ref: "#/components/schemas/RetrieveSelection"
+    ClientMessageResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - user_message
+        - assistant_message
+      properties:
+        user_message:
+          $ref: "#/components/schemas/Message"
+        assistant_message:
+          $ref: "#/components/schemas/Message"

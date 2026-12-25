@@ -89,6 +89,24 @@ func (e HealthResponseStatus) Valid() bool {
 	}
 }
 
+// Defines values for MessageRole.
+const (
+	MessageRoleAssistant MessageRole = "assistant"
+	MessageRoleUser      MessageRole = "user"
+)
+
+// Valid indicates whether the value is a known member of the MessageRole enum.
+func (e MessageRole) Valid() bool {
+	switch e {
+	case MessageRoleAssistant:
+		return true
+	case MessageRoleUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotebookAccessMode.
 const (
 	NotebookAccessModeInviteOnly NotebookAccessMode = "invite_only"
@@ -287,9 +305,30 @@ func (e CreateSourceMultipartBodyType) Valid() bool {
 	}
 }
 
+// Chat defines model for Chat.
+type Chat struct {
+	CreatedAt  time.Time          `json:"created_at"`
+	Id         openapi_types.UUID `json:"id"`
+	NotebookId openapi_types.UUID `json:"notebook_id"`
+
+	// Title Derived from the first user message when not set explicitly.
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ChatListResponse defines model for ChatListResponse.
+type ChatListResponse struct {
+	Items []Chat `json:"items"`
+}
+
 // Citation defines model for Citation.
 type Citation struct {
-	ChunkId openapi_types.UUID `json:"chunk_id"`
+	// CharEnd Chunk end offset in the source's extracted text.
+	CharEnd *int32 `json:"char_end,omitempty"`
+
+	// CharStart Chunk start offset in the source's extracted text.
+	CharStart *int32             `json:"char_start,omitempty"`
+	ChunkId   openapi_types.UUID `json:"chunk_id"`
 
 	// N The [n] marker in the assembled context.
 	N    int32  `json:"n"`
@@ -306,6 +345,34 @@ type CitationMap struct {
 	Items []Citation `json:"items"`
 }
 
+// ClientCitation defines model for ClientCitation.
+type ClientCitation struct {
+	ChunkId openapi_types.UUID `json:"chunk_id"`
+	N       int32              `json:"n"`
+
+	// SourceId Optional; when given it must match the chunk's source.
+	SourceId *openapi_types.UUID `json:"source_id,omitempty"`
+}
+
+// ClientMessageRequest defines model for ClientMessageRequest.
+type ClientMessageRequest struct {
+	AssistantContent string            `json:"assistant_content"`
+	Citations        *[]ClientCitation `json:"citations,omitempty"`
+
+	// Model On-device model id that produced the answer.
+	Model *string `json:"model,omitempty"`
+
+	// Selection A passage the user selected (specific replying / highlight). Its text leads the assembled context as priority context, and chunk_id/source_id boost matching hits in the ranking.
+	Selection   *RetrieveSelection `json:"selection,omitempty"`
+	UserContent string             `json:"user_content"`
+}
+
+// ClientMessageResponse defines model for ClientMessageResponse.
+type ClientMessageResponse struct {
+	AssistantMessage Message `json:"assistant_message"`
+	UserMessage      Message `json:"user_message"`
+}
+
 // ConnectionListResponse defines model for ConnectionListResponse.
 type ConnectionListResponse struct {
 	Items []ProviderConnection `json:"items"`
@@ -315,6 +382,11 @@ type ConnectionListResponse struct {
 type ConnectionTestResponse struct {
 	Models []ProviderModel `json:"models"`
 	Ok     bool            `json:"ok"`
+}
+
+// CreateChatRequest defines model for CreateChatRequest.
+type CreateChatRequest struct {
+	Title *string `json:"title,omitempty"`
 }
 
 // CreateConnectionRequest defines model for CreateConnectionRequest.
@@ -360,6 +432,31 @@ type HealthResponseStatus string
 type LoginRequest struct {
 	Email    openapi_types.Email `json:"email"`
 	Password string              `json:"password"`
+}
+
+// Message defines model for Message.
+type Message struct {
+	ChatId       openapi_types.UUID  `json:"chat_id"`
+	Citations    CitationMap         `json:"citations"`
+	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
+	Content      string              `json:"content"`
+	CreatedAt    time.Time           `json:"created_at"`
+	Id           openapi_types.UUID  `json:"id"`
+	Model        *string             `json:"model,omitempty"`
+	Role         MessageRole         `json:"role"`
+
+	// Selection A passage the user selected (specific replying / highlight). Its text leads the assembled context as priority context, and chunk_id/source_id boost matching hits in the ranking.
+	Selection *RetrieveSelection `json:"selection,omitempty"`
+	TokensIn  int32              `json:"tokens_in"`
+	TokensOut int32              `json:"tokens_out"`
+}
+
+// MessageRole defines model for Message.Role.
+type MessageRole string
+
+// MessageListResponse defines model for MessageListResponse.
+type MessageListResponse struct {
+	Items []Message `json:"items"`
 }
 
 // Notebook defines model for Notebook.
@@ -498,6 +595,22 @@ type RetrievedChunk struct {
 	VectorRank *int32 `json:"vector_rank,omitempty"`
 }
 
+// SendMessageRequest defines model for SendMessageRequest.
+type SendMessageRequest struct {
+	// ConnectionId Provider connection to run on; omit for the caller's most-recently-used active connection.
+	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
+	Content      string              `json:"content"`
+
+	// Model Model override; omit for the connection's default_model.
+	Model *string `json:"model,omitempty"`
+
+	// Selection A passage the user selected (specific replying / highlight). Its text leads the assembled context as priority context, and chunk_id/source_id boost matching hits in the ranking.
+	Selection *RetrieveSelection `json:"selection,omitempty"`
+
+	// SourceIds Restrict retrieval to these sources; omit or empty for every enabled source. Disabled sources never contribute.
+	SourceIds *[]openapi_types.UUID `json:"source_ids,omitempty"`
+}
+
 // SignupRequest defines model for SignupRequest.
 type SignupRequest struct {
 	DisplayName *string             `json:"display_name,omitempty"`
@@ -600,6 +713,9 @@ type User struct {
 // CSRFHeader defines model for CSRFHeader.
 type CSRFHeader = string
 
+// ChatID defines model for ChatID.
+type ChatID = openapi_types.UUID
+
 // ConnectionID defines model for ConnectionID.
 type ConnectionID = openapi_types.UUID
 
@@ -633,6 +749,9 @@ type TooManyRequests = Problem
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Problem
 
+// UnprocessableEntity defines model for UnprocessableEntity.
+type UnprocessableEntity = Problem
+
 // LoginParams defines parameters for Login.
 type LoginParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -647,6 +766,24 @@ type LogoutParams struct {
 
 // SignupParams defines parameters for Signup.
 type SignupParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// DeleteChatParams defines parameters for DeleteChat.
+type DeleteChatParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// SendMessageParams defines parameters for SendMessage.
+type SendMessageParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// SaveClientMessageParams defines parameters for SaveClientMessage.
+type SaveClientMessageParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
@@ -726,6 +863,12 @@ type UpdateNotebookParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// CreateChatParams defines parameters for CreateChat.
+type CreateChatParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // RetrieveChunksParams defines parameters for RetrieveChunks.
 type RetrieveChunksParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -774,6 +917,12 @@ type LoginJSONRequestBody = LoginRequest
 // SignupJSONRequestBody defines body for Signup for application/json ContentType.
 type SignupJSONRequestBody = SignupRequest
 
+// SendMessageJSONRequestBody defines body for SendMessage for application/json ContentType.
+type SendMessageJSONRequestBody = SendMessageRequest
+
+// SaveClientMessageJSONRequestBody defines body for SaveClientMessage for application/json ContentType.
+type SaveClientMessageJSONRequestBody = ClientMessageRequest
+
 // CreateConnectionJSONRequestBody defines body for CreateConnection for application/json ContentType.
 type CreateConnectionJSONRequestBody = CreateConnectionRequest
 
@@ -785,6 +934,9 @@ type CreateNotebookJSONRequestBody = CreateNotebookRequest
 
 // UpdateNotebookJSONRequestBody defines body for UpdateNotebook for application/json ContentType.
 type UpdateNotebookJSONRequestBody = UpdateNotebookRequest
+
+// CreateChatJSONRequestBody defines body for CreateChat for application/json ContentType.
+type CreateChatJSONRequestBody = CreateChatRequest
 
 // RetrieveChunksJSONRequestBody defines body for RetrieveChunks for application/json ContentType.
 type RetrieveChunksJSONRequestBody = RetrieveRequest
@@ -806,6 +958,18 @@ type ServerInterface interface {
 	// Signup Create an account and start a session
 	// (POST /api/v1/auth/signup)
 	Signup(w http.ResponseWriter, r *http.Request, params SignupParams)
+	// DeleteChat Delete one of the caller's chats (Phase 5B)
+	// (DELETE /api/v1/chats/{id})
+	DeleteChat(w http.ResponseWriter, r *http.Request, id ChatID, params DeleteChatParams)
+	// ListMessages List messages in one of the caller's chats (Phase 5B)
+	// (GET /api/v1/chats/{id}/messages)
+	ListMessages(w http.ResponseWriter, r *http.Request, id ChatID)
+	// SendMessage Ask a question; stream the cited answer over SSE (Phase 5B)
+	// (POST /api/v1/chats/{id}/messages)
+	SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, params SendMessageParams)
+	// SaveClientMessage Save an on-device exchange (Phase 5B)
+	// (POST /api/v1/chats/{id}/messages/client)
+	SaveClientMessage(w http.ResponseWriter, r *http.Request, id ChatID, params SaveClientMessageParams)
 	// ListConnections List the signed-in user's provider connections (masked)
 	// (GET /api/v1/connections)
 	ListConnections(w http.ResponseWriter, r *http.Request)
@@ -854,6 +1018,12 @@ type ServerInterface interface {
 	// UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 	// (PATCH /api/v1/notebooks/{id})
 	UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams)
+	// ListChats List the signed-in user's chats in a notebook (Phase 5B)
+	// (GET /api/v1/notebooks/{id}/chats)
+	ListChats(w http.ResponseWriter, r *http.Request, id NotebookID)
+	// CreateChat Start a chat in a notebook (Phase 5B)
+	// (POST /api/v1/notebooks/{id}/chats)
+	CreateChat(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateChatParams)
 	// RetrieveChunks Hybrid retrieval over a notebook's sources (Phase 5A)
 	// (POST /api/v1/notebooks/{id}/retrieve)
 	RetrieveChunks(w http.ResponseWriter, r *http.Request, id NotebookID, params RetrieveChunksParams)
@@ -907,6 +1077,30 @@ func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request, params Log
 // Signup Create an account and start a session
 // (POST /api/v1/auth/signup)
 func (_ Unimplemented) Signup(w http.ResponseWriter, r *http.Request, params SignupParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteChat Delete one of the caller's chats (Phase 5B)
+// (DELETE /api/v1/chats/{id})
+func (_ Unimplemented) DeleteChat(w http.ResponseWriter, r *http.Request, id ChatID, params DeleteChatParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListMessages List messages in one of the caller's chats (Phase 5B)
+// (GET /api/v1/chats/{id}/messages)
+func (_ Unimplemented) ListMessages(w http.ResponseWriter, r *http.Request, id ChatID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SendMessage Ask a question; stream the cited answer over SSE (Phase 5B)
+// (POST /api/v1/chats/{id}/messages)
+func (_ Unimplemented) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, params SendMessageParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SaveClientMessage Save an on-device exchange (Phase 5B)
+// (POST /api/v1/chats/{id}/messages/client)
+func (_ Unimplemented) SaveClientMessage(w http.ResponseWriter, r *http.Request, id ChatID, params SaveClientMessageParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1003,6 +1197,18 @@ func (_ Unimplemented) GetNotebook(w http.ResponseWriter, r *http.Request, id No
 // UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 // (PATCH /api/v1/notebooks/{id})
 func (_ Unimplemented) UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListChats List the signed-in user's chats in a notebook (Phase 5B)
+// (GET /api/v1/notebooks/{id}/chats)
+func (_ Unimplemented) ListChats(w http.ResponseWriter, r *http.Request, id NotebookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateChat Start a chat in a notebook (Phase 5B)
+// (POST /api/v1/notebooks/{id}/chats)
+func (_ Unimplemented) CreateChat(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateChatParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1207,6 +1413,194 @@ func (siw *ServerInterfaceWrapper) Signup(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Signup(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteChat operation middleware
+func (siw *ServerInterfaceWrapper) DeleteChat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ChatID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteChatParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteChat(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMessages operation middleware
+func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ChatID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMessages(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendMessage operation middleware
+func (siw *ServerInterfaceWrapper) SendMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ChatID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SendMessageParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendMessage(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveClientMessage operation middleware
+func (siw *ServerInterfaceWrapper) SaveClientMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ChatID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SaveClientMessageParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveClientMessage(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1839,6 +2233,86 @@ func (siw *ServerInterfaceWrapper) UpdateNotebook(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListChats operation middleware
+func (siw *ServerInterfaceWrapper) ListChats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListChats(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateChat operation middleware
+func (siw *ServerInterfaceWrapper) CreateChat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateChatParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateChat(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RetrieveChunks operation middleware
 func (siw *ServerInterfaceWrapper) RetrieveChunks(w http.ResponseWriter, r *http.Request) {
 
@@ -2429,6 +2903,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/sources/{id}/summarize", wrapper.SummarizeSource)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/chats", wrapper.ListChats)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/chats", wrapper.CreateChat)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/chats/{id}", wrapper.DeleteChat)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/chats/{id}/messages", wrapper.ListMessages)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/chats/{id}/messages", wrapper.SendMessage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/chats/{id}/messages/client", wrapper.SaveClientMessage)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/usage/today", wrapper.GetUsageToday)

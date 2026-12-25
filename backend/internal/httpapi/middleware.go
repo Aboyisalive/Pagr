@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -33,6 +34,22 @@ func (r *statusRecorder) Write(payload []byte) (int, error) {
 	}
 	return r.ResponseWriter.Write(payload)
 }
+
+// Flush implements http.Flusher so SSE handlers can push tokens through
+// the logging/recovery middleware instead of buffering to the end of
+// the stream. A flush commits the status line (200 unless already set).
+func (r *statusRecorder) Flush() {
+	if !r.wrote {
+		r.WriteHeader(http.StatusOK)
+	}
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Unwrap exposes the underlying writer for http.ResponseController
+// (deadlines, flushing) through the middleware stack.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 // requestIDHeader mirrors the chi request ID (context only by default)
 // into the X-Request-Id response header so clients can quote it in reports.
@@ -89,13 +106,26 @@ func panicRecovery(logger *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
+// chatStreamTimeout bounds one cited-chat SSE stream (Phase 5B). Model
+// answers legitimately run past the default request timeout, so the
+// streaming route gets this longer budget instead; client disconnect
+// still cancels immediately via the request context.
+const chatStreamTimeout = 10 * time.Minute
+
+var chatStreamPath = regexp.MustCompile(`^/api/v1/chats/[^/]+/messages$`)
+
 // requestTimeout bounds the request context. Handlers must respect
-// r.Context(); long-lived responses (Phase 5 SSE) will configure a longer
-// or no timeout explicitly.
+// r.Context(). The chat streaming route (POST /chats/{id}/messages)
+// gets chatStreamTimeout so a long model answer is not killed at the
+// default deadline; every other route keeps the configured timeout.
 func requestTimeout(timeout time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx, cancel := context.WithTimeout(r.Context(), timeout)
+			budget := timeout
+			if r.Method == http.MethodPost && chatStreamPath.MatchString(r.URL.Path) && budget < chatStreamTimeout {
+				budget = chatStreamTimeout
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), budget)
 			defer cancel()
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})

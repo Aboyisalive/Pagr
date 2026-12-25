@@ -91,6 +91,49 @@ func (q *Queries) GetChunk(ctx context.Context, id pgtype.UUID) (Chunk, error) {
 	return i, err
 }
 
+const getChunkInNotebook = `-- name: GetChunkInNotebook :one
+SELECT c.id, c.source_id, s.title AS source_title, c.page,
+       c.char_start, c.char_end, c.text
+FROM chunks c
+JOIN sources s ON s.id = c.source_id
+WHERE c.id = $1
+  AND s.notebook_id = $2
+`
+
+type GetChunkInNotebookParams struct {
+	ChunkID    pgtype.UUID `json:"chunk_id"`
+	NotebookID pgtype.UUID `json:"notebook_id"`
+}
+
+type GetChunkInNotebookRow struct {
+	ID          pgtype.UUID `json:"id"`
+	SourceID    pgtype.UUID `json:"source_id"`
+	SourceTitle string      `json:"source_title"`
+	Page        pgtype.Int4 `json:"page"`
+	CharStart   int32       `json:"char_start"`
+	CharEnd     int32       `json:"char_end"`
+	Text        string      `json:"text"`
+}
+
+// Citation validation (Phase 5B client messages): resolve a chunk only
+// when its source belongs to the given notebook, returning the fields
+// the Appendix C citation payload needs. A chunk from another notebook
+// is indistinguishable from a missing one.
+func (q *Queries) GetChunkInNotebook(ctx context.Context, arg GetChunkInNotebookParams) (GetChunkInNotebookRow, error) {
+	row := q.db.QueryRow(ctx, getChunkInNotebook, arg.ChunkID, arg.NotebookID)
+	var i GetChunkInNotebookRow
+	err := row.Scan(
+		&i.ID,
+		&i.SourceID,
+		&i.SourceTitle,
+		&i.Page,
+		&i.CharStart,
+		&i.CharEnd,
+		&i.Text,
+	)
+	return i, err
+}
+
 const listChunksBySource = `-- name: ListChunksBySource :many
 SELECT id, source_id, position, text, page, char_start, char_end, tsv, created_at FROM chunks WHERE source_id = $1 ORDER BY position
 `

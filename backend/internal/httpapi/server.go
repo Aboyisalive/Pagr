@@ -94,6 +94,10 @@ type Options struct {
 	// Embedder embeds retrieval queries via the sidecar (Phase 5A);
 	// nil means POST /notebooks/{id}/retrieve answers 503.
 	Embedder retrieval.Embedder
+	// RetrievalMinScore is the cited-chat relevance floor on cosine
+	// similarity (PAGR_RETRIEVAL_MIN_SCORE; see chat.Relevant). 0 means
+	// the 0.02 default; negative disables the threshold.
+	RetrievalMinScore float64
 }
 
 // IngestEnqueuer queues ingestion jobs (ingest.Client in production).
@@ -127,6 +131,7 @@ type Server struct {
 	enqueuer       IngestEnqueuer
 	maxPDFBytes    int64
 	retriever      *retrieval.Service
+	retrievalMin   float64
 	// userResolver, when set, replaces requireUser for the OAuth
 	// handlers. Test seam only: handler tests stub the authenticated
 	// user/session so they can run without a database while the
@@ -187,6 +192,12 @@ func NewServer(opts Options) *Server {
 	if queries != nil && opts.Embedder != nil {
 		retriever = &retrieval.Service{Queries: queries, Embedder: opts.Embedder}
 	}
+	retrievalMin := opts.RetrievalMinScore
+	if retrievalMin == 0 {
+		retrievalMin = 0.02 // config.defaultRetrievalMin
+	} else if retrievalMin < 0 {
+		retrievalMin = 0 // threshold disabled
+	}
 	return &Server{
 		logger:         logger,
 		db:             opts.DB,
@@ -207,6 +218,7 @@ func NewServer(opts Options) *Server {
 		enqueuer:       opts.Enqueuer,
 		maxPDFBytes:    opts.MaxPDFBytes,
 		retriever:      retriever,
+		retrievalMin:   retrievalMin,
 	}
 }
 

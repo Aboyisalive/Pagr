@@ -39,3 +39,15 @@ WHERE s.notebook_id = sqlc.arg('notebook_id')
   AND c.tsv @@ websearch_to_tsquery('english', sqlc.arg('query_text'))
 ORDER BY search_rank DESC, c.source_id, c.position
 LIMIT sqlc.arg('limit_count');
+
+-- name: GetChunkInNotebook :one
+-- Citation validation (Phase 5B client messages): resolve a chunk only
+-- when its source belongs to the given notebook, returning the fields
+-- the Appendix C citation payload needs. A chunk from another notebook
+-- is indistinguishable from a missing one.
+SELECT c.id, c.source_id, s.title AS source_title, c.page,
+       c.char_start, c.char_end, c.text
+FROM chunks c
+JOIN sources s ON s.id = c.source_id
+WHERE c.id = sqlc.arg('chunk_id')
+  AND s.notebook_id = sqlc.arg('notebook_id');

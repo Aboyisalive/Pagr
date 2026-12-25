@@ -160,6 +160,8 @@ func (s *Server) RetrieveChunks(w http.ResponseWriter, r *http.Request, id Noteb
 			SourceId:    openapi_types.UUID(c.SourceID.Bytes),
 			SourceTitle: c.SourceTitle,
 			Quote:       c.Quote,
+			CharStart:   &c.CharStart,
+			CharEnd:     &c.CharEnd,
 		}
 		if c.Page.Valid {
 			page := c.Page.Int32

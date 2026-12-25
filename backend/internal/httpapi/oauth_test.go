@@ -78,6 +78,9 @@ func (s *stubConnService) ListConnectionModels(context.Context, pgtype.UUID, pgt
 func (s *stubConnService) UsageToday(context.Context, pgtype.UUID) (db.CountProviderCallsTodayRow, error) {
 	return db.CountProviderCallsTodayRow{}, errors.New("stub: UsageToday not expected")
 }
+func (s *stubConnService) Resolve(context.Context, pgtype.UUID, pgtype.UUID) (providers.Provider, providers.ConnectionView, error) {
+	return nil, providers.ConnectionView{}, errors.New("stub: Resolve not expected")
+}
 
 func (s *stubConnService) StartOpenRouterOAuth(_ context.Context, userID, sessionID pgtype.UUID) (string, error) {
 	s.startORUser, s.startORSession = userID, sessionID
