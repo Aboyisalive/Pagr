@@ -178,7 +178,7 @@ func TestIntegrationMigrationsAndQueries(t *testing.T) {
 	require.NoError(t, migrations.Up(ctx, sqlDB))
 	version, err := migrations.Version(ctx, sqlDB)
 	require.NoError(t, err)
-	assert.Equal(t, int64(7), version)
+	assert.Equal(t, int64(8), version)
 
 	pool := newPool(t, dsn)
 	require.NoError(t, migrations.UpRiver(ctx, pool))

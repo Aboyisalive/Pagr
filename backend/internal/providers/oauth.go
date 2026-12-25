@@ -495,9 +495,9 @@ type oauthTokenResponse struct {
 func (s *ConnectionService) chatgptHostIDValue() (string, error) {
 	id := strings.TrimSpace(s.chatgptHostID)
 	if id == "" || len(id) > 512 || strings.ContainsAny(id, " \t\r\n") ||
-		!(strings.HasPrefix(id, "urn:uuid:") ||
-			strings.HasPrefix(id, "urn:ietf:params:oauth:jwk-thumbprint:") ||
-			strings.HasPrefix(id, "did:key:")) {
+		(!strings.HasPrefix(id, "urn:uuid:") &&
+			!strings.HasPrefix(id, "urn:ietf:params:oauth:jwk-thumbprint:") &&
+			!strings.HasPrefix(id, "did:key:")) {
 		return "", fmt.Errorf("%w: chatgpt host id is not configured (set PAGR_CHATGPT_HOST_ID)", ErrConnectionNotConfigured)
 	}
 	return id, nil
