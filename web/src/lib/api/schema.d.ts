@@ -329,6 +329,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notebooks/{id}/retrieve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hybrid retrieval over a notebook's sources (Phase 5A)
+         * @description Embeds the query (sidecar), runs vector search over child embeddings deduped to parent chunks plus full-text search over parents (top 30 each), and merges with Reciprocal Rank Fusion. Only enabled sources in this notebook contribute; source_ids restricts further (a disabled source stays excluded even when listed). Returns the ranked chunks, the assembled numbered prompt context, and the citation map resolving each [n] marker to its chunk. This is the on-device path: the browser runs the model over the returned context; the server calls no provider. Set on_device for the smaller context budget (fewer, trimmed chunks), or override with context_budget_chars. Requires the use role (recipients may retrieve).
+         */
+        post: operations["retrieveChunks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sources/{id}": {
         parameters: {
             query?: never;
@@ -385,6 +408,103 @@ export interface paths {
         put?: never;
         /** Enqueue a summary + key topics for a ready source */
         post: operations["summarizeSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notebooks/{id}/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the signed-in user's chats in a notebook (Phase 5B)
+         * @description Chats are per-user: only the caller's own chats are listed, even in a shared notebook. Requires the use role (recipients may chat).
+         */
+        get: operations["listChats"];
+        put?: never;
+        /**
+         * Start a chat in a notebook (Phase 5B)
+         * @description Creates an empty chat owned by the caller. The title is derived from the first user message when not given. Requires the use role.
+         */
+        post: operations["createChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Chat ID. */
+                id: components["parameters"]["ChatID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete one of the caller's chats (Phase 5B)
+         * @description Only the chat's owner can delete it; anyone else gets 404.
+         */
+        delete: operations["deleteChat"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Chat ID. */
+                id: components["parameters"]["ChatID"];
+            };
+            cookie?: never;
+        };
+        /** List messages in one of the caller's chats (Phase 5B) */
+        get: operations["listMessages"];
+        put?: never;
+        /**
+         * Ask a question; stream the cited answer over SSE (Phase 5B)
+         * @description Server-side cited chat on the caller's own provider connection (explicit connection_id, else their most-recently-used active connection; explicit model, else the connection's default_model). Retrieval runs over the selected enabled sources (source_ids omit/empty = all enabled), the Appendix A grounded prompt is assembled, and the answer streams as text/event-stream: `token` events ({"text": ...}), then a `citations` event (Appendix C items for the [n] markers actually cited; invalid markers are dropped), then `done` ({"message_id", "user_message_id", "model", "connection_id", "tokens_in", "tokens_out", "grounded", "not_from_sources"}). Provider failures after streaming starts arrive as an `error` event ({"code", "message"} with code one of auth_failed, no_credits, rate_limited, region_blocked, model_unavailable, unsupported_request, upstream_error); the user message is persisted, the assistant message is not. With zero enabled/ready selected sources the model answers from general knowledge and done carries not_from_sources=true with empty citations. When retrieval finds nothing relevant (best cosine similarity below PAGR_RETRIEVAL_MIN_SCORE and no full-text hit) the assistant deterministically says the sources don't cover it, without a provider call (done.grounded=false). No usable connection/model is a 422 problem before streaming (type urn:pagr:chat-error:no_connection or urn:pagr:chat-error:no_model) and nothing is persisted. Only the chat owner may post, and notebook use access is rechecked; anyone else gets 404.
+         */
+        post: operations["sendMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats/{id}/messages/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Chat ID. */
+                id: components["parameters"]["ChatID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save an on-device exchange (Phase 5B)
+         * @description The browser ran the on-device model over /retrieve context; this persists the finished user+assistant exchange. The server never calls a provider. Citations are validated against this notebook: any citation whose chunk is not in the notebook (or whose source_id disagrees with the chunk) rejects the whole request with 400 and nothing is persisted. Stored citation fields (title, page, quote, anchors) are filled from the database, not trusted from the client.
+         */
+        post: operations["saveClientMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -620,6 +740,174 @@ export interface components {
             /** Format: int32 */
             page_count: number;
         };
+        /** @description A passage the user selected (specific replying / highlight). Its text leads the assembled context as priority context, and chunk_id/source_id boost matching hits in the ranking. */
+        RetrieveSelection: {
+            text?: string;
+            /** Format: uuid */
+            source_id?: string;
+            /** Format: uuid */
+            chunk_id?: string;
+        };
+        RetrieveRequest: {
+            query: string;
+            /** @description Restrict to these sources; omit or empty for every enabled source in the notebook. */
+            source_ids?: string[];
+            /**
+             * Format: int32
+             * @description Fused result size (default 8).
+             */
+            limit?: number;
+            /** @description Use the smaller on-device context budget (at most 4 chunks) unless context_budget_chars overrides it. */
+            on_device?: boolean;
+            /**
+             * Format: int32
+             * @description Assembled-context budget in characters.
+             */
+            context_budget_chars?: number;
+            selection?: components["schemas"]["RetrieveSelection"];
+        };
+        RetrievedChunk: {
+            /** Format: uuid */
+            chunk_id: string;
+            /** Format: uuid */
+            source_id: string;
+            source_title: string;
+            text: string;
+            /** Format: int32 */
+            page?: number | null;
+            /** Format: int32 */
+            char_start: number;
+            /** Format: int32 */
+            char_end: number;
+            /**
+             * Format: double
+             * @description Reciprocal Rank Fusion score (higher is better).
+             */
+            score: number;
+            /**
+             * Format: int32
+             * @description 1-based rank in the vector leg; null if absent.
+             */
+            vector_rank?: number | null;
+            /**
+             * Format: int32
+             * @description 1-based rank in the full-text leg; null if absent.
+             */
+            fts_rank?: number | null;
+        };
+        Citation: {
+            /**
+             * Format: int32
+             * @description The [n] marker in the assembled context.
+             */
+            n: number;
+            /** Format: uuid */
+            chunk_id: string;
+            /** Format: uuid */
+            source_id: string;
+            source_title: string;
+            /** Format: int32 */
+            page?: number | null;
+            /** @description First 200 characters of the chunk. */
+            quote: string;
+            /**
+             * Format: int32
+             * @description Chunk start offset in the source's extracted text.
+             */
+            char_start?: number;
+            /**
+             * Format: int32
+             * @description Chunk end offset in the source's extracted text.
+             */
+            char_end?: number;
+        };
+        CitationMap: {
+            items: components["schemas"]["Citation"][];
+        };
+        RetrieveResponse: {
+            query: string;
+            chunks: components["schemas"]["RetrievedChunk"][];
+            /** @description Assembled prompt context: optional selected passage first, then numbered [n] source blocks within the budget. */
+            context: string;
+            citations: components["schemas"]["CitationMap"];
+        };
+        Chat: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            notebook_id: string;
+            /** @description Derived from the first user message when not set explicitly. */
+            title: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ChatListResponse: {
+            items: components["schemas"]["Chat"][];
+        };
+        CreateChatRequest: {
+            title?: string;
+        };
+        Message: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            chat_id: string;
+            /** @enum {string} */
+            role: "user" | "assistant";
+            content: string;
+            citations: components["schemas"]["CitationMap"];
+            selection?: components["schemas"]["RetrieveSelection"];
+            model?: string | null;
+            /** Format: uuid */
+            connection_id?: string | null;
+            /** Format: int32 */
+            tokens_in: number;
+            /** Format: int32 */
+            tokens_out: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        MessageListResponse: {
+            items: components["schemas"]["Message"][];
+        };
+        SendMessageRequest: {
+            content: string;
+            /** @description Restrict retrieval to these sources; omit or empty for every enabled source. Disabled sources never contribute. */
+            source_ids?: string[];
+            /**
+             * Format: uuid
+             * @description Provider connection to run on; omit for the caller's most-recently-used active connection.
+             */
+            connection_id?: string;
+            /** @description Model override; omit for the connection's default_model. */
+            model?: string;
+            selection?: components["schemas"]["RetrieveSelection"];
+        };
+        ClientCitation: {
+            /** Format: int32 */
+            n: number;
+            /** Format: uuid */
+            chunk_id: string;
+            /**
+             * Format: uuid
+             * @description Optional; when given it must match the chunk's source.
+             */
+            source_id?: string;
+        };
+        ClientMessageRequest: {
+            user_content: string;
+            assistant_content: string;
+            citations?: components["schemas"]["ClientCitation"][];
+            /** @description On-device model id that produced the answer. */
+            model?: string;
+            selection?: components["schemas"]["RetrieveSelection"];
+        };
+        ClientMessageResponse: {
+            user_message: components["schemas"]["Message"];
+            assistant_message: components["schemas"]["Message"];
+        };
     };
     responses: {
         /** @description The request was invalid. */
@@ -685,6 +973,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The request was understood but cannot be served (e.g. no usable provider connection or model; see the problem type URN for the machine-readable code). */
+        UnprocessableEntity: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The upstream provider failed (see detail for the provider error code). */
         BadGateway: {
             headers: {
@@ -704,6 +1001,8 @@ export interface components {
         ConnectionID: string;
         /** @description Source ID. */
         SourceID: string;
+        /** @description Chat ID. */
+        ChatID: string;
     };
     requestBodies: never;
     headers: never;
@@ -1347,6 +1646,41 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    retrieveChunks: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetrieveRequest"];
+            };
+        };
+        responses: {
+            /** @description Ranked chunks with assembled context and citations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrieveResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     getSource: {
         parameters: {
             query?: never;
@@ -1488,6 +1822,183 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listChats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's chats in the notebook. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createChat: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateChatRequest"];
+            };
+        };
+        responses: {
+            /** @description The new chat. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteChat: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Chat ID. */
+                id: components["parameters"]["ChatID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chat deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Chat ID. */
+                id: components["parameters"]["ChatID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Messages oldest first, with citations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Chat ID. */
+                id: components["parameters"]["ChatID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description SSE stream of token/citations/done (or error) events; see the operation description for payloads. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    saveClientMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Chat ID. */
+                id: components["parameters"]["ChatID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description The persisted user and assistant messages. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMessageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     getUsageToday: {

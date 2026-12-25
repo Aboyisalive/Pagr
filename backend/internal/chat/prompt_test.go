@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package chat
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Aboyisalive/Pagr/backend/internal/providers"
+	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
+)
+
+func TestBuildPromptGrounded(t *testing.T) {
+	system, messages := BuildPrompt(PromptInput{
+		Instructions:   "Explain like a tutor.",
+		OutputLanguage: "fr",
+		Date:           time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC),
+		Context:        "Selected passage (the user is asking about this passage):\nATP passage\n\n[1] (Cells, page 4)\nMitochondria produce ATP.",
+		History: []providers.Message{
+			{Role: providers.RoleUser, Content: "earlier question"},
+			{Role: providers.RoleAssistant, Content: "earlier answer [1]"},
+		},
+		Question: "What do mitochondria do?",
+	})
+	assert.Contains(t, system, "Answer using ONLY the numbered sources")
+	assert.Contains(t, system, "Cite every claim")
+	assert.Contains(t, system, "say so plainly. Do not guess")
+	assert.Contains(t, system, "Explain like a tutor.")
+	assert.Contains(t, system, "Write in French")
+	assert.Contains(t, system, "2026-12-25")
+	assert.Contains(t, system, "[1] (Cells, page 4)")
+	// Selection leads the context, before numbered sources.
+	assert.Less(t, strings.Index(system, "ATP passage"), strings.Index(system, "[1] (Cells"))
+	require.Len(t, messages, 3)
+	assert.Equal(t, "earlier question", messages[0].Content)
+	assert.Equal(t, "What do mitochondria do?", messages[2].Content)
+	assert.Equal(t, providers.RoleUser, messages[2].Role)
+}
+
+func TestBuildPromptNotFromSources(t *testing.T) {
+	system, _ := BuildPrompt(PromptInput{
+		OutputLanguage: "en",
+		NotFromSources: true,
+		Question:       "What is gravity?",
+	})
+	assert.Contains(t, system, "no enabled, ready sources")
+	assert.Contains(t, system, "not from your sources")
+	assert.NotContains(t, system, "ONLY the numbered sources")
+	assert.NotContains(t, system, "Sources:")
+}
+
+func TestBudgetHistory(t *testing.T) {
+	var history []providers.Message
+	for i := 0; i < 30; i++ {
+		role := providers.RoleUser
+		if i%2 == 1 {
+			role = providers.RoleAssistant
+		}
+		history = append(history, providers.Message{Role: role, Content: fmt.Sprintf("turn %d", i)})
+	}
+	got := BudgetHistory(history)
+	require.Len(t, got, 2*HistoryTurns)
+	assert.Equal(t, "turn 10", got[0].Content, "oldest turns drop first")
+
+	// Char budget drops oldest; system/empty messages never carried.
+	big := []providers.Message{
+		{Role: providers.RoleSystem, Content: "nope"},
+		{Role: providers.RoleUser, Content: strings.Repeat("a", HistoryBudgetChars)},
+		{Role: providers.RoleAssistant, Content: "short"},
+		{Role: providers.RoleUser, Content: "  "},
+	}
+	got = BudgetHistory(big)
+	require.Len(t, got, 1)
+	assert.Equal(t, "short", got[0].Content)
+}
+
+func TestRelevantThresholdIsCosineNotRRF(t *testing.T) {
+	dist := func(d float64) *float64 { return &d }
+	// RRF score below 0.02 but cosine similarity 0.9: relevant. (An
+	// RRF floor at the 0.02 default would refuse this.)
+	assert.True(t, Relevant([]retrieval.Hit{
+		{Score: 1.0 / 61, VectorRank: 1, VectorDistance: dist(0.1)},
+	}, 0.02))
+	// Near-orthogonal vector hit, no FTS: not relevant at default.
+	assert.False(t, Relevant([]retrieval.Hit{
+		{Score: 1.0 / 61, VectorRank: 1, VectorDistance: dist(0.99)},
+	}, 0.02))
+	// Any FTS hit is relevant regardless of vector distance.
+	assert.True(t, Relevant([]retrieval.Hit{
+		{FTSRank: 3, VectorDistance: dist(1.5)},
+	}, 0.02))
+	assert.False(t, Relevant(nil, 0.02))
+	// Stricter operator threshold.
+	assert.False(t, Relevant([]retrieval.Hit{
+		{VectorRank: 1, VectorDistance: dist(0.85)}, // sim 0.15
+	}, 0.25))
+}
+
+func TestCitedItemsDropsInvalidMarkers(t *testing.T) {
+	mk := func(n int) retrieval.Citation {
+		return retrieval.Citation{N: n, ChunkID: pgtype.UUID{Bytes: [16]byte{byte(n)}, Valid: true}}
+	}
+	items, cleaned := CitedItems(
+		"ATP is made here [1]. Also this [2][1]. Bogus [9] and [0] claims.",
+		[]retrieval.Citation{mk(1), mk(2), mk(3)},
+	)
+	require.Len(t, items, 2, "only cited items, deduplicated")
+	assert.Equal(t, 1, items[0].N)
+	assert.Equal(t, 2, items[1].N)
+	assert.Contains(t, cleaned, "[1]")
+	assert.Contains(t, cleaned, "[2][1]")
+	assert.NotContains(t, cleaned, "[9]")
+	assert.NotContains(t, cleaned, "[0]")
+
+	items, _ = CitedItems("no markers", []retrieval.Citation{mk(1)})
+	assert.Empty(t, items)
+}
+
+func TestDeriveTitle(t *testing.T) {
+	assert.Equal(t, "What do mitochondria do?", DeriveTitle("  What   do mitochondria do?  \nmore detail"))
+	long := strings.Repeat("word ", 30)
+	title := DeriveTitle(long)
+	assert.LessOrEqual(t, len([]rune(title)), TitleMaxRunes)
+	assert.True(t, strings.HasSuffix(title, "…"))
+	assert.Equal(t, "", DeriveTitle("   \nsecond line"))
+}

@@ -37,6 +37,9 @@ type connectionService interface {
 	TestConnection(ctx context.Context, userID, id pgtype.UUID) ([]providers.Model, error)
 	ListConnectionModels(ctx context.Context, userID, id pgtype.UUID) ([]providers.Model, error)
 	UsageToday(ctx context.Context, userID pgtype.UUID) (db.CountProviderCallsTodayRow, error)
+	// Resolve decrypts one of the user's connections into a ready
+	// provider (Phase 5B cited chat runs on the caller's connection).
+	Resolve(ctx context.Context, userID, id pgtype.UUID) (providers.Provider, providers.ConnectionView, error)
 
 	// Phase 3B OAuth flows (AI integration plan 5.2/5.3).
 	StartOpenRouterOAuth(ctx context.Context, userID, sessionID pgtype.UUID) (string, error)

@@ -29,6 +29,7 @@ const DefaultParentSearchLimit = 8
 type ParentHit struct {
 	ChunkID            pgtype.UUID
 	SourceID           pgtype.UUID
+	SourceTitle        string
 	Position           int32
 	Text               string
 	Page               pgtype.Int4
@@ -92,6 +93,7 @@ func SearchParents(ctx context.Context, q ParentSearcher, notebookID pgtype.UUID
 		hits = append(hits, ParentHit{
 			ChunkID:            row.ChunkID,
 			SourceID:           row.SourceID,
+			SourceTitle:        row.SourceTitle,
 			Position:           row.Position,
 			Text:               row.Text,
 			Page:               row.Page,

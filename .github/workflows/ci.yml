@@ -84,7 +84,7 @@ jobs:
       # testcontainers (Docker is available on the runner).
       - name: Integration tests (migrations, auth, notebooks)
         working-directory: backend
-        run: go test ./internal/db/ ./internal/httpapi/ -run 'TestIntegration' -count=1 -v -timeout 10m
+        run: go test ./internal/db/ ./internal/httpapi/ ./internal/retrieval/ -run 'TestIntegration' -count=1 -v -timeout 10m
 
   drift:
     name: Codegen drift check

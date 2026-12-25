@@ -91,6 +91,49 @@ func (q *Queries) GetChunk(ctx context.Context, id pgtype.UUID) (Chunk, error) {
 	return i, err
 }
 
+const getChunkInNotebook = `-- name: GetChunkInNotebook :one
+SELECT c.id, c.source_id, s.title AS source_title, c.page,
+       c.char_start, c.char_end, c.text
+FROM chunks c
+JOIN sources s ON s.id = c.source_id
+WHERE c.id = $1
+  AND s.notebook_id = $2
+`
+
+type GetChunkInNotebookParams struct {
+	ChunkID    pgtype.UUID `json:"chunk_id"`
+	NotebookID pgtype.UUID `json:"notebook_id"`
+}
+
+type GetChunkInNotebookRow struct {
+	ID          pgtype.UUID `json:"id"`
+	SourceID    pgtype.UUID `json:"source_id"`
+	SourceTitle string      `json:"source_title"`
+	Page        pgtype.Int4 `json:"page"`
+	CharStart   int32       `json:"char_start"`
+	CharEnd     int32       `json:"char_end"`
+	Text        string      `json:"text"`
+}
+
+// Citation validation (Phase 5B client messages): resolve a chunk only
+// when its source belongs to the given notebook, returning the fields
+// the Appendix C citation payload needs. A chunk from another notebook
+// is indistinguishable from a missing one.
+func (q *Queries) GetChunkInNotebook(ctx context.Context, arg GetChunkInNotebookParams) (GetChunkInNotebookRow, error) {
+	row := q.db.QueryRow(ctx, getChunkInNotebook, arg.ChunkID, arg.NotebookID)
+	var i GetChunkInNotebookRow
+	err := row.Scan(
+		&i.ID,
+		&i.SourceID,
+		&i.SourceTitle,
+		&i.Page,
+		&i.CharStart,
+		&i.CharEnd,
+		&i.Text,
+	)
+	return i, err
+}
+
 const listChunksBySource = `-- name: ListChunksBySource :many
 SELECT id, source_id, position, text, page, char_start, char_end, tsv, created_at FROM chunks WHERE source_id = $1 ORDER BY position
 `
@@ -126,37 +169,55 @@ func (q *Queries) ListChunksBySource(ctx context.Context, sourceID pgtype.UUID) 
 }
 
 const searchChunksByFullText = `-- name: SearchChunksByFullText :many
-SELECT c.id, c.source_id, c.position, c.text, c.page, c.char_start, c.char_end, c.tsv, c.created_at, ts_rank_cd(c.tsv, websearch_to_tsquery('english', $1)) AS search_rank
+SELECT c.id, c.source_id, s.title AS source_title, c.position, c.text,
+       c.page, c.char_start, c.char_end,
+       ts_rank_cd(c.tsv, websearch_to_tsquery('english', $1))::float8 AS search_rank
 FROM chunks c
-WHERE c.source_id = ANY($2::uuid[])
+JOIN sources s ON s.id = c.source_id
+WHERE s.notebook_id = $2
+  AND s.enabled
+  AND (COALESCE(cardinality($3::uuid[]), 0) = 0
+       OR c.source_id = ANY($3::uuid[]))
   AND c.tsv @@ websearch_to_tsquery('english', $1)
-ORDER BY search_rank DESC
-LIMIT $3
+ORDER BY search_rank DESC, c.source_id, c.position
+LIMIT $4
 `
 
 type SearchChunksByFullTextParams struct {
 	QueryText  string        `json:"query_text"`
+	NotebookID pgtype.UUID   `json:"notebook_id"`
 	SourceIds  []pgtype.UUID `json:"source_ids"`
 	LimitCount int32         `json:"limit_count"`
 }
 
 type SearchChunksByFullTextRow struct {
-	ID         pgtype.UUID        `json:"id"`
-	SourceID   pgtype.UUID        `json:"source_id"`
-	Position   int32              `json:"position"`
-	Text       string             `json:"text"`
-	Page       pgtype.Int4        `json:"page"`
-	CharStart  int32              `json:"char_start"`
-	CharEnd    int32              `json:"char_end"`
-	Tsv        pgtype.TSVector    `json:"tsv"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	SearchRank float32            `json:"search_rank"`
+	ID          pgtype.UUID `json:"id"`
+	SourceID    pgtype.UUID `json:"source_id"`
+	SourceTitle string      `json:"source_title"`
+	Position    int32       `json:"position"`
+	Text        string      `json:"text"`
+	Page        pgtype.Int4 `json:"page"`
+	CharStart   int32       `json:"char_start"`
+	CharEnd     int32       `json:"char_end"`
+	SearchRank  float64     `json:"search_rank"`
 }
 
 // Vector search runs over child embeddings (chunk_embeddings.sql);
 // parents have no embedding column since migration 0010.
+// Retrieval full-text search (Phase 5): parent chunks in one notebook's
+// enabled sources (an empty source_ids list means every enabled source
+// in the notebook; a non-empty list restricts to those sources, still
+// requiring enabled so a toggled-off source never reaches the context),
+// ranked by ts_rank_cd over websearch_to_tsquery. Ordering is fully
+// deterministic (rank, then source, then position) so RRF ranks are
+// stable across calls.
 func (q *Queries) SearchChunksByFullText(ctx context.Context, arg SearchChunksByFullTextParams) ([]SearchChunksByFullTextRow, error) {
-	rows, err := q.db.Query(ctx, searchChunksByFullText, arg.QueryText, arg.SourceIds, arg.LimitCount)
+	rows, err := q.db.Query(ctx, searchChunksByFullText,
+		arg.QueryText,
+		arg.NotebookID,
+		arg.SourceIds,
+		arg.LimitCount,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -167,13 +228,12 @@ func (q *Queries) SearchChunksByFullText(ctx context.Context, arg SearchChunksBy
 		if err := rows.Scan(
 			&i.ID,
 			&i.SourceID,
+			&i.SourceTitle,
 			&i.Position,
 			&i.Text,
 			&i.Page,
 			&i.CharStart,
 			&i.CharEnd,
-			&i.Tsv,
-			&i.CreatedAt,
 			&i.SearchRank,
 		); err != nil {
 			return nil, err

@@ -78,12 +78,15 @@ type Config struct {
 	ChatGPTCallbackURL string
 	ChatGPTHostID      string
 	MetaBaseURL        string
-	RetrievalMinScore  float64
-	LogLevel           string
-	Argon2MemoryKiB    uint32
-	Argon2Iterations   uint32
-	Argon2Parallelism  uint32
-	SessionTTL         time.Duration
+	// RetrievalMinScore (PAGR_RETRIEVAL_MIN_SCORE, default 0.02) is
+	// the cited-chat relevance floor on cosine similarity, not the
+	// RRF score (whose max is ~0.033); see chat.Relevant.
+	RetrievalMinScore float64
+	LogLevel          string
+	Argon2MemoryKiB   uint32
+	Argon2Iterations  uint32
+	Argon2Parallelism uint32
+	SessionTTL        time.Duration
 }
 
 // IsDev reports whether the environment is dev.

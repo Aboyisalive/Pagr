@@ -20,9 +20,34 @@ DELETE FROM chunks WHERE source_id = $1;
 -- Vector search runs over child embeddings (chunk_embeddings.sql);
 -- parents have no embedding column since migration 0010.
 -- name: SearchChunksByFullText :many
-SELECT c.*, ts_rank_cd(c.tsv, websearch_to_tsquery('english', sqlc.arg('query_text'))) AS search_rank
+-- Retrieval full-text search (Phase 5): parent chunks in one notebook's
+-- enabled sources (an empty source_ids list means every enabled source
+-- in the notebook; a non-empty list restricts to those sources, still
+-- requiring enabled so a toggled-off source never reaches the context),
+-- ranked by ts_rank_cd over websearch_to_tsquery. Ordering is fully
+-- deterministic (rank, then source, then position) so RRF ranks are
+-- stable across calls.
+SELECT c.id, c.source_id, s.title AS source_title, c.position, c.text,
+       c.page, c.char_start, c.char_end,
+       ts_rank_cd(c.tsv, websearch_to_tsquery('english', sqlc.arg('query_text')))::float8 AS search_rank
 FROM chunks c
-WHERE c.source_id = ANY(sqlc.arg('source_ids')::uuid[])
+JOIN sources s ON s.id = c.source_id
+WHERE s.notebook_id = sqlc.arg('notebook_id')
+  AND s.enabled
+  AND (COALESCE(cardinality(sqlc.arg('source_ids')::uuid[]), 0) = 0
+       OR c.source_id = ANY(sqlc.arg('source_ids')::uuid[]))
   AND c.tsv @@ websearch_to_tsquery('english', sqlc.arg('query_text'))
-ORDER BY search_rank DESC
+ORDER BY search_rank DESC, c.source_id, c.position
 LIMIT sqlc.arg('limit_count');
+
+-- name: GetChunkInNotebook :one
+-- Citation validation (Phase 5B client messages): resolve a chunk only
+-- when its source belongs to the given notebook, returning the fields
+-- the Appendix C citation payload needs. A chunk from another notebook
+-- is indistinguishable from a missing one.
+SELECT c.id, c.source_id, s.title AS source_title, c.page,
+       c.char_start, c.char_end, c.text
+FROM chunks c
+JOIN sources s ON s.id = c.source_id
+WHERE c.id = sqlc.arg('chunk_id')
+  AND s.notebook_id = sqlc.arg('notebook_id');

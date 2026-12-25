@@ -179,12 +179,14 @@ WITH best_child AS (
            OR ce.source_id = ANY($4::uuid[]))
     ORDER BY ce.chunk_id, ce.embedding <=> $2::vector(384)
 )
-SELECT c.id AS chunk_id, c.source_id, c.position, c.text, c.page,
+SELECT c.id AS chunk_id, c.source_id, s.title AS source_title,
+       c.position, c.text, c.page,
        c.char_start, c.char_end,
        b.child_id, b.child_index, b.child_char_start, b.child_char_end,
        b.distance, b.embedding_model
 FROM best_child b
 JOIN chunks c ON c.id = b.chunk_id
+JOIN sources s ON s.id = c.source_id
 ORDER BY b.distance ASC, c.source_id, c.position
 LIMIT $1
 `
@@ -199,6 +201,7 @@ type SearchParentChunksByVectorParams struct {
 type SearchParentChunksByVectorRow struct {
 	ChunkID        pgtype.UUID `json:"chunk_id"`
 	SourceID       pgtype.UUID `json:"source_id"`
+	SourceTitle    string      `json:"source_title"`
 	Position       int32       `json:"position"`
 	Text           string      `json:"text"`
 	Page           pgtype.Int4 `json:"page"`
@@ -235,6 +238,7 @@ func (q *Queries) SearchParentChunksByVector(ctx context.Context, arg SearchPare
 		if err := rows.Scan(
 			&i.ChunkID,
 			&i.SourceID,
+			&i.SourceTitle,
 			&i.Position,
 			&i.Text,
 			&i.Page,
