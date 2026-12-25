@@ -29,6 +29,7 @@ import (
 // masking, ownership 404s, usage counting, and the 501 OAuth stubs.
 func TestIntegrationConnections(t *testing.T) {
 	dsn := testDSN(t)
+	lockIntegrationDB(t, dsn)
 	ctx := context.Background()
 	sqlDB, err := migrations.OpenDB(dsn)
 	require.NoError(t, err)

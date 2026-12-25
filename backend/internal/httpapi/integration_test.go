@@ -76,6 +76,39 @@ func testDSN(t *testing.T) string {
 	return fmt.Sprintf("postgres://pagr:pagr@%s:%s/pagr_test?sslmode=disable", host, port.Port())
 }
 
+// integrationLockKey serialises integration tests that share one database.
+// It must match the key in internal/db/integration_test.go: `go test ./...`
+// runs the db and httpapi test binaries concurrently, so with
+// PAGR_TEST_DATABASE_URL set (one shared *_test database) they otherwise
+// race their DROP SCHEMA public CASCADE resets and deadlock (SQLSTATE
+// 40P01) — removing t.Parallel would not help, as there is none and the
+// parallelism is across packages. The lock is session-scoped on a pinned
+// connection, so it blocks until the holder's test finishes and Postgres
+// releases it automatically if that session dies. With testcontainers
+// each test has its own database, so the lock is uncontended there.
+// Call exactly once per integration test, before any schema reset.
+const integrationLockKey int64 = 0x5041_4752_5453_5454 // "PAGRTEST"
+
+func lockIntegrationDB(t *testing.T, dsn string) {
+	t.Helper()
+	sqlDB, err := migrations.OpenDB(dsn)
+	require.NoError(t, err)
+	ctx := context.Background()
+	require.Eventually(t, func() bool { return sqlDB.PingContext(ctx) == nil },
+		60*time.Second, 500*time.Millisecond, "database should become pingable before acquiring integration lock")
+	conn, err := sqlDB.Conn(ctx)
+	require.NoError(t, err)
+	_, err = conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", integrationLockKey)
+	require.NoError(t, err, "acquire integration test lock")
+	t.Cleanup(func() {
+		unlockCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_, _ = conn.ExecContext(unlockCtx, "SELECT pg_advisory_unlock($1)", integrationLockKey)
+		_ = conn.Close()
+		_ = sqlDB.Close()
+	})
+}
+
 type client struct {
 	t      *testing.T
 	router http.Handler
@@ -107,6 +140,7 @@ func (c *client) do(method, path, body string) (int, []byte) {
 
 func TestIntegrationAuthAndNotebooks(t *testing.T) {
 	dsn := testDSN(t)
+	lockIntegrationDB(t, dsn)
 	ctx := context.Background()
 	sqlDB, err := migrations.OpenDB(dsn)
 	require.NoError(t, err)
