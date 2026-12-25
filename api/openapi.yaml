@@ -559,6 +559,203 @@ paths:
           $ref: "#/components/responses/BadGateway"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/notebooks/{id}/sources:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    get:
+      operationId: listSources
+      summary: List sources in a notebook
+      tags:
+        - sources
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Sources in the notebook.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createSource
+      summary: Add a source (PDF upload, URL, pasted text, or YouTube link)
+      description: >-
+        Multipart form: type (pdf|url|text|youtube), optional title, and
+        file (pdf, max 25 MB), url (url/youtube), or text (max 500k
+        chars). Ingestion runs async; poll the source until ready/failed.
+      tags:
+        - sources
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - type
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - pdf
+                    - url
+                    - text
+                    - youtube
+                title:
+                  type: string
+                url:
+                  type: string
+                text:
+                  type: string
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "202":
+          description: Source queued for ingestion.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Source"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/sources/{id}:
+    parameters:
+      - $ref: "#/components/parameters/SourceID"
+    get:
+      operationId: getSource
+      summary: Get a source
+      tags:
+        - sources
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Source"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateSource
+      summary: Toggle a source on/off for chat, or rename it
+      tags:
+        - sources
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSourceRequest"
+      responses:
+        "200":
+          description: The updated source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Source"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    delete:
+      operationId: deleteSource
+      summary: Delete a source, its chunks, blobs, and highlights
+      tags:
+        - sources
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Source deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/sources/{id}/content:
+    parameters:
+      - $ref: "#/components/parameters/SourceID"
+    get:
+      operationId: getSourceContent
+      summary: Extracted text per page for the reader view
+      tags:
+        - sources
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Extracted pages.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceContentResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/sources/{id}/summarize:
+    parameters:
+      - $ref: "#/components/parameters/SourceID"
+    post:
+      operationId: summarizeSource
+      summary: Enqueue a summary + key topics for a ready source
+      tags:
+        - sources
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      responses:
+        "202":
+          description: Summarisation queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Source"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/usage/today:
     get:
       operationId: getUsageToday
@@ -604,6 +801,14 @@ components:
       in: path
       required: true
       description: Provider connection ID.
+      schema:
+        type: string
+        format: uuid
+    SourceID:
+      name: id
+      in: path
+      required: true
+      description: Source ID.
       schema:
         type: string
         format: uuid
@@ -1032,3 +1237,119 @@ components:
         tokens_out:
           type: integer
           format: int64
+    Source:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - notebook_id
+        - type
+        - title
+        - status
+        - enabled
+        - page_count
+        - char_count
+        - key_topics
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        notebook_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+            - pdf
+            - url
+            - text
+            - youtube
+        title:
+          type: string
+        original_ref:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - queued
+            - processing
+            - ready
+            - failed
+        error:
+          type: string
+          nullable: true
+          description: User-readable failure reason when status is failed.
+        summary:
+          type: string
+          nullable: true
+        key_topics:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+          description: Whether the source is selected for chat by default.
+        page_count:
+          type: integer
+          format: int32
+        char_count:
+          type: integer
+          format: int32
+        embedding_model:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SourceListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Source"
+    UpdateSourceRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        title:
+          type: string
+    SourceContentResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - source_id
+        - pages
+        - page_count
+      properties:
+        source_id:
+          type: string
+          format: uuid
+        pages:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - page
+              - text
+            properties:
+              page:
+                type: integer
+                format: int32
+              text:
+                type: string
+        page_count:
+          type: integer
+          format: int32
