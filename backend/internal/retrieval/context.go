@@ -36,6 +36,11 @@ type Citation struct {
 	SourceTitle string
 	Page        pgtype.Int4
 	Quote       string
+	// CharStart/CharEnd anchor the chunk in the source's extracted
+	// text (Appendix C plus offsets, so the UI can scroll to and mark
+	// the exact passage).
+	CharStart int32
+	CharEnd   int32
 }
 
 // ContextOptions controls AssembleContext.
@@ -120,6 +125,8 @@ func AssembleContext(hits []Hit, opts ContextOptions) (string, []Citation) {
 			SourceTitle: h.SourceTitle,
 			Page:        h.Page,
 			Quote:       trimRunes(h.Text, QuoteChars),
+			CharStart:   h.CharStart,
+			CharEnd:     h.CharEnd,
 		})
 	}
 	return strings.TrimRight(b.String(), "\n"), citations
