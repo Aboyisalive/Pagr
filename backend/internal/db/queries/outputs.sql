@@ -29,3 +29,9 @@ RETURNING *;
 
 -- name: DeleteOutput :exec
 DELETE FROM outputs WHERE id = $1;
+
+-- name: MaxOutputVersion :one
+-- Next version for a kind in a notebook (versions coexist, plan F7).
+SELECT COALESCE(MAX(version), 0)::int AS max_version
+FROM outputs
+WHERE notebook_id = $1 AND kind = $2;

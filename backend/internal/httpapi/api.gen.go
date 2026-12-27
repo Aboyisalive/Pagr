@@ -14,6 +14,63 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AppConfigChatgptSignIn.
+const (
+	AppConfigChatgptSignInComingSoon AppConfigChatgptSignIn = "coming_soon"
+	AppConfigChatgptSignInPreview    AppConfigChatgptSignIn = "preview"
+)
+
+// Valid indicates whether the value is a known member of the AppConfigChatgptSignIn enum.
+func (e AppConfigChatgptSignIn) Valid() bool {
+	switch e {
+	case AppConfigChatgptSignInComingSoon:
+		return true
+	case AppConfigChatgptSignInPreview:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppConfigMeta.
+const (
+	AppConfigMetaPreview AppConfigMeta = "preview"
+)
+
+// Valid indicates whether the value is a known member of the AppConfigMeta enum.
+func (e AppConfigMeta) Valid() bool {
+	switch e {
+	case AppConfigMetaPreview:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ClientOutputRequestKind.
+const (
+	ClientOutputRequestKindBriefing   ClientOutputRequestKind = "briefing"
+	ClientOutputRequestKindFaq        ClientOutputRequestKind = "faq"
+	ClientOutputRequestKindStudyGuide ClientOutputRequestKind = "study_guide"
+	ClientOutputRequestKindSummary    ClientOutputRequestKind = "summary"
+)
+
+// Valid indicates whether the value is a known member of the ClientOutputRequestKind enum.
+func (e ClientOutputRequestKind) Valid() bool {
+	switch e {
+	case ClientOutputRequestKindBriefing:
+		return true
+	case ClientOutputRequestKindFaq:
+		return true
+	case ClientOutputRequestKindStudyGuide:
+		return true
+	case ClientOutputRequestKindSummary:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateConnectionRequestAdapter.
 const (
 	CreateConnectionRequestAdapterAnthropic       CreateConnectionRequestAdapter = "anthropic"
@@ -146,6 +203,54 @@ func (e NotebookRole) Valid() bool {
 	}
 }
 
+// Defines values for NotebookOutputKind.
+const (
+	NotebookOutputKindBriefing   NotebookOutputKind = "briefing"
+	NotebookOutputKindFaq        NotebookOutputKind = "faq"
+	NotebookOutputKindStudyGuide NotebookOutputKind = "study_guide"
+	NotebookOutputKindSummary    NotebookOutputKind = "summary"
+)
+
+// Valid indicates whether the value is a known member of the NotebookOutputKind enum.
+func (e NotebookOutputKind) Valid() bool {
+	switch e {
+	case NotebookOutputKindBriefing:
+		return true
+	case NotebookOutputKindFaq:
+		return true
+	case NotebookOutputKindStudyGuide:
+		return true
+	case NotebookOutputKindSummary:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotebookOutputStatus.
+const (
+	NotebookOutputStatusFailed  NotebookOutputStatus = "failed"
+	NotebookOutputStatusQueued  NotebookOutputStatus = "queued"
+	NotebookOutputStatusReady   NotebookOutputStatus = "ready"
+	NotebookOutputStatusRunning NotebookOutputStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the NotebookOutputStatus enum.
+func (e NotebookOutputStatus) Valid() bool {
+	switch e {
+	case NotebookOutputStatusFailed:
+		return true
+	case NotebookOutputStatusQueued:
+		return true
+	case NotebookOutputStatusReady:
+		return true
+	case NotebookOutputStatusRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProviderConnectionAdapter.
 const (
 	ProviderConnectionAdapterAnthropic       ProviderConnectionAdapter = "anthropic"
@@ -217,22 +322,22 @@ func (e ProviderConnectionStatus) Valid() bool {
 
 // Defines values for SourceStatus.
 const (
-	Failed     SourceStatus = "failed"
-	Processing SourceStatus = "processing"
-	Queued     SourceStatus = "queued"
-	Ready      SourceStatus = "ready"
+	SourceStatusFailed     SourceStatus = "failed"
+	SourceStatusProcessing SourceStatus = "processing"
+	SourceStatusQueued     SourceStatus = "queued"
+	SourceStatusReady      SourceStatus = "ready"
 )
 
 // Valid indicates whether the value is a known member of the SourceStatus enum.
 func (e SourceStatus) Valid() bool {
 	switch e {
-	case Failed:
+	case SourceStatusFailed:
 		return true
-	case Processing:
+	case SourceStatusProcessing:
 		return true
-	case Queued:
+	case SourceStatusQueued:
 		return true
-	case Ready:
+	case SourceStatusReady:
 		return true
 	default:
 		return false
@@ -305,6 +410,21 @@ func (e CreateSourceMultipartBodyType) Valid() bool {
 	}
 }
 
+// AppConfig defines model for AppConfig.
+type AppConfig struct {
+	AdvancedEndpoints bool                   `json:"advanced_endpoints"`
+	ChatgptSignIn     AppConfigChatgptSignIn `json:"chatgpt_sign_in"`
+	Meta              AppConfigMeta          `json:"meta"`
+	OnDevice          bool                   `json:"on_device"`
+	OpenrouterSignIn  bool                   `json:"openrouter_sign_in"`
+}
+
+// AppConfigChatgptSignIn defines model for AppConfig.ChatgptSignIn.
+type AppConfigChatgptSignIn string
+
+// AppConfigMeta defines model for AppConfig.Meta.
+type AppConfigMeta string
+
 // Chat defines model for Chat.
 type Chat struct {
 	CreatedAt  time.Time          `json:"created_at"`
@@ -373,6 +493,28 @@ type ClientMessageResponse struct {
 	UserMessage      Message `json:"user_message"`
 }
 
+// ClientOutputRequest defines model for ClientOutputRequest.
+type ClientOutputRequest struct {
+	Kind     ClientOutputRequestKind `json:"kind"`
+	Language *string                 `json:"language,omitempty"`
+
+	// Model On-device or local-endpoint model id that produced the output.
+	Model     *string               `json:"model,omitempty"`
+	Payload   OutputPayload         `json:"payload"`
+	SourceIds *[]openapi_types.UUID `json:"source_ids,omitempty"`
+	Title     string                `json:"title"`
+}
+
+// ClientOutputRequestKind defines model for ClientOutputRequest.Kind.
+type ClientOutputRequestKind string
+
+// ClientSummaryRequest defines model for ClientSummaryRequest.
+type ClientSummaryRequest struct {
+	KeyTopics []string `json:"key_topics"`
+	Model     *string  `json:"model,omitempty"`
+	Summary   string   `json:"summary"`
+}
+
 // ConnectionListResponse defines model for ConnectionListResponse.
 type ConnectionListResponse struct {
 	Items []ProviderConnection `json:"items"`
@@ -419,6 +561,27 @@ type CreateNotebookRequest struct {
 
 // CreateNotebookRequestAccessMode defines model for CreateNotebookRequest.AccessMode.
 type CreateNotebookRequestAccessMode string
+
+// GenerationContext defines model for GenerationContext.
+type GenerationContext struct {
+	ApproxTokens int32               `json:"approx_tokens"`
+	Citations    CitationMap         `json:"citations"`
+	Sections     []GenerationSection `json:"sections"`
+}
+
+// GenerationSection defines model for GenerationSection.
+type GenerationSection struct {
+	CharEnd   int32              `json:"char_end"`
+	CharStart int32              `json:"char_start"`
+	ChunkId   openapi_types.UUID `json:"chunk_id"`
+
+	// N The [n] citation marker for this section.
+	N           int32              `json:"n"`
+	Page        *int32             `json:"page,omitempty"`
+	SourceId    openapi_types.UUID `json:"source_id"`
+	SourceTitle string             `json:"source_title"`
+	Text        string             `json:"text"`
+}
 
 // HealthResponse defines model for HealthResponse.
 type HealthResponse struct {
@@ -486,6 +649,34 @@ type NotebookRole string
 // NotebookListResponse defines model for NotebookListResponse.
 type NotebookListResponse struct {
 	Items []Notebook `json:"items"`
+}
+
+// NotebookOutput defines model for NotebookOutput.
+type NotebookOutput struct {
+	CreatedAt  time.Time            `json:"created_at"`
+	Id         openapi_types.UUID   `json:"id"`
+	Kind       NotebookOutputKind   `json:"kind"`
+	Language   string               `json:"language"`
+	Model      *string              `json:"model,omitempty"`
+	NotebookId openapi_types.UUID   `json:"notebook_id"`
+	Payload    OutputPayload        `json:"payload"`
+	SourceIds  []openapi_types.UUID `json:"source_ids"`
+	Status     NotebookOutputStatus `json:"status"`
+	Title      string               `json:"title"`
+	UpdatedAt  time.Time            `json:"updated_at"`
+	Version    int32                `json:"version"`
+}
+
+// NotebookOutputKind defines model for NotebookOutput.Kind.
+type NotebookOutputKind string
+
+// NotebookOutputStatus defines model for NotebookOutput.Status.
+type NotebookOutputStatus string
+
+// OutputPayload defines model for OutputPayload.
+type OutputPayload struct {
+	Body      string      `json:"body"`
+	Citations *[]Citation `json:"citations,omitempty"`
 }
 
 // Problem defines model for Problem.
@@ -637,9 +828,12 @@ type Source struct {
 	PageCount   int32              `json:"page_count"`
 	Status      SourceStatus       `json:"status"`
 	Summary     *string            `json:"summary,omitempty"`
-	Title       string             `json:"title"`
-	Type        SourceType         `json:"type"`
-	UpdatedAt   time.Time          `json:"updated_at"`
+
+	// SummaryModel Model that produced the summary, when known.
+	SummaryModel *string    `json:"summary_model,omitempty"`
+	Title        string     `json:"title"`
+	Type         SourceType `json:"type"`
+	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
 // SourceStatus defines model for Source.Status.
@@ -869,6 +1063,21 @@ type CreateChatParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// GetGenerationContextParams defines parameters for GetGenerationContext.
+type GetGenerationContextParams struct {
+	// SourceIds Comma-separated source UUIDs; omit for every enabled ready source.
+	SourceIds *string `form:"source_ids,omitempty" json:"source_ids,omitempty"`
+
+	// MaxTokens Approximate token cap for the whole context (default 1800, max 8000).
+	MaxTokens *int32 `form:"max_tokens,omitempty" json:"max_tokens,omitempty"`
+}
+
+// SaveClientOutputParams defines parameters for SaveClientOutput.
+type SaveClientOutputParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // RetrieveChunksParams defines parameters for RetrieveChunks.
 type RetrieveChunksParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -911,6 +1120,12 @@ type SummarizeSourceParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// SaveClientSummaryParams defines parameters for SaveClientSummary.
+type SaveClientSummaryParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -938,6 +1153,9 @@ type UpdateNotebookJSONRequestBody = UpdateNotebookRequest
 // CreateChatJSONRequestBody defines body for CreateChat for application/json ContentType.
 type CreateChatJSONRequestBody = CreateChatRequest
 
+// SaveClientOutputJSONRequestBody defines body for SaveClientOutput for application/json ContentType.
+type SaveClientOutputJSONRequestBody = ClientOutputRequest
+
 // RetrieveChunksJSONRequestBody defines body for RetrieveChunks for application/json ContentType.
 type RetrieveChunksJSONRequestBody = RetrieveRequest
 
@@ -946,6 +1164,9 @@ type CreateSourceMultipartRequestBody CreateSourceMultipartBody
 
 // UpdateSourceJSONRequestBody defines body for UpdateSource for application/json ContentType.
 type UpdateSourceJSONRequestBody = UpdateSourceRequest
+
+// SaveClientSummaryJSONRequestBody defines body for SaveClientSummary for application/json ContentType.
+type SaveClientSummaryJSONRequestBody = ClientSummaryRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -970,6 +1191,9 @@ type ServerInterface interface {
 	// SaveClientMessage Save an on-device exchange (Phase 5B)
 	// (POST /api/v1/chats/{id}/messages/client)
 	SaveClientMessage(w http.ResponseWriter, r *http.Request, id ChatID, params SaveClientMessageParams)
+	// GetAppConfig Feature flags for the signed-in UI (plan 6.2)
+	// (GET /api/v1/config)
+	GetAppConfig(w http.ResponseWriter, r *http.Request)
 	// ListConnections List the signed-in user's provider connections (masked)
 	// (GET /api/v1/connections)
 	ListConnections(w http.ResponseWriter, r *http.Request)
@@ -1024,6 +1248,12 @@ type ServerInterface interface {
 	// CreateChat Start a chat in a notebook (Phase 5B)
 	// (POST /api/v1/notebooks/{id}/chats)
 	CreateChat(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateChatParams)
+	// GetGenerationContext Source text in sections for on-device generation (plan 6.1)
+	// (GET /api/v1/notebooks/{id}/generation-context)
+	GetGenerationContext(w http.ResponseWriter, r *http.Request, id NotebookID, params GetGenerationContextParams)
+	// SaveClientOutput Save an output generated in the browser (plan 6.1)
+	// (POST /api/v1/notebooks/{id}/outputs/client)
+	SaveClientOutput(w http.ResponseWriter, r *http.Request, id NotebookID, params SaveClientOutputParams)
 	// RetrieveChunks Hybrid retrieval over a notebook's sources (Phase 5A)
 	// (POST /api/v1/notebooks/{id}/retrieve)
 	RetrieveChunks(w http.ResponseWriter, r *http.Request, id NotebookID, params RetrieveChunksParams)
@@ -1048,6 +1278,9 @@ type ServerInterface interface {
 	// SummarizeSource Enqueue a summary + key topics for a ready source
 	// (POST /api/v1/sources/{id}/summarize)
 	SummarizeSource(w http.ResponseWriter, r *http.Request, id SourceID, params SummarizeSourceParams)
+	// SaveClientSummary Save a source summary generated in the browser (plan 6.1)
+	// (POST /api/v1/sources/{id}/summary/client)
+	SaveClientSummary(w http.ResponseWriter, r *http.Request, id SourceID, params SaveClientSummaryParams)
 	// GetUsageToday Provider calls made by the signed-in user today (UTC)
 	// (GET /api/v1/usage/today)
 	GetUsageToday(w http.ResponseWriter, r *http.Request)
@@ -1101,6 +1334,12 @@ func (_ Unimplemented) SendMessage(w http.ResponseWriter, r *http.Request, id Ch
 // SaveClientMessage Save an on-device exchange (Phase 5B)
 // (POST /api/v1/chats/{id}/messages/client)
 func (_ Unimplemented) SaveClientMessage(w http.ResponseWriter, r *http.Request, id ChatID, params SaveClientMessageParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAppConfig Feature flags for the signed-in UI (plan 6.2)
+// (GET /api/v1/config)
+func (_ Unimplemented) GetAppConfig(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1212,6 +1451,18 @@ func (_ Unimplemented) CreateChat(w http.ResponseWriter, r *http.Request, id Not
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetGenerationContext Source text in sections for on-device generation (plan 6.1)
+// (GET /api/v1/notebooks/{id}/generation-context)
+func (_ Unimplemented) GetGenerationContext(w http.ResponseWriter, r *http.Request, id NotebookID, params GetGenerationContextParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SaveClientOutput Save an output generated in the browser (plan 6.1)
+// (POST /api/v1/notebooks/{id}/outputs/client)
+func (_ Unimplemented) SaveClientOutput(w http.ResponseWriter, r *http.Request, id NotebookID, params SaveClientOutputParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // RetrieveChunks Hybrid retrieval over a notebook's sources (Phase 5A)
 // (POST /api/v1/notebooks/{id}/retrieve)
 func (_ Unimplemented) RetrieveChunks(w http.ResponseWriter, r *http.Request, id NotebookID, params RetrieveChunksParams) {
@@ -1257,6 +1508,12 @@ func (_ Unimplemented) GetSourceContent(w http.ResponseWriter, r *http.Request, 
 // SummarizeSource Enqueue a summary + key topics for a ready source
 // (POST /api/v1/sources/{id}/summarize)
 func (_ Unimplemented) SummarizeSource(w http.ResponseWriter, r *http.Request, id SourceID, params SummarizeSourceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SaveClientSummary Save a source summary generated in the browser (plan 6.1)
+// (POST /api/v1/sources/{id}/summary/client)
+func (_ Unimplemented) SaveClientSummary(w http.ResponseWriter, r *http.Request, id SourceID, params SaveClientSummaryParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1601,6 +1858,20 @@ func (siw *ServerInterfaceWrapper) SaveClientMessage(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SaveClientMessage(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAppConfig operation middleware
+func (siw *ServerInterfaceWrapper) GetAppConfig(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAppConfig(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2313,6 +2584,115 @@ func (siw *ServerInterfaceWrapper) CreateChat(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetGenerationContext operation middleware
+func (siw *ServerInterfaceWrapper) GetGenerationContext(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetGenerationContextParams
+
+	// ------------- Optional query parameter "source_ids" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source_ids", r.URL.Query(), &params.SourceIds, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source_ids"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source_ids", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "max_tokens" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "max_tokens", r.URL.Query(), &params.MaxTokens, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "max_tokens"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "max_tokens", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGenerationContext(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveClientOutput operation middleware
+func (siw *ServerInterfaceWrapper) SaveClientOutput(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SaveClientOutputParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveClientOutput(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RetrieveChunks operation middleware
 func (siw *ServerInterfaceWrapper) RetrieveChunks(w http.ResponseWriter, r *http.Request) {
 
@@ -2661,6 +3041,60 @@ func (siw *ServerInterfaceWrapper) SummarizeSource(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// SaveClientSummary operation middleware
+func (siw *ServerInterfaceWrapper) SaveClientSummary(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SaveClientSummaryParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveClientSummary(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetUsageToday operation middleware
 func (siw *ServerInterfaceWrapper) GetUsageToday(w http.ResponseWriter, r *http.Request) {
 
@@ -2924,6 +3358,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/usage/today", wrapper.GetUsageToday)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/config", wrapper.GetAppConfig)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/generation-context", wrapper.GetGenerationContext)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/outputs/client", wrapper.SaveClientOutput)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/sources/{id}/summary/client", wrapper.SaveClientSummary)
 	})
 
 	return r

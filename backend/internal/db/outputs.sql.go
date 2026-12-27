@@ -139,6 +139,25 @@ func (q *Queries) ListOutputsByNotebook(ctx context.Context, notebookID pgtype.U
 	return items, nil
 }
 
+const maxOutputVersion = `-- name: MaxOutputVersion :one
+SELECT COALESCE(MAX(version), 0)::int AS max_version
+FROM outputs
+WHERE notebook_id = $1 AND kind = $2
+`
+
+type MaxOutputVersionParams struct {
+	NotebookID pgtype.UUID `json:"notebook_id"`
+	Kind       string      `json:"kind"`
+}
+
+// Next version for a kind in a notebook (versions coexist, plan F7).
+func (q *Queries) MaxOutputVersion(ctx context.Context, arg MaxOutputVersionParams) (int32, error) {
+	row := q.db.QueryRow(ctx, maxOutputVersion, arg.NotebookID, arg.Kind)
+	var max_version int32
+	err := row.Scan(&max_version)
+	return max_version, err
+}
+
 const updateOutput = `-- name: UpdateOutput :one
 UPDATE outputs
 SET title      = $2,

@@ -397,9 +397,10 @@ func (s *Service) Summarize(ctx context.Context, sourceID, userID pgtype.UUID) e
 	}
 	topics, _ := json.Marshal(summary.KeyTopics)
 	_, err = s.Store.SetSourceSummary(ctx, db.SetSourceSummaryParams{
-		ID:        src.ID,
-		Summary:   pgtype.Text{String: summary.Summary, Valid: true},
-		KeyTopics: topics,
+		ID:           src.ID,
+		Summary:      pgtype.Text{String: summary.Summary, Valid: true},
+		KeyTopics:    topics,
+		SummaryModel: pgtype.Text{String: model, Valid: model != ""},
 	})
 	return err
 }

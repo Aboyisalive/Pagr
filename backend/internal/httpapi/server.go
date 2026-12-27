@@ -126,6 +126,7 @@ type Server struct {
 	sessionTTL     time.Duration
 	limiter        *auth.AuthLimiter
 	connSvc        connectionService
+	chatgptEnabled bool
 	baseURL        string
 	blobs          blobstore.BlobStore
 	enqueuer       IngestEnqueuer
@@ -213,6 +214,7 @@ func NewServer(opts Options) *Server {
 		sessionTTL:     ttl,
 		limiter:        limiter,
 		connSvc:        connSvc,
+		chatgptEnabled: opts.ChatGPTEnabled,
 		baseURL:        strings.TrimSuffix(opts.BaseURL, "/"),
 		blobs:          opts.Blobs,
 		enqueuer:       opts.Enqueuer,

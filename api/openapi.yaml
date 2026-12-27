@@ -1021,6 +1021,153 @@ paths:
                 $ref: "#/components/schemas/UsageTodayResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /api/v1/config:
+    get:
+      operationId: getAppConfig
+      summary: Feature flags for the signed-in UI (plan 6.2)
+      description: >-
+        One name for the ChatGPT flag: chatgpt_sign_in is
+        "coming_soon" while PAGR_CHATGPT_SIWC_ENABLED is off (hosted
+        approval pending) and "preview" when the deployment enables
+        it. The UI shows Coming soon / Preview badges from this.
+      tags:
+        - providers
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Feature flags.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfig"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/notebooks/{id}/generation-context:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    get:
+      operationId: getGenerationContext
+      summary: Source text in sections for on-device generation (plan 6.1)
+      description: >-
+        Chunks from ready, enabled sources (optionally restricted to
+        source_ids), each section trimmed to about 500 tokens and the
+        whole context capped by max_tokens, with the citation map
+        resolving each [n] marker. No provider is called; generation
+        happens in the browser. Requires the generate role.
+      tags:
+        - generation
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: source_ids
+          in: query
+          required: false
+          description: Comma-separated source UUIDs; omit for every enabled ready source.
+          schema:
+            type: string
+        - name: max_tokens
+          in: query
+          required: false
+          description: Approximate token cap for the whole context (default 1800, max 8000).
+          schema:
+            type: integer
+            format: int32
+            minimum: 100
+            maximum: 8000
+      responses:
+        "200":
+          description: Sections plus citation map.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerationContext"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/notebooks/{id}/outputs/client:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    post:
+      operationId: saveClientOutput
+      summary: Save an output generated in the browser (plan 6.1)
+      description: >-
+        On-device and local-endpoint generation runs in the browser;
+        this persists the finished output (status ready, version
+        counts up per kind so versions coexist). Citation chunk ids
+        in the payload must belong to this notebook. No provider is
+        called. Requires the generate role.
+      tags:
+        - generation
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientOutputRequest"
+      responses:
+        "201":
+          description: The saved output.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotebookOutput"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/sources/{id}/summary/client:
+    parameters:
+      - $ref: "#/components/parameters/SourceID"
+    post:
+      operationId: saveClientSummary
+      summary: Save a source summary generated in the browser (plan 6.1)
+      description: >-
+        Persists summary, key topics and the model that produced
+        them. No provider is called. Requires the generate role and
+        a ready source.
+      tags:
+        - sources
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientSummaryRequest"
+      responses:
+        "200":
+          description: The source with its new summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Source"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 components:
   securitySchemes:
     sessionCookie:
@@ -1550,6 +1697,10 @@ components:
         summary:
           type: string
           nullable: true
+        summary_model:
+          type: string
+          nullable: true
+          description: Model that produced the summary, when known.
         key_topics:
           type: array
           items:
@@ -1974,3 +2125,210 @@ components:
           $ref: "#/components/schemas/Message"
         assistant_message:
           $ref: "#/components/schemas/Message"
+
+    AppConfig:
+      type: object
+      additionalProperties: false
+      required:
+        - chatgpt_sign_in
+        - openrouter_sign_in
+        - meta
+        - on_device
+        - advanced_endpoints
+      properties:
+        chatgpt_sign_in:
+          type: string
+          enum:
+            - coming_soon
+            - preview
+        openrouter_sign_in:
+          type: boolean
+        meta:
+          type: string
+          enum:
+            - preview
+        on_device:
+          type: boolean
+        advanced_endpoints:
+          type: boolean
+    GenerationSection:
+      type: object
+      additionalProperties: false
+      required:
+        - n
+        - chunk_id
+        - source_id
+        - source_title
+        - text
+        - char_start
+        - char_end
+      properties:
+        n:
+          type: integer
+          format: int32
+          description: The [n] citation marker for this section.
+        chunk_id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+          format: uuid
+        source_title:
+          type: string
+        page:
+          type: integer
+          format: int32
+          nullable: true
+        text:
+          type: string
+        char_start:
+          type: integer
+          format: int32
+        char_end:
+          type: integer
+          format: int32
+    GenerationContext:
+      type: object
+      additionalProperties: false
+      required:
+        - sections
+        - citations
+        - approx_tokens
+      properties:
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/GenerationSection"
+        citations:
+          $ref: "#/components/schemas/CitationMap"
+        approx_tokens:
+          type: integer
+          format: int32
+    OutputPayload:
+      type: object
+      additionalProperties: false
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 100000
+        citations:
+          type: array
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/Citation"
+    ClientOutputRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - title
+        - payload
+      properties:
+        kind:
+          type: string
+          enum:
+            - summary
+            - study_guide
+            - faq
+            - briefing
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        language:
+          type: string
+          maxLength: 35
+        payload:
+          $ref: "#/components/schemas/OutputPayload"
+        source_ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+        model:
+          type: string
+          maxLength: 200
+          description: On-device or local-endpoint model id that produced the output.
+    NotebookOutput:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - notebook_id
+        - kind
+        - title
+        - language
+        - payload
+        - source_ids
+        - version
+        - status
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        notebook_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+            - summary
+            - study_guide
+            - faq
+            - briefing
+        title:
+          type: string
+        language:
+          type: string
+        payload:
+          $ref: "#/components/schemas/OutputPayload"
+        source_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        model:
+          type: string
+          nullable: true
+        version:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+            - queued
+            - running
+            - ready
+            - failed
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ClientSummaryRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - summary
+        - key_topics
+      properties:
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        key_topics:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 200
+        model:
+          type: string
+          maxLength: 200

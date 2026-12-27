@@ -168,6 +168,69 @@ func (q *Queries) ListChunksBySource(ctx context.Context, sourceID pgtype.UUID) 
 	return items, nil
 }
 
+const listGenerationChunks = `-- name: ListGenerationChunks :many
+SELECT c.id, c.source_id, s.title AS source_title, c.position, c.text,
+       c.page, c.char_start, c.char_end
+FROM chunks c
+JOIN sources s ON s.id = c.source_id
+WHERE s.notebook_id = $1
+  AND s.enabled
+  AND s.status = 'ready'
+  AND (COALESCE(cardinality($2::uuid[]), 0) = 0
+       OR c.source_id = ANY($2::uuid[]))
+ORDER BY s.created_at, c.source_id, c.position
+LIMIT $3
+`
+
+type ListGenerationChunksParams struct {
+	NotebookID pgtype.UUID   `json:"notebook_id"`
+	SourceIds  []pgtype.UUID `json:"source_ids"`
+	LimitCount int32         `json:"limit_count"`
+}
+
+type ListGenerationChunksRow struct {
+	ID          pgtype.UUID `json:"id"`
+	SourceID    pgtype.UUID `json:"source_id"`
+	SourceTitle string      `json:"source_title"`
+	Position    int32       `json:"position"`
+	Text        string      `json:"text"`
+	Page        pgtype.Int4 `json:"page"`
+	CharStart   int32       `json:"char_start"`
+	CharEnd     int32       `json:"char_end"`
+}
+
+// Plan 6.1 generation context: chunks of ready, enabled sources in one
+// notebook (empty source_ids means every such source), in reading
+// order. The handler caps tokens; this only bounds the row count.
+func (q *Queries) ListGenerationChunks(ctx context.Context, arg ListGenerationChunksParams) ([]ListGenerationChunksRow, error) {
+	rows, err := q.db.Query(ctx, listGenerationChunks, arg.NotebookID, arg.SourceIds, arg.LimitCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGenerationChunksRow
+	for rows.Next() {
+		var i ListGenerationChunksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceID,
+			&i.SourceTitle,
+			&i.Position,
+			&i.Text,
+			&i.Page,
+			&i.CharStart,
+			&i.CharEnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchChunksByFullText = `-- name: SearchChunksByFullText :many
 SELECT c.id, c.source_id, s.title AS source_title, c.position, c.text,
        c.page, c.char_start, c.char_end,
