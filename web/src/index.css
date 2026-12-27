@@ -115,14 +115,40 @@
   font-size: 0.72rem; font-weight: 700; vertical-align: super;
 }
 .highlight-mark { background: rgb(200 16 46 / 0.4); color: inherit; border-radius: 0.2rem; padding: 0 0.15rem; }
-/* Vertical page-flip: rotate around top edge like a notebook page. */
-.flip-section {
-  opacity: 0; transform: perspective(1400px) rotateX(14deg) translateY(28px);
-  transform-origin: 50% 0; transition: opacity 700ms ease, transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform, opacity;
+/* Vertical page-flip, scrubbed by scroll in FlipSection: the inner
+   page rotates around its top edge entering, bottom edge leaving,
+   with a shade that deepens with the angle. */
+.flip-section { perspective: 1200px; }
+.flip-inner { position: relative; will-change: transform; backface-visibility: hidden; }
+.flip-inner::after {
+  content: ""; position: absolute; inset: -0.5rem; pointer-events: none;
+  border-radius: 1.5rem; background: rgb(0 0 0 / var(--flip-shade, 0));
 }
-.flip-section.flip-shown { opacity: 1; transform: perspective(1400px) rotateX(0deg) translateY(0); }
 @media (prefers-reduced-motion: reduce) {
-  .flip-section { opacity: 1; transform: none; transition: none; }
+  .flip-inner { transform: none !important; }
+  .flip-inner::after { display: none; }
   .spotlight-card::before { transition: none; }
+}
+/* Feature carousel (section-04 slot). */
+.carousel-stage {
+  display: flex; align-items: center; justify-content: center;
+  padding: 2rem 1.25rem; min-height: 22rem;
+  background:
+    radial-gradient(26rem 18rem at 70% 20%, rgb(200 16 46 / 0.32), transparent 65%),
+    radial-gradient(20rem 14rem at 15% 90%, rgb(237 234 230 / 0.10), transparent 60%);
+}
+.carousel-slide { width: 100%; animation: carousel-in 560ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes carousel-in {
+  from { opacity: 0; transform: perspective(1000px) rotateX(10deg) translateY(26px); }
+  to { opacity: 1; transform: perspective(1000px) rotateX(0deg) translateY(0); }
+}
+.carousel-tab { position: relative; overflow: hidden; }
+.carousel-progress {
+  position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
+  background: var(--primary); transform-origin: 0 50%;
+  animation: carousel-progress 5200ms linear forwards;
+}
+@keyframes carousel-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .carousel-slide, .carousel-progress { animation: none; }
 }

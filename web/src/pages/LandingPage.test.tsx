@@ -18,6 +18,8 @@ describe("LandingPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Cited answers" })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /start free/i })[0]).toHaveAttribute("href", "/sign-up");
+    expect(screen.getByRole("region", { name: "PaGR features" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /highlight and ask/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   });
 });

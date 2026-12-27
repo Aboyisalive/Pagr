@@ -15,6 +15,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
+import { FeatureCarousel } from "@/components/FeatureCarousel";
 import { FlipSection } from "@/components/FlipSection";
 import { Logo } from "@/components/Logo";
 import { SpotlightCard } from "@/components/SpotlightCard";
@@ -151,7 +152,12 @@ export function LandingPage() {
           </div>
         </FlipSection>
 
-        {/* How it works — the section-04 slot in the page flow */}
+        {/* Feature carousel — section 04 from the Gemini Notebook base */}
+        <FlipSection className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
+          <FeatureCarousel />
+        </FlipSection>
+
+        {/* How it works */}
         <FlipSection id="how" className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
           <div className="glass-strong rounded-3xl p-6 sm:p-10">
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.howTitle")}</h2>
