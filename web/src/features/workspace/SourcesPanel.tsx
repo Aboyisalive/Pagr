@@ -15,6 +15,8 @@ import {
   Trash2,
   Type,
   MonitorPlay,
+  BookOpen,
+  Sparkles,
 } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,9 +30,11 @@ import {
   listSources,
   setSourceEnabled,
   sourcesQueryKey,
+  summarizeSource,
   type Source,
   type SourceType,
 } from "@/lib/api/sources";
+import { cachePdf, forgetPdf } from "@/lib/pdfCache";
 import { cn } from "@/lib/utils";
 
 const TYPE_ICONS = {
@@ -75,24 +79,41 @@ function StatusChip({ source }: { source: Source }) {
 export function SourcesPanel({
   notebookId,
   highlightedSourceId,
+  onOpenSource,
 }: {
   notebookId: string;
   highlightedSourceId?: string;
+  onOpenSource?: (source: Source) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const ids = useId();
 
+  // Sources with a summary job in flight (plan 5.2: only ever from
+  // the button, never automatically on add). Poll until the summary
+  // lands on the source row, giving up after two minutes.
+  const [summarizing, setSummarizing] = useState<Record<string, number>>({});
+
   const sources = useQuery({
     queryKey: sourcesQueryKey(notebookId),
     queryFn: () => listSources(notebookId),
-    // Ingestion is async: poll while anything is queued/processing.
-    refetchInterval: (query) =>
-      query.state.data?.some(
-        (s) => s.status === "queued" || s.status === "processing",
-      )
-        ? 2500
-        : false,
+    // Ingestion is async: poll while anything is queued/processing,
+    // and while a requested summary has not landed yet.
+    refetchInterval: (query) => {
+      const data = query.state.data ?? [];
+      if (
+        data.some((s) => s.status === "queued" || s.status === "processing")
+      ) {
+        return 2500;
+      }
+      const waiting = data.some(
+        (s) =>
+          summarizing[s.id] !== undefined &&
+          !s.summary &&
+          Date.now() - summarizing[s.id] < 120_000,
+      );
+      return waiting ? 3000 : false;
+    },
   });
 
   const [adding, setAdding] = useState(false);
@@ -110,7 +131,10 @@ export function SourcesPanel({
   const addMutation = useMutation({
     mutationFn: () =>
       addSource(notebookId, { type, title, url, text, file }),
-    onSuccess: async () => {
+    onSuccess: async (source) => {
+      // Keep the uploaded PDF on this device for the PDF.js viewer
+      // until the server can serve the original file (lib/pdfCache).
+      if (file && type === "pdf") void cachePdf(source.id, file);
       setAdding(false);
       setTitle("");
       setUrl("");
@@ -130,9 +154,27 @@ export function SourcesPanel({
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteSource(id),
+    mutationFn: async (id: string) => {
+      await deleteSource(id);
+      void forgetPdf(id);
+    },
     onSuccess: invalidate,
     onError: () => setActionError(t("workspace.deleteSourceFailed")),
+  });
+
+  const summarizeMutation = useMutation({
+    mutationFn: (id: string) => summarizeSource(id),
+    onMutate: (id) =>
+      setSummarizing((prev) => ({ ...prev, [id]: Date.now() })),
+    onSuccess: invalidate,
+    onError: (_error, id) => {
+      setSummarizing((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setActionError(t("workspace.summaryFailed"));
+    },
   });
 
   function onAdd(event: FormEvent<HTMLFormElement>) {
@@ -333,13 +375,33 @@ export function SourcesPanel({
                         <p className="mt-1.5 text-xs text-destructive-text">{source.error}</p>
                       ) : null}
                       {source.summary ? (
-                        <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
-                          {source.summary}
-                        </p>
+                        <div className="mt-2">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            {t("workspace.summaryLabel")}
+                          </p>
+                          <p className="mt-0.5 line-clamp-4 text-xs leading-relaxed text-muted-foreground">
+                            {source.summary}
+                          </p>
+                          {source.key_topics.length > 0 ? (
+                            <p
+                              aria-label={t("workspace.keyTopicsLabel")}
+                              className="mt-1.5 flex flex-wrap gap-1"
+                            >
+                              {source.key_topics.map((topic) => (
+                                <span
+                                  key={topic}
+                                  className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground"
+                                >
+                                  {topic}
+                                </span>
+                              ))}
+                            </p>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>
                   </div>
-                  <div className="mt-2.5 flex items-center gap-1">
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1">
                     <button
                       type="button"
                       role="switch"
@@ -363,6 +425,56 @@ export function SourcesPanel({
                         )}
                       />
                     </button>
+                    {source.status === "ready" && onOpenSource ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        aria-label={t("workspace.openSourceViewer", {
+                          title: source.title,
+                        })}
+                        onClick={() => onOpenSource(source)}
+                      >
+                        <BookOpen aria-hidden="true" />
+                        {t("workspace.open")}
+                      </Button>
+                    ) : null}
+                    {source.status === "ready" ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={
+                          summarizeMutation.isPending ||
+                          (summarizing[source.id] !== undefined &&
+                            !source.summary)
+                        }
+                        aria-busy={
+                          summarizing[source.id] !== undefined &&
+                          !source.summary
+                        }
+                        onClick={() => {
+                          setActionError(undefined);
+                          summarizeMutation.mutate(source.id);
+                        }}
+                      >
+                        {summarizing[source.id] !== undefined &&
+                        !source.summary ? (
+                          <Loader2
+                            aria-hidden="true"
+                            className="animate-spin"
+                          />
+                        ) : (
+                          <Sparkles aria-hidden="true" />
+                        )}
+                        {summarizing[source.id] !== undefined &&
+                        !source.summary
+                          ? t("workspace.generatingSummary")
+                          : source.summary
+                            ? t("workspace.regenerateSummary")
+                            : t("workspace.generateSummary")}
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
                       variant="ghost"

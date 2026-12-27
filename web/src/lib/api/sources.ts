@@ -88,3 +88,57 @@ export async function deleteSource(id: string): Promise<void> {
     }),
   );
 }
+
+export type SourceContent =
+  components["schemas"]["SourceContentResponse"];
+
+/** Extracted text per page (real endpoint) for the reader view. */
+export async function getSourceContent(
+  id: string,
+): Promise<SourceContent> {
+  return unwrap(
+    await api.GET("/api/v1/sources/{id}/content", {
+      params: { path: { id } },
+    }),
+  );
+}
+
+/**
+ * Queue a per-source summary + key topics (real endpoint, plan 5.2).
+ * Nothing is summarised automatically when a source is added; this
+ * runs only from the source's "Generate summary" button. The result
+ * lands on the source row (`summary`, `key_topics`), so callers poll
+ * the source list until `summary` appears.
+ */
+export async function summarizeSource(id: string): Promise<Source> {
+  return unwrap(
+    await api.POST("/api/v1/sources/{id}/summarize", {
+      params: { ...csrf, path: { id } },
+    }),
+  );
+}
+
+/**
+ * Original PDF bytes for the PDF.js viewer.
+ *
+ * GAP (flagged): `GET /sources/{id}/file` is not in
+ * api/openapi.yaml yet. This probes it and returns undefined on any
+ * failure, so the viewer falls back to the on-device upload cache
+ * (lib/pdfCache) and then the extracted-text reader. When the
+ * endpoint lands, this starts working with no UI change.
+ */
+export async function fetchSourcePdf(
+  id: string,
+): Promise<Blob | undefined> {
+  try {
+    const response = await fetch(
+      `/api/v1/sources/${encodeURIComponent(id)}/file`,
+      { credentials: "include" },
+    );
+    if (!response.ok) return undefined;
+    const blob = await response.blob();
+    return blob.type.includes("pdf") || blob.size > 0 ? blob : undefined;
+  } catch {
+    return undefined;
+  }
+}

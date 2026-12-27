@@ -437,6 +437,7 @@ export const en = {
     formatUndo: "Undo",
     formatRedo: "Redo",
     openSourceViewer: "Open {{title}}",
+    open: "Open",
     closeViewer: "Close viewer",
     viewerLoading: "Opening source…",
     viewerLoadFailed: "We couldn't open this source.",

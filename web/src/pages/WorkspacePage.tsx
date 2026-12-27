@@ -17,6 +17,10 @@ import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/features/workspace/ChatPanel";
 import { NotesPanel } from "@/features/workspace/NotesPanel";
+import {
+  SourceViewer,
+  type ViewerSelection,
+} from "@/features/workspace/SourceViewer";
 import { SourcesPanel } from "@/features/workspace/SourcesPanel";
 import {
   connectionsQueryKey,
@@ -58,6 +62,12 @@ export function WorkspacePage() {
     string | undefined
   >();
   const [focusNoteId, setFocusNoteId] = useState<string | undefined>();
+  const [viewer, setViewer] = useState<
+    { sourceId: string; citation?: Citation } | undefined
+  >();
+  const [pendingSelection, setPendingSelection] = useState<
+    ViewerSelection | undefined
+  >();
   const queryClient = useQueryClient();
   const selectedConnectionId = useUiStore((s) => s.selectedConnectionId);
   const selectedModel = useUiStore((s) => s.selectedModel);
@@ -89,10 +99,14 @@ export function WorkspacePage() {
     [sources.data],
   );
 
-  function showSource(sourceId: string) {
-    setHighlightedSourceId(sourceId);
-    setTab("sources");
+  function openCitation(citation: Citation) {
+    setHighlightedSourceId(citation.source_id);
+    setViewer({ sourceId: citation.source_id, citation });
   }
+
+  const viewerSource = viewer
+    ? sources.data?.find((source) => source.id === viewer.sourceId)
+    : undefined;
 
   async function saveToNote(input: {
     content: string;
@@ -183,6 +197,9 @@ export function WorkspacePage() {
               <SourcesPanel
                 notebookId={id}
                 highlightedSourceId={highlightedSourceId}
+                onOpenSource={(source) =>
+                  setViewer({ sourceId: source.id })
+                }
               />
             </div>
 
@@ -191,8 +208,10 @@ export function WorkspacePage() {
                 notebookId={id}
                 enabledSourceIds={enabledSourceIds}
                 usable={usable}
-                onShowSource={showSource}
+                onShowSource={openCitation}
                 onSaveToNote={saveToNote}
+                pendingSelection={pendingSelection}
+                onClearSelection={() => setPendingSelection(undefined)}
               />
             </div>
 
@@ -254,6 +273,23 @@ export function WorkspacePage() {
           </nav>
         </>
       )}
+
+      {viewer && viewerSource ? (
+        <SourceViewer
+          source={viewerSource}
+          citation={viewer.citation}
+          onClose={() => setViewer(undefined)}
+          onAsk={(selection) => {
+            setPendingSelection(selection);
+            setViewer(undefined);
+            setTab("chat");
+          }}
+          onSaveToNote={async ({ content, title }) => {
+            setViewer(undefined);
+            await saveToNote({ content, title, citations: [] });
+          }}
+        />
+      ) : null}
     </AppShell>
   );
 }

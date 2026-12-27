@@ -29,13 +29,30 @@ export async function listChats(notebookId: string): Promise<Chat[]> {
   return data.items;
 }
 
-export async function createChat(notebookId: string): Promise<Chat> {
+export async function createChat(
+  notebookId: string,
+  title?: string,
+): Promise<Chat> {
   return unwrap(
     await api.POST("/api/v1/notebooks/{id}/chats", {
       params: { ...csrf, path: { id: notebookId } },
-      body: {},
+      body: title ? { title } : {},
     }),
   );
+}
+
+export async function deleteChat(id: string): Promise<void> {
+  unwrap(
+    await api.DELETE("/api/v1/chats/{id}", {
+      params: { ...csrf, path: { id } },
+    }),
+  );
+}
+
+/** A passage selected in the source viewer (specific replying). */
+export interface ChatSelection {
+  text: string;
+  source_id?: string;
 }
 
 export async function listMessages(chatId: string): Promise<Message[]> {
@@ -156,6 +173,7 @@ export async function streamChatMessage(
     sourceIds?: string[];
     connectionId?: string;
     model?: string;
+    selection?: ChatSelection;
   },
   handlers: ChatStreamHandlers,
   signal: AbortSignal,
@@ -178,6 +196,7 @@ export async function streamChatMessage(
           ? { connection_id: input.connectionId }
           : {}),
         ...(input.model ? { model: input.model } : {}),
+        ...(input.selection ? { selection: input.selection } : {}),
       }),
       signal,
     },

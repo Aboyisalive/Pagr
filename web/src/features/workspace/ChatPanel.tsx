@@ -9,7 +9,9 @@ import {
   ArrowUp,
   Loader2,
   NotebookPen,
+  Quote,
   Square,
+  X,
 } from "lucide-react";
 import {
   useEffect,
@@ -52,7 +54,7 @@ interface LocalMessage {
 function renderCited(
   content: string,
   citations: Citation[],
-  onShowSource: (sourceId: string) => void,
+  onShowSource: (citation: Citation) => void,
   citationLabel: (n: number, title: string) => string,
 ): ReactNode[] {
   const byN = new Map(citations.map((c) => [c.n, c]));
@@ -66,7 +68,7 @@ function renderCited(
         type="button"
         className="citation-chip mx-0.5"
         aria-label={citationLabel(citation.n, citation.source_title)}
-        onClick={() => onShowSource(citation.source_id)}
+        onClick={() => onShowSource(citation)}
       >
         {citation.n}
       </button>
@@ -92,7 +94,7 @@ function MessageView({
   error?: string;
   pending?: boolean;
   messageId?: string;
-  onShowSource: (sourceId: string) => void;
+  onShowSource: (citation: Citation) => void;
   onSaveToNote?: (input: {
     content: string;
     citations: Citation[];
@@ -179,8 +181,8 @@ function MessageView({
               <li key={`${citation.n}-${citation.chunk_id}`}>
                 <button
                   type="button"
-                  onClick={() => onShowSource(citation.source_id)}
-                  aria-label={t("workspace.openSource", {
+                  onClick={() => onShowSource(citation)}
+                  aria-label={t("workspace.openSourceViewer", {
                     title: citation.source_title,
                   })}
                   className="flex w-full items-start gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-muted"
@@ -215,11 +217,15 @@ export function ChatPanel({
   usable,
   onShowSource,
   onSaveToNote,
+  pendingSelection,
+  onClearSelection,
 }: {
   notebookId: string;
   enabledSourceIds: string[];
   usable?: { connection: ProviderConnection; model: string };
-  onShowSource: (sourceId: string) => void;
+  onShowSource: (citation: Citation) => void;
+  pendingSelection?: { text: string; sourceId: string; sourceTitle: string };
+  onClearSelection?: () => void;
   onSaveToNote?: (input: {
     content: string;
     citations: Citation[];
@@ -234,6 +240,11 @@ export function ChatPanel({
   const [streaming, setStreaming] = useState(false);
   const [banner, setBanner] = useState<string | undefined>();
   const abortRef = useRef<AbortController | undefined>(undefined);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (pendingSelection) composerRef.current?.focus();
+  }, [pendingSelection]);
   const endRef = useRef<HTMLDivElement>(null);
 
   const chats = useQuery({
@@ -304,6 +315,9 @@ export function ChatPanel({
           sourceIds: enabledSourceIds,
           connectionId: usable?.connection.id,
           model: usable?.model,
+          selection: pendingSelection
+            ? { text: pendingSelection.text, source_id: pendingSelection.sourceId }
+            : undefined,
         },
         {
           onToken: (text) =>
@@ -358,6 +372,7 @@ export function ChatPanel({
     const content = draft.trim();
     if (!content || streaming || !usable) return;
     setDraft("");
+    onClearSelection?.();
     void send(content);
   }
 
@@ -439,6 +454,25 @@ export function ChatPanel({
         onSubmit={onSubmit}
         className="mx-auto w-full max-w-3xl pb-1"
       >
+        {pendingSelection ? (
+          <div className="mb-2 flex items-start gap-2 rounded-2xl bg-secondary px-3 py-2 text-secondary-foreground">
+            <Quote aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <p className="min-w-0 flex-1 text-xs leading-relaxed">
+              <span className="font-semibold">
+                {t("workspace.askAboutSelection")} · {pendingSelection.sourceTitle}
+              </span>
+              <span className="mt-0.5 line-clamp-2 block">{pendingSelection.text}</span>
+            </p>
+            <button
+              type="button"
+              aria-label={t("workspace.clearSelection")}
+              onClick={onClearSelection}
+              className="flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-muted"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+        ) : null}
         <p className="px-2 pb-1.5 text-xs text-muted-foreground" aria-live="polite">
           {enabledSourceIds.length > 0
             ? t("workspace.selectedSources", {
@@ -457,6 +491,7 @@ export function ChatPanel({
             {t("workspace.chat")}
           </label>
           <textarea
+            ref={composerRef}
             id={`${ids}-composer`}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
