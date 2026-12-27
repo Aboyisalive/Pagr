@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { Suspense, lazy, useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { disableGuestTesting } from "@/lib/guest";
@@ -9,19 +9,19 @@ import { disableGuestTesting } from "@/lib/guest";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { meQueryKey, signIn, signUp } from "@/lib/api/auth";
 import { ApiProblemError, type User } from "@/lib/api/client";
 
 export type AuthMode = "sign-in" | "sign-up";
+
+// Landing tunnel, confined to the desktop visual half.
+const TunnelCanvas = lazy(() =>
+  import("@/components/landing/TunnelCanvas").then((m) => ({
+    default: m.TunnelCanvas,
+  })),
+);
 
 interface FieldErrors {
   email?: string;
@@ -46,6 +46,15 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [displayName, setDisplayName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   const isSignUp = mode === "sign-up";
 
@@ -103,24 +112,96 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const passwordHintId = `${ids}-password-hint`;
 
   return (
-    <div className="landing relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-6 sm:justify-center sm:py-10">
-      <header className="flex items-center justify-between">
-        <Logo />
-        <ThemeToggle />
-      </header>
+    <div className="landing relative min-h-dvh overflow-hidden">
+      <div className="landing-glow" aria-hidden="true" />
+      <div className="relative z-10 mx-auto grid min-h-dvh w-full max-w-6xl lg:grid-cols-2">
+        {/* Desktop brand panel — landing design language */}
+        <aside className="auth-visual relative hidden flex-col justify-between overflow-hidden p-12 lg:flex">
+          {isDesktop ? (
+            <Suspense fallback={null}>
+              <TunnelCanvas />
+            </Suspense>
+          ) : null}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(42rem_28rem_at_25%_15%,rgb(200_16_46/0.28),transparent_65%),radial-gradient(30rem_22rem_at_85%_85%,rgb(200_16_46/0.18),transparent_65%),radial-gradient(rgb(237_234_230/0.13)_1px,transparent_1px)] [background-size:auto,auto,22px_22px]"
+          />
+          <div className="relative z-10 flex items-center justify-between">
+            <span aria-hidden="true">
+              <Logo />
+            </span>
+            <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+              {t("auth.panelLabel")}
+            </span>
+          </div>
+          <div className="relative z-10">
+            <p className="font-mono text-xs uppercase tracking-[0.25em] text-primary">
+              {isSignUp ? t("auth.signUpKicker") : t("auth.signInKicker")}
+            </p>
+            <h1 className="mt-4 text-5xl font-semibold leading-[1.05] tracking-tight">
+              {t("auth.headlineLead")}{" "}
+              <span className="serif-accent text-primary">
+                {t("auth.headlineAccent")}
+              </span>
+            </h1>
+            <p className="mt-5 max-w-md text-base text-muted-foreground">
+              {t("auth.panelBody")}
+            </p>
+            <ul className="mt-8 space-y-2.5 font-mono text-xs uppercase tracking-wider text-muted-foreground">
+              <li>{t("auth.panelPoint1")}</li>
+              <li>{t("auth.panelPoint2")}</li>
+              <li>{t("auth.panelPoint3")}</li>
+            </ul>
+            <div className="glass-strong mt-10 max-w-md rounded-2xl p-5">
+              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+                {t("auth.mockLabel")}
+              </p>
+              <p className="mt-2.5 text-sm leading-relaxed">
+                {t("auth.mockAnswer")}{" "}
+                <span className="rounded bg-primary px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary-foreground">
+                  [1]
+                </span>
+              </p>
+              <p className="mt-3 font-mono text-[11px] text-muted-foreground">
+                {t("auth.mockSource")}
+              </p>
+            </div>
+          </div>
+          <p className="relative z-10 font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+            {t("auth.panelFooter")}
+          </p>
+        </aside>
 
-      <main className="mt-8 sm:mt-10">
-        <Card>
-          <CardHeader>
-            <CardTitle>
+        <main className="flex flex-col px-4 py-6 sm:px-8 lg:justify-center lg:py-12 lg:pr-12">
+          <header className="flex items-center justify-between lg:hidden">
+            <Logo />
+            <ThemeToggle />
+          </header>
+          <div className="hidden justify-end lg:flex">
+            <ThemeToggle />
+          </div>
+
+          {/* Mobile hero */}
+          <div className="mt-10 lg:hidden">
+            <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-primary">
+              {isSignUp ? t("auth.signUpKicker") : t("auth.signInKicker")}
+            </p>
+            <h1 className="mt-3 text-4xl font-semibold leading-[1.05] tracking-tight">
+              {t("auth.headlineLead")}{" "}
+              <span className="serif-accent text-primary">
+                {t("auth.headlineAccent")}
+              </span>
+            </h1>
+          </div>
+
+          <div className="glass-strong mt-8 rounded-3xl p-6 sm:p-8 lg:mt-6">
+            <h2 className="text-2xl font-semibold tracking-tight">
               {isSignUp ? t("auth.signUpTitle") : t("auth.signInTitle")}
-            </CardTitle>
-            <CardDescription>
+            </h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
               {isSignUp ? t("auth.signUpSubtitle") : t("auth.signInSubtitle")}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={onSubmit} noValidate className="space-y-5">
+            </p>
+            <form onSubmit={onSubmit} noValidate className="mt-6 space-y-5">
               {formError ? (
                 <div
                   role="alert"
@@ -259,10 +340,9 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                     : t("auth.signIn")}
               </Button>
             </form>
-          </CardContent>
-        </Card>
+          </div>
 
-        <p className="mt-6 text-center text-sm text-muted-foreground">
+          <p className="mt-6 text-center text-sm text-muted-foreground lg:text-left">
           {isSignUp ? t("auth.haveAccount") : t("auth.noAccount")}{" "}
           <Link
             to={isSignUp ? "/sign-in" : "/sign-up"}
@@ -270,8 +350,9 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           >
             {isSignUp ? t("auth.signIn") : t("auth.createAccount")}
           </Link>
-        </p>
-      </main>
+          </p>
+        </main>
+      </div>
     </div>
   );
 }

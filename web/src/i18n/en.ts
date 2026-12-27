@@ -6,6 +6,21 @@ export const en = {
     tagline: "Your study and research notebook",
   },
   auth: {
+    panelLabel: "Open source",
+    signInKicker: "Welcome back",
+    signUpKicker: "Get started",
+    headlineLead: "Every answer,",
+    headlineAccent: "cited.",
+    panelBody:
+      "Turn your sources into a notebook that answers with receipts — on your model, at your cost.",
+    panelPoint1: "01 — Cited answers",
+    panelPoint2: "02 — Your model, your key",
+    panelPoint3: "03 — Notes that stay yours",
+    panelFooter: "PaGR — study, with sources",
+    mockLabel: "From your sources",
+    mockAnswer:
+      "Photosynthesis stores light energy as chemical energy in glucose.",
+    mockSource: "[1] Biology notes — p. 14",
     signInTitle: "Sign in",
     signInSubtitle: "Welcome back to PaGR.",
     signUpTitle: "Create your account",
@@ -594,6 +609,21 @@ export const en = {
   connect2: {
     comingSoon: "Coming soon",
     preview: "Preview",
+    panelLabel: "Open source",
+    signInKicker: "Welcome back",
+    signUpKicker: "Get started",
+    headlineLead: "Every answer,",
+    headlineAccent: "cited.",
+    panelBody:
+      "Turn your sources into a notebook that answers with receipts — on your model, at your cost.",
+    panelPoint1: "01 — Cited answers",
+    panelPoint2: "02 — Your model, your key",
+    panelPoint3: "03 — Notes that stay yours",
+    panelFooter: "PaGR — study, with sources",
+    mockLabel: "From your sources",
+    mockAnswer:
+      "Photosynthesis stores light energy as chemical energy in glucose.",
+    mockSource: "[1] Biology notes — p. 14",
     signInTitle: "Sign in",
     chatgpt: "Continue with ChatGPT",
     chatgptBody: "Uses your ChatGPT plan. PaGR can't see your ChatGPT chats.",
