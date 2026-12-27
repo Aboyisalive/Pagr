@@ -9,8 +9,8 @@ export const en = {
     panelLabel: "Open source",
     signInKicker: "Welcome back",
     signUpKicker: "Get started",
-    headlineLead: "Every answer,",
-    headlineAccent: "cited.",
+    headlineLead: "Your source,",
+    headlineAccent: "cited",
     panelBody:
       "Turn your sources into a notebook that answers with receipts — on your model, at your cost.",
     panelPoint1: "01 — Cited answers",
