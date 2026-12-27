@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import "@/i18n";
+import { NotebookListPage } from "./NotebookListPage";
+
+const user = {
+  id: "00000000-0000-4000-8000-000000000001",
+  email: "ada@example.com",
+  display_name: "Ada",
+  ui_language: "en",
+  created_at: "2026-12-27T00:00:00Z",
+  updated_at: "2026-12-27T00:00:00Z",
+};
+
+const notebook = {
+  id: "00000000-0000-4000-8000-000000000002",
+  owner_id: user.id,
+  title: "Biology",
+  instructions: "",
+  output_language: "en",
+  access_mode: "invite_only",
+  role: "owner",
+  created_at: "2026-12-27T00:00:00Z",
+  updated_at: "2026-12-27T00:00:00Z",
+};
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/app"]}>
+        <NotebookListPage user={user} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe("notebook list (F2)", () => {
+  it("lists notebooks and renames one through the API", async () => {
+    const calls: { method: string; url: string; body?: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        calls.push({
+          method: request.method,
+          url: request.url,
+          body: request.method === "GET" ? undefined : await request.text(),
+        });
+        if (request.method === "PATCH") {
+          return json({ ...notebook, title: "Biology, week 6" });
+        }
+        return json({
+          items: [
+            calls.some((c) => c.method === "PATCH")
+              ? { ...notebook, title: "Biology, week 6" }
+              : notebook,
+          ],
+        });
+      }),
+    );
+    const actor = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText("Biology")).toBeInTheDocument();
+    await actor.click(
+      screen.getByRole("button", { name: "Actions for Biology" }),
+    );
+    await actor.click(screen.getByRole("menuitem", { name: "Rename Biology" }));
+    const input = screen.getByLabelText("Notebook name");
+    await actor.clear(input);
+    await actor.type(input, "Biology, week 6");
+    await actor.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Biology, week 6")).toBeInTheDocument();
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch?.url).toContain(`/api/v1/notebooks/${notebook.id}`);
+    expect(JSON.parse(patch?.body ?? "{}")).toEqual({
+      title: "Biology, week 6",
+    });
+  });
+
+  it("creates a notebook and deletes only after confirmation", async () => {
+    let items: (typeof notebook)[] = [notebook];
+    const methods: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        methods.push(request.method);
+        if (request.method === "POST") {
+          const created = {
+            ...notebook,
+            id: "00000000-0000-4000-8000-000000000003",
+            title: "History",
+          };
+          items = [...items, created];
+          return json(created, 201);
+        }
+        if (request.method === "DELETE") {
+          items = items.filter((n) => !request.url.endsWith(n.id));
+          return new Response(null, { status: 204 });
+        }
+        return json({ items });
+      }),
+    );
+    const actor = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText("Biology")).toBeInTheDocument();
+
+    await actor.click(
+      screen.getByRole("button", { name: "Actions for Biology" }),
+    );
+    await actor.click(screen.getByRole("menuitem", { name: "Delete Biology" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(methods).not.toContain("DELETE");
+    await actor.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(methods).not.toContain("DELETE");
+
+    await actor.click(
+      screen.getByRole("button", { name: "Actions for Biology" }),
+    );
+    await actor.click(screen.getByRole("menuitem", { name: "Delete Biology" }));
+    const dialog = screen.getByRole("alertdialog");
+    await actor.click(
+      dialog.querySelector("button") as HTMLButtonElement,
+    );
+    expect(methods).toContain("DELETE");
+  });
+
+  it("searches, switches view (persisted) and shows honest collections", async () => {
+    const history = {
+      ...notebook,
+      id: "00000000-0000-4000-8000-000000000004",
+      title: "History",
+      updated_at: "2026-12-26T00:00:00Z",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ items: [notebook, history] })),
+    );
+    const actor = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText("Biology")).toBeInTheDocument();
+    expect(screen.getByText("History")).toBeInTheDocument();
+
+    await actor.type(screen.getByLabelText("Search notebooks"), "hist");
+    expect(screen.queryByText("Biology")).not.toBeInTheDocument();
+    expect(screen.getByText("History")).toBeInTheDocument();
+    await actor.clear(screen.getByLabelText("Search notebooks"));
+
+    await actor.click(screen.getByRole("button", { name: "List view" }));
+    expect(localStorage.getItem("pagr.notebooks.view")).toBe("list");
+    expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await actor.click(screen.getByRole("tab", { name: "Collections" }));
+    expect(screen.getByText("No collections yet")).toBeInTheDocument();
+    expect(screen.queryByText("Biology")).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("tab", { name: "Downloaded" }));
+    expect(screen.getByText("No downloaded notebooks")).toBeInTheDocument();
+
+    await actor.click(screen.getByRole("tab", { name: "Shared" }));
+    expect(
+      screen.getByText("Nothing shared with you yet"),
+    ).toBeInTheDocument();
+  });
+});

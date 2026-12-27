@@ -45,9 +45,10 @@ RETURNING *;
 
 -- name: SetSourceSummary :one
 UPDATE sources
-SET summary    = $2,
-    key_topics = $3,
-    updated_at = now()
+SET summary       = $2,
+    key_topics    = $3,
+    summary_model = $4,
+    updated_at    = now()
 WHERE id = $1
 RETURNING *;
 
@@ -64,3 +65,11 @@ SET status = 'ready', "error" = NULL, title = $2, page_count = $3,
     updated_at = now()
 WHERE id = $1
 RETURNING *;
+
+-- name: CountSourcesInNotebook :one
+-- Validates client-supplied source_ids: every id must be a source of
+-- this notebook (foreign ids count as missing, never leak).
+SELECT COUNT(*)::int AS found
+FROM sources
+WHERE notebook_id = sqlc.arg('notebook_id')
+  AND id = ANY(sqlc.arg('source_ids')::uuid[]);

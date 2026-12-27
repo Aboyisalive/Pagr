@@ -1,0 +1,626 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  AlertCircle,
+  ArrowUp,
+  Loader2,
+  NotebookPen,
+  Quote,
+  Square,
+  X,
+} from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+
+import { Button } from "@/components/ui/button";
+import {
+  chatsQueryKey,
+  createChat,
+  listChats,
+  listMessages,
+  messagesQueryKey,
+  streamChatMessage,
+  ChatStreamError,
+  type Citation,
+  type Message,
+} from "@/lib/api/chat";
+import { ApiProblemError } from "@/lib/api/client";
+import type { ProviderConnection } from "@/lib/api/connections";
+import { answerOnDevice } from "@/features/ondevice/generate";
+import { useModelPaths } from "@/features/ondevice/useModelPath";
+import { useOnline } from "@/lib/useOnline";
+import { useUiStore, type ModelPath } from "@/store/ui";
+import { cn } from "@/lib/utils";
+
+interface LocalMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  citations: Citation[];
+  pending?: boolean;
+  note?: string;
+  error?: string;
+}
+
+function renderCited(
+  content: string,
+  citations: Citation[],
+  onShowSource: (citation: Citation) => void,
+  citationLabel: (n: number, title: string) => string,
+): ReactNode[] {
+  const byN = new Map(citations.map((c) => [c.n, c]));
+  return content.split(/(\[\d+\])/g).map((part, index) => {
+    const match = /^\[(\d+)\]$/.exec(part);
+    const citation = match ? byN.get(Number(match[1])) : undefined;
+    if (!match || !citation) return <span key={index}>{part}</span>;
+    return (
+      <button
+        key={index}
+        type="button"
+        className="citation-chip mx-0.5"
+        aria-label={citationLabel(citation.n, citation.source_title)}
+        onClick={() => onShowSource(citation)}
+      >
+        {citation.n}
+      </button>
+    );
+  });
+}
+
+function MessageView({
+  role,
+  content,
+  citations,
+  note,
+  error,
+  pending,
+  messageId,
+  onShowSource,
+  onSaveToNote,
+}: {
+  role: "user" | "assistant";
+  content: string;
+  citations: Citation[];
+  note?: string;
+  error?: string;
+  pending?: boolean;
+  messageId?: string;
+  onShowSource: (citation: Citation) => void;
+  onSaveToNote?: (input: {
+    content: string;
+    citations: Citation[];
+    messageId?: string;
+  }) => Promise<void>;
+}) {
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">(
+    "idle",
+  );
+  const { t } = useTranslation();
+  if (role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%] rounded-3xl rounded-br-lg bg-primary px-4 py-2.5 text-primary-foreground sm:max-w-[75%]">
+          <p className="sr-only">{t("workspace.you")}</p>
+          <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
+            {content}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="glass app-panel px-4 py-3.5">
+      <p className="sr-only">{t("workspace.assistant")}</p>
+      {content ? (
+        <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
+          {renderCited(content, citations, onShowSource, (n, title) =>
+            t("workspace.citationLabel", { n, title }),
+          )}
+          {pending ? <span className="ask-caret" aria-hidden="true" /> : null}
+        </p>
+      ) : pending ? (
+        <p aria-busy="true" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+          {t("workspace.thinking")}
+        </p>
+      ) : null}
+      {note ? (
+        <p className="mt-2 text-xs font-medium text-muted-foreground">{note}</p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-2 flex items-start gap-2 text-sm text-destructive-text">
+          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {error}
+        </p>
+      ) : null}
+      {content && !pending && onSaveToNote ? (
+        <div className="mt-2.5 flex items-center gap-2">
+          <button
+            type="button"
+            disabled={saveState === "saving" || saveState === "saved"}
+            onClick={() => {
+              setSaveState("saving");
+              onSaveToNote({ content, citations, messageId })
+                .then(() => setSaveState("saved"))
+                .catch(() => setSaveState("failed"));
+            }}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:text-foreground disabled:opacity-70"
+          >
+            {saveState === "saving" ? (
+              <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+            ) : (
+              <NotebookPen aria-hidden="true" className="size-3.5" />
+            )}
+            {saveState === "saved"
+              ? t("workspace.savedToNote")
+              : t("workspace.saveToNote")}
+          </button>
+          {saveState === "failed" ? (
+            <span role="alert" className="text-xs text-destructive-text">
+              {t("workspace.saveToNoteFailed")}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {citations.length > 0 ? (
+        <div className="mt-3 border-t border-[var(--glass-border)] pt-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {t("workspace.citationsLabel")}
+          </h3>
+          <ul className="mt-2 space-y-1.5">
+            {citations.map((citation) => (
+              <li key={`${citation.n}-${citation.chunk_id}`}>
+                <button
+                  type="button"
+                  onClick={() => onShowSource(citation)}
+                  aria-label={t("workspace.openSourceViewer", {
+                    title: citation.source_title,
+                  })}
+                  className="flex w-full items-start gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-muted"
+                >
+                  <span className="citation-chip mt-0.5 shrink-0">
+                    {citation.n}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">
+                      {citation.source_title}
+                      {citation.page
+                        ? ` · ${t("workspace.page", { page: citation.page })}`
+                        : ""}
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                      {citation.quote}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function ChatPanel({
+  notebookId,
+  enabledSourceIds,
+  usable,
+  onShowSource,
+  onSaveToNote,
+  pendingSelection,
+  onClearSelection,
+}: {
+  notebookId: string;
+  enabledSourceIds: string[];
+  usable?: { connection: ProviderConnection; model: string };
+  onShowSource: (citation: Citation) => void;
+  pendingSelection?: { text: string; sourceId: string; sourceTitle: string };
+  onClearSelection?: () => void;
+  onSaveToNote?: (input: {
+    content: string;
+    citations: Citation[];
+    messageId?: string;
+  }) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const online = useOnline();
+  const { active, available, browserEngine, activeModelLabel } =
+    useModelPaths(usable);
+  const setModelPath = useUiStore((s) => s.setModelPath);
+  const canChat = Boolean(active) && online;
+  const queryClient = useQueryClient();
+  const ids = useId();
+  const [draft, setDraft] = useState("");
+  const [local, setLocal] = useState<LocalMessage[]>([]);
+  const [streaming, setStreaming] = useState(false);
+  const [banner, setBanner] = useState<string | undefined>();
+  const abortRef = useRef<AbortController | undefined>(undefined);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (pendingSelection) composerRef.current?.focus();
+  }, [pendingSelection]);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  const chats = useQuery({
+    queryKey: chatsQueryKey(notebookId),
+    queryFn: () => listChats(notebookId),
+  });
+  const activeChatId = chats.data?.[0]?.id;
+
+  const messages = useQuery({
+    queryKey: messagesQueryKey(activeChatId ?? "none"),
+    queryFn: () => listMessages(activeChatId as string),
+    enabled: Boolean(activeChatId),
+  });
+
+  const serverMessages: Message[] = messages.data ?? [];
+  const isEmpty = serverMessages.length === 0 && local.length === 0;
+
+  useEffect(() => {
+    if (typeof endRef.current?.scrollIntoView === "function") {
+      endRef.current.scrollIntoView({ block: "end" });
+    }
+  }, [serverMessages.length, local]);
+
+  const createChatMutation = useMutation({
+    mutationFn: () => createChat(notebookId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: chatsQueryKey(notebookId),
+      });
+    },
+  });
+
+  async function send(content: string) {
+    setBanner(undefined);
+    const userLocal: LocalMessage = {
+      id: `local-user-${Date.now()}`,
+      role: "user",
+      content,
+      citations: [],
+    };
+    const assistantLocal: LocalMessage = {
+      id: `local-assistant-${Date.now()}`,
+      role: "assistant",
+      content: "",
+      citations: [],
+      pending: true,
+    };
+    setLocal((prev) => [...prev, userLocal, assistantLocal]);
+    setStreaming(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const patchAssistant = (patch: Partial<LocalMessage>) =>
+      setLocal((prev) =>
+        prev.map((m) =>
+          m.id === assistantLocal.id ? { ...m, ...patch } : m,
+        ),
+      );
+
+    try {
+      const chatId =
+        activeChatId ?? (await createChatMutation.mutateAsync()).id;
+      let doneNote: string | undefined;
+      if (browserEngine) {
+        const history = [
+          ...serverMessages.map((m) => ({ role: m.role, content: m.content })),
+          ...local
+            .filter((m) => m.content)
+            .map((m) => ({ role: m.role, content: m.content })),
+        ];
+        const result = await answerOnDevice({
+          engine: browserEngine,
+          notebookId,
+          chatId,
+          question: content,
+          sourceIds: enabledSourceIds,
+          history,
+          selection: pendingSelection
+            ? { text: pendingSelection.text, source_id: pendingSelection.sourceId }
+            : undefined,
+          signal: controller.signal,
+          onToken: (text) => patchAssistant({ content: text }),
+          onCitations: (citations) => patchAssistant({ citations }),
+        });
+        if (result.mockedSave) doneNote = t("workspace.savedOnDeviceOnly");
+        patchAssistant({ pending: false, note: doneNote });
+        await queryClient.invalidateQueries({
+          queryKey: messagesQueryKey(chatId),
+        });
+        await queryClient.invalidateQueries({
+          queryKey: chatsQueryKey(notebookId),
+        });
+        if (!result.mockedSave) {
+          setLocal((prev) =>
+            prev.filter(
+              (m) => m.id !== userLocal.id && m.id !== assistantLocal.id,
+            ),
+          );
+        }
+        return;
+      }
+      await streamChatMessage(
+        chatId,
+        {
+          content,
+          sourceIds: enabledSourceIds,
+          connectionId: usable?.connection.id,
+          model: usable?.model,
+          selection: pendingSelection
+            ? { text: pendingSelection.text, source_id: pendingSelection.sourceId }
+            : undefined,
+        },
+        {
+          onToken: (text) =>
+            setLocal((prev) =>
+              prev.map((m) =>
+                m.id === assistantLocal.id
+                  ? { ...m, content: m.content + text }
+                  : m,
+              ),
+            ),
+          onCitations: (citations) => patchAssistant({ citations }),
+          onDone: (done) => {
+            if (done.not_from_sources) {
+              doneNote = t("workspace.notFromSources");
+            }
+          },
+        },
+        controller.signal,
+      );
+      patchAssistant({ pending: false, note: doneNote });
+      // Server copy is authoritative once persisted.
+      await queryClient.invalidateQueries({
+        queryKey: messagesQueryKey(chatId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: chatsQueryKey(notebookId),
+      });
+      setLocal((prev) =>
+        prev.filter(
+          (m) => m.id !== userLocal.id && m.id !== assistantLocal.id,
+        ),
+      );
+    } catch (err) {
+      if (controller.signal.aborted) {
+        patchAssistant({ pending: false, note: t("workspace.stopped") });
+      } else if (err instanceof ChatStreamError) {
+        patchAssistant({ pending: false, error: err.message });
+      } else if (browserEngine) {
+        patchAssistant({
+          pending: false,
+          error: t("workspace.onDeviceAnswerFailed"),
+        });
+      } else if (err instanceof ApiProblemError && err.status === 422) {
+        setLocal((prev) => prev.filter((m) => m.id !== assistantLocal.id));
+        setBanner(t("workspace.noConnection"));
+      } else {
+        patchAssistant({ pending: false, error: t("workspace.chatFailed") });
+      }
+    } finally {
+      setStreaming(false);
+      abortRef.current = undefined;
+    }
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const content = draft.trim();
+    if (!content || streaming || !canChat) return;
+    setDraft("");
+    onClearSelection?.();
+    void send(content);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      event.currentTarget.form?.requestSubmit();
+    }
+  }
+
+  return (
+    <section
+      aria-label={t("workspace.chat")}
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-0.5 py-2">
+        {chats.isPending || (activeChatId && messages.isPending) ? (
+          <p aria-busy="true" className="flex items-center gap-2 px-1 py-4 text-sm text-muted-foreground">
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            {t("shell.loading")}
+          </p>
+        ) : isEmpty ? (
+          <div className="flex h-full flex-col items-center justify-center px-4 py-10 text-center">
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              {t("workspace.chatEmptyTitle")}{" "}
+              <span className="serif-accent">
+                {t("workspace.chatEmptyAccent")}
+              </span>
+            </h2>
+            <p className="mt-2 max-w-sm text-sm text-muted-foreground">
+              {t("workspace.chatEmptyBody")}
+            </p>
+          </div>
+        ) : (
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 pb-2">
+            {serverMessages.map((message) => (
+              <MessageView
+                key={message.id}
+                role={message.role}
+                content={message.content}
+                citations={message.citations.items}
+                messageId={message.id}
+                onShowSource={onShowSource}
+                onSaveToNote={onSaveToNote}
+              />
+            ))}
+            {local.map((message) => (
+              <MessageView
+                key={message.id}
+                role={message.role}
+                content={message.content}
+                citations={message.citations}
+                note={message.note}
+                error={message.error}
+                pending={message.pending}
+                onShowSource={onShowSource}
+                onSaveToNote={onSaveToNote}
+              />
+            ))}
+            <div ref={endRef} />
+          </div>
+        )}
+      </div>
+
+      {banner ? (
+        <p
+          role="alert"
+          className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap items-center gap-2 rounded-2xl bg-destructive px-4 py-2.5 text-sm font-medium text-destructive-foreground"
+        >
+          <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+          {banner}
+          <Link to="/app/connect" className="underline underline-offset-4">
+            {t("connect.bannerAction")}
+          </Link>
+        </p>
+      ) : null}
+
+      <form
+        onSubmit={onSubmit}
+        className="mx-auto w-full max-w-3xl pb-1"
+      >
+        {pendingSelection ? (
+          <div className="mb-2 flex items-start gap-2 rounded-2xl bg-secondary px-3 py-2 text-secondary-foreground">
+            <Quote aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <p className="min-w-0 flex-1 text-xs leading-relaxed">
+              <span className="font-semibold">
+                {t("workspace.askAboutSelection")} · {pendingSelection.sourceTitle}
+              </span>
+              <span className="mt-0.5 line-clamp-2 block">{pendingSelection.text}</span>
+            </p>
+            <button
+              type="button"
+              aria-label={t("workspace.clearSelection")}
+              onClick={onClearSelection}
+              className="flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-muted"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+        ) : null}
+        <p className="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 text-xs text-muted-foreground" aria-live="polite">
+          <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 font-semibold text-secondary-foreground">
+            {enabledSourceIds.length > 0
+              ? t("workspace.selectedSources", {
+                  count: enabledSourceIds.length,
+                })
+              : t("workspace.noSourcesOn")}
+          </span>
+          {activeModelLabel
+            ? t("workspace.answeringWith", { model: activeModelLabel })
+            : ""}
+        </p>
+        {available.length > 1 ? (
+          <div
+            role="group"
+            aria-label={t("workspace.modelPickerLabel")}
+            className="flex flex-wrap gap-1 px-2 pb-2"
+          >
+            {available.map((path: ModelPath) => (
+              <button
+                key={path}
+                type="button"
+                aria-pressed={active === path}
+                onClick={() => setModelPath(path)}
+                className={cn(
+                  "min-h-9 rounded-full px-3 text-xs font-semibold transition-colors",
+                  active === path
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-secondary-foreground hover:text-foreground",
+                )}
+              >
+                {path === "connection"
+                  ? t("workspace.pathConnection")
+                  : path === "on-device"
+                    ? t("workspace.pathOnDevice")
+                    : t("workspace.pathLocal")}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div
+          className={cn(
+            "glass-strong flex items-end gap-2 rounded-[1.75rem] p-2",
+            !active && "opacity-80",
+          )}
+        >
+          <label htmlFor={`${ids}-composer`} className="sr-only">
+            {t("workspace.chat")}
+          </label>
+          <textarea
+            ref={composerRef}
+            id={`${ids}-composer`}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKeyDown}
+            rows={1}
+            maxLength={10000}
+            disabled={!canChat}
+            placeholder={
+              !online
+                ? t("shell2.offline")
+                : active
+                  ? t("workspace.composerPlaceholder")
+                  : t("workspace.connectModelPlaceholder")
+            }
+            className="max-h-36 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed sm:text-[15px]"
+          />
+          {streaming ? (
+            <Button
+              type="button"
+              size="icon"
+              className="shrink-0"
+              aria-label={t("workspace.stop")}
+              onClick={() => abortRef.current?.abort()}
+            >
+              <Square aria-hidden="true" />
+            </Button>
+          ) : active ? (
+            <Button
+              type="submit"
+              size="icon"
+              className="shrink-0"
+              aria-label={t("workspace.send")}
+              disabled={!draft.trim()}
+            >
+              <ArrowUp aria-hidden="true" />
+            </Button>
+          ) : (
+            <Button asChild className="shrink-0">
+              <Link to="/app/start">
+                {t("workspace.connectModelPlaceholder")}
+              </Link>
+            </Button>
+          )}
+        </div>
+      </form>
+    </section>
+  );
+}

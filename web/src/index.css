@@ -1,22 +1,548 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+@import "./styles/tokens.css";
+@import "tailwindcss";
 
-* {
-  box-sizing: border-box;
-}
+/* Map Tailwind colour utilities onto the brand tokens (tokens.css). */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-text: var(--destructive-text);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 
-body {
-  margin: 0;
-  background: #1a0508;
-  color: #edeae6;
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+
+  --font-sans:
+    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     sans-serif;
 }
 
-main {
-  max-width: 42rem;
-  margin: 0 auto;
-  padding: 2rem 1rem;
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Visible keyboard focus everywhere, in both themes. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Landing direction: Gemini Notebook reference as-is — clean,
+   study-friendly paper layout with a soft crimson/blush colour wash
+   and crimson brand accents, in both themes. Light is warm paper;
+   dark is the same clean structure on a near-black background
+   with only a minimal crimson wash, as restrained as the light one
+   (not the earlier Raycast frosted-glass treatment). The landing
+   follows the app theme toggle; dark is the default. */
+.landing,
+.app-shell {
+  --glass-bg: rgb(255 255 255 / 0.82);
+  --glass-strong-bg: rgb(255 255 255 / 0.92);
+  --glass-border: rgb(26 5 8 / 0.08);
+  --glass-shadow:
+    0 1px 2px rgb(26 5 8 / 0.04), 0 10px 30px rgb(122 6 28 / 0.06);
+  --glass-strong-shadow:
+    0 2px 4px rgb(26 5 8 / 0.05), 0 28px 70px rgb(122 6 28 / 0.13);
+  --spotlight-glow: rgb(200 16 46 / 0.13);
+  --highlight-bg: rgb(200 16 46 / 0.18);
+  --carousel-stage-bg:
+    radial-gradient(
+      26rem 18rem at 70% 20%,
+      rgb(200 16 46 / 0.14),
+      transparent 65%
+    ),
+    radial-gradient(
+      20rem 14rem at 15% 90%,
+      rgb(250 205 190 / 0.4),
+      transparent 60%
+    ),
+    linear-gradient(160deg, #fff7f4, #fbeeee);
+  --landing-glow-bg:
+    radial-gradient(
+      56rem 32rem at 50% -14%,
+      rgb(200 16 46 / 0.16),
+      transparent 62%
+    ),
+    radial-gradient(
+      40rem 26rem at 88% 6%,
+      rgb(244 160 176 / 0.28),
+      transparent 65%
+    ),
+    radial-gradient(
+      38rem 26rem at 6% 22%,
+      rgb(250 205 190 / 0.35),
+      transparent 62%
+    ),
+    radial-gradient(
+      46rem 30rem at 50% 108%,
+      rgb(200 16 46 / 0.1),
+      transparent 66%
+    ),
+    linear-gradient(180deg, #fdfaf7 0%, #faf4f1 52%, #f7edea 100%);
+  background: var(--background);
+  color: var(--foreground);
+}
+:root[data-theme="light"] .landing,
+:root[data-theme="light"] .app-shell {
+  color-scheme: light;
+  --background: #fbf8f5;
+  --foreground: #1a0508;
+  --card: #ffffff;
+  --card-foreground: #1a0508;
+  --secondary: #f7ecec;
+  --secondary-foreground: #1a0508;
+  --muted: #f3e9e7;
+  --muted-foreground: #5c464c;
+  --border: #ecdcd8;
+  --input: #d8c4c0;
+  --ring: #a50d26;
+}
+:root[data-theme="dark"] .landing,
+:root[data-theme="dark"] .app-shell {
+  color-scheme: dark;
+  --background: #09090b;
+  --foreground: #edeae6;
+  --card: #121214;
+  --card-foreground: #edeae6;
+  --secondary: #1a1a1d;
+  --secondary-foreground: #edeae6;
+  --muted: #141416;
+  --muted-foreground: #b5b2ae;
+  --border: #232326;
+  --input: #232326;
+  --ring: #ff97a8;
+  --glass-bg: rgb(255 255 255 / 0.045);
+  --glass-strong-bg: rgb(255 255 255 / 0.07);
+  --glass-border: rgb(237 234 230 / 0.1);
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 10px 30px rgb(0 0 0 / 0.22);
+  --glass-strong-shadow:
+    0 2px 4px rgb(0 0 0 / 0.3), 0 28px 70px rgb(0 0 0 / 0.38);
+  --spotlight-glow: rgb(200 16 46 / 0.14);
+  --highlight-bg: rgb(200 16 46 / 0.32);
+  --carousel-stage-bg:
+    radial-gradient(
+      26rem 18rem at 70% 20%,
+      rgb(200 16 46 / 0.08),
+      transparent 65%
+    ),
+    linear-gradient(160deg, #121214, #0d0d0f);
+  --landing-glow-bg:
+    radial-gradient(
+      56rem 32rem at 50% -14%,
+      rgb(200 16 46 / 0.07),
+      transparent 62%
+    ),
+    radial-gradient(
+      40rem 26rem at 88% 6%,
+      rgb(244 160 176 / 0.03),
+      transparent 65%
+    ),
+    linear-gradient(180deg, #0b0b0c 0%, #09090b 52%, #070708 100%);
+}
+.landing-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: var(--landing-glow-bg);
+}
+.glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: var(--glass-shadow);
+}
+.glass-strong {
+  background: var(--glass-strong-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow: var(--glass-strong-shadow);
+}
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+}
+.spotlight-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    320px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    var(--spotlight-glow),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.spotlight-card:hover::before,
+.spotlight-card:focus-within::before {
+  opacity: 1;
+}
+.citation-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.72rem;
+  font-weight: 700;
+  vertical-align: super;
+}
+.highlight-mark {
+  background: var(--highlight-bg);
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0 0.15rem;
+}
+/* Feature carousel (section-04 slot). */
+.carousel-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.25rem;
+  min-height: 22rem;
+  background: var(--carousel-stage-bg);
+}
+.carousel-slide {
+  width: 100%;
+  animation: carousel-in 720ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes carousel-in {
+  from {
+    opacity: 0;
+    transform: perspective(1000px) rotateX(4deg) translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1000px) rotateX(0deg) translateY(0);
+  }
+}
+.carousel-tab {
+  position: relative;
+  overflow: hidden;
+}
+.carousel-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  background: var(--primary);
+  transform-origin: 0 50%;
+  animation: carousel-progress 5200ms linear forwards;
+}
+@keyframes carousel-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .carousel-slide,
+  .carousel-progress {
+    animation: none;
+  }
+}
+
+/* Celer-direction landing (original implementation): light tunnel,
+   Ask replay, pinned tour, ring/strip, sticky ask pill. */
+.tunnel-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+:root[data-theme="dark"] .tunnel-canvas {
+  opacity: 0.58;
+}
+:root[data-theme="light"] .tunnel-canvas {
+  opacity: 0.34;
+}
+.serif-accent {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ask-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--primary);
+  animation: ask-blink 1s steps(1) infinite;
+}
+@keyframes ask-blink {
+  50% {
+    opacity: 0;
+  }
+}
+.tour-panel {
+  animation: carousel-in 720ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ring-spin {
+  --ring-r: clamp(8.25rem, 38vw, 11.5rem);
+  animation: ring-rotate 64s linear infinite;
+}
+.ring-tile {
+  transform: translate(-50%, -50%);
+  animation: ring-counter 64s linear infinite;
+}
+@keyframes ring-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ring-counter {
+  to {
+    transform: translate(-50%, -50%) rotate(-360deg);
+  }
+}
+.marquee {
+  animation: marquee-slide 44s linear infinite;
+}
+@keyframes marquee-slide {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.marquee-mask {
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 12%,
+    black 88%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 12%,
+    black 88%,
+    transparent
+  );
+}
+.ask-pill {
+  animation: ask-pill-in 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ask-pill-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-caret,
+  .tour-panel,
+  .ring-spin,
+  .ring-tile,
+  .marquee,
+  .ask-pill {
+    animation: none;
+  }
+}
+
+/* Anchor nav (Features / How it works) glides instead of jumping.
+   Scoped to pages with the landing, off under reduced motion, and
+   padded so sections land clear of the sticky pill header. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) {
+    scroll-behavior: smooth;
+    scroll-padding-top: 6.5rem;
+  }
+}
+
+/* App pages share the landing design language (near-black /
+   warm-paper, glass panels, pill nav, spotlight cards, serif italic
+   accent) with a calmer glow. The particle tunnel stays
+   landing-only and is never mounted in the app. */
+.app-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: var(--landing-glow-bg);
+  opacity: 0.55;
+}
+.app-panel {
+  border-radius: 1.25rem;
+}
+.pill-nav {
+  border-radius: 999px;
+}
+.chat-scroll {
+  scrollbar-width: thin;
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rise-in { animation: rise-in 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .rise-in { animation: none; }
+}
+
+/* Fixed GitHub pill floats over scrolling landing text: keep it
+   legible in both themes. */
+.github-pin {
+  background: color-mix(in srgb, var(--background) 80%, transparent);
+}
+
+/* F5 notes editor (TipTap) + F6 source viewer highlights.
+   Crimson is a fill, never small text on the background; highlight
+   marks are translucent crimson washes that stay legible in both
+   themes. No green anywhere. */
+.note-editor {
+  outline: none;
+  min-height: 10rem;
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.note-editor p { margin: 0 0 0.6em; }
+.note-editor h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0.9em 0 0.4em;
+}
+.note-editor h3 { font-size: 1rem; font-weight: 700; margin: 0.8em 0 0.35em; }
+.note-editor ul, .note-editor ol { margin: 0 0 0.6em; padding-left: 1.35em; }
+.note-editor ul { list-style: disc; }
+.note-editor ol { list-style: decimal; }
+.note-editor blockquote {
+  border-left: 3px solid var(--primary);
+  padding-left: 0.8em;
+  margin: 0 0 0.6em;
+  color: var(--muted-foreground);
+}
+.note-editor code {
+  font-size: 0.88em;
+  background: var(--muted);
+  border-radius: 0.35rem;
+  padding: 0.1em 0.35em;
+}
+.note-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+mark.pagr-highlight {
+  background: rgb(200 16 46 / 0.32);
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0 0.08em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+:root[data-theme="light"] mark.pagr-highlight {
+  background: rgb(200 16 46 / 0.22);
+}
+mark.pagr-highlight-citation {
+  background: rgb(200 16 46 / 0.5);
+  outline: 1px solid var(--primary);
+}
+.pdf-page {
+  background: #fff;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.35);
+}
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+}
+.pdf-text-layer span, .pdf-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.pdf-text-layer ::selection { background: rgb(200 16 46 / 0.4); }
+.pdf-highlight-rect {
+  position: absolute;
+  background: rgb(200 16 46 / 0.32);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 1;
+}
+.pdf-highlight-rect-citation {
+  background: rgb(200 16 46 / 0.5);
+  outline: 1px solid var(--primary);
+}
+.viewer-text { overflow-wrap: anywhere; }
+.viewer-text ::selection { background: rgb(200 16 46 / 0.4); }
+
+/* Auth desktop visual half: the landing page background itself —
+   same glow gradient under the same tunnel canvas at the same
+   opacity as the landing (.tunnel-canvas rules above), confined
+   to the panel. No extra texture or wash over it. */
+.auth-visual {
+  background: var(--landing-glow-bg);
+  border-right: 1px solid var(--glass-border);
+}
+.auth-visual .tunnel-canvas {
+  position: absolute;
+  inset: 0;
 }

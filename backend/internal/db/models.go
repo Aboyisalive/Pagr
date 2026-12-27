@@ -203,6 +203,7 @@ type Source struct {
 	Enabled          bool               `json:"enabled"`
 	ExtractedBlobKey pgtype.Text        `json:"extracted_blob_key"`
 	CreatedBy        pgtype.UUID        `json:"created_by"`
+	SummaryModel     pgtype.Text        `json:"summary_model"`
 }
 
 type User struct {

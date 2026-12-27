@@ -51,6 +51,9 @@ func toAPISource(src db.Source) Source {
 	if src.Summary.Valid {
 		out.Summary = &src.Summary.String
 	}
+	if src.SummaryModel.Valid {
+		out.SummaryModel = &src.SummaryModel.String
+	}
 	if src.EmbeddingModel.Valid {
 		out.EmbeddingModel = &src.EmbeddingModel.String
 	}

@@ -528,6 +528,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Feature flags for the signed-in UI (plan 6.2)
+         * @description One name for the ChatGPT flag: chatgpt_sign_in is "coming_soon" while PAGR_CHATGPT_SIWC_ENABLED is off (hosted approval pending) and "preview" when the deployment enables it. The UI shows Coming soon / Preview badges from this.
+         */
+        get: operations["getAppConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notebooks/{id}/generation-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Source text in sections for on-device generation (plan 6.1)
+         * @description Chunks from ready, enabled sources (optionally restricted to source_ids), each section trimmed to about 500 tokens and the whole context capped by max_tokens, with the citation map resolving each [n] marker. No provider is called; generation happens in the browser. Requires the generate role.
+         */
+        get: operations["getGenerationContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notebooks/{id}/outputs/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save an output generated in the browser (plan 6.1)
+         * @description On-device and local-endpoint generation runs in the browser; this persists the finished output (status ready, version counts up per kind so versions coexist). Citation chunk ids in the payload must belong to this notebook. No provider is called. Requires the generate role.
+         */
+        post: operations["saveClientOutput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/{id}/summary/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a source summary generated in the browser (plan 6.1)
+         * @description Persists summary, key topics and the model that produced them. No provider is called. Requires the generate role and a ready source.
+         */
+        post: operations["saveClientSummary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notebooks/{id}/outputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List saved outputs in a notebook
+         * @description Newest first; several versions per kind coexist. Requires the view role.
+         */
+        get: operations["listOutputs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outputs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Output ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a saved output
+         * @description Requires the generate role on its notebook.
+         */
+        delete: operations["deleteOutput"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -709,6 +844,8 @@ export interface components {
             /** @description User-readable failure reason when status is failed. */
             error?: string | null;
             summary?: string | null;
+            /** @description Model that produced the summary, when known. */
+            summary_model?: string | null;
             key_topics: string[];
             /** @description Whether the source is selected for chat by default. */
             enabled: boolean;
@@ -907,6 +1044,83 @@ export interface components {
         ClientMessageResponse: {
             user_message: components["schemas"]["Message"];
             assistant_message: components["schemas"]["Message"];
+        };
+        AppConfig: {
+            /** @enum {string} */
+            chatgpt_sign_in: "coming_soon" | "preview";
+            openrouter_sign_in: boolean;
+            /** @enum {string} */
+            meta: "preview";
+            on_device: boolean;
+            advanced_endpoints: boolean;
+        };
+        GenerationSection: {
+            /**
+             * Format: int32
+             * @description The [n] citation marker for this section.
+             */
+            n: number;
+            /** Format: uuid */
+            chunk_id: string;
+            /** Format: uuid */
+            source_id: string;
+            source_title: string;
+            /** Format: int32 */
+            page?: number | null;
+            text: string;
+            /** Format: int32 */
+            char_start: number;
+            /** Format: int32 */
+            char_end: number;
+        };
+        GenerationContext: {
+            sections: components["schemas"]["GenerationSection"][];
+            citations: components["schemas"]["CitationMap"];
+            /** Format: int32 */
+            approx_tokens: number;
+        };
+        OutputPayload: {
+            body: string;
+            citations?: components["schemas"]["Citation"][];
+        };
+        ClientOutputRequest: {
+            /** @enum {string} */
+            kind: "summary" | "study_guide" | "faq" | "briefing";
+            title: string;
+            language?: string;
+            payload: components["schemas"]["OutputPayload"];
+            source_ids?: string[];
+            /** @description On-device or local-endpoint model id that produced the output. */
+            model?: string;
+        };
+        NotebookOutput: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            notebook_id: string;
+            /** @enum {string} */
+            kind: "summary" | "study_guide" | "faq" | "briefing";
+            title: string;
+            language: string;
+            payload: components["schemas"]["OutputPayload"];
+            source_ids: string[];
+            model?: string | null;
+            /** Format: int32 */
+            version: number;
+            /** @enum {string} */
+            status: "queued" | "running" | "ready" | "failed";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ClientSummaryRequest: {
+            summary: string;
+            key_topics: string[];
+            model?: string;
+        };
+        NotebookOutputListResponse: {
+            items: components["schemas"]["NotebookOutput"][];
         };
     };
     responses: {
@@ -2020,6 +2234,180 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getAppConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feature flags. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppConfig"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getGenerationContext: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated source UUIDs; omit for every enabled ready source. */
+                source_ids?: string;
+                /** @description Approximate token cap for the whole context (default 1800, max 8000). */
+                max_tokens?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sections plus citation map. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationContext"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveClientOutput: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientOutputRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved output. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookOutput"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveClientSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientSummaryRequest"];
+            };
+        };
+        responses: {
+            /** @description The source with its new summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listOutputs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Outputs in the notebook. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookOutputListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteOutput: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Output ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

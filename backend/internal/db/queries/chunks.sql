@@ -51,3 +51,19 @@ FROM chunks c
 JOIN sources s ON s.id = c.source_id
 WHERE c.id = sqlc.arg('chunk_id')
   AND s.notebook_id = sqlc.arg('notebook_id');
+
+-- name: ListGenerationChunks :many
+-- Plan 6.1 generation context: chunks of ready, enabled sources in one
+-- notebook (empty source_ids means every such source), in reading
+-- order. The handler caps tokens; this only bounds the row count.
+SELECT c.id, c.source_id, s.title AS source_title, c.position, c.text,
+       c.page, c.char_start, c.char_end
+FROM chunks c
+JOIN sources s ON s.id = c.source_id
+WHERE s.notebook_id = sqlc.arg('notebook_id')
+  AND s.enabled
+  AND s.status = 'ready'
+  AND (COALESCE(cardinality(sqlc.arg('source_ids')::uuid[]), 0) = 0
+       OR c.source_id = ANY(sqlc.arg('source_ids')::uuid[]))
+ORDER BY s.created_at, c.source_id, c.position
+LIMIT sqlc.arg('limit_count');
