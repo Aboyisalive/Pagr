@@ -39,7 +39,10 @@ import {
 } from "@/lib/api/chat";
 import { ApiProblemError } from "@/lib/api/client";
 import type { ProviderConnection } from "@/lib/api/connections";
+import { answerOnDevice } from "@/features/ondevice/generate";
+import { useModelPaths } from "@/features/ondevice/useModelPath";
 import { useOnline } from "@/lib/useOnline";
+import { useUiStore, type ModelPath } from "@/store/ui";
 import { cn } from "@/lib/utils";
 
 interface LocalMessage {
@@ -235,6 +238,10 @@ export function ChatPanel({
 }) {
   const { t } = useTranslation();
   const online = useOnline();
+  const { active, available, browserEngine, activeModelLabel } =
+    useModelPaths(usable);
+  const setModelPath = useUiStore((s) => s.setModelPath);
+  const canChat = Boolean(active) && online;
   const queryClient = useQueryClient();
   const ids = useId();
   const [draft, setDraft] = useState("");
@@ -310,6 +317,44 @@ export function ChatPanel({
       const chatId =
         activeChatId ?? (await createChatMutation.mutateAsync()).id;
       let doneNote: string | undefined;
+      if (browserEngine) {
+        const history = [
+          ...serverMessages.map((m) => ({ role: m.role, content: m.content })),
+          ...local
+            .filter((m) => m.content)
+            .map((m) => ({ role: m.role, content: m.content })),
+        ];
+        const result = await answerOnDevice({
+          engine: browserEngine,
+          notebookId,
+          chatId,
+          question: content,
+          sourceIds: enabledSourceIds,
+          history,
+          selection: pendingSelection
+            ? { text: pendingSelection.text, source_id: pendingSelection.sourceId }
+            : undefined,
+          signal: controller.signal,
+          onToken: (text) => patchAssistant({ content: text }),
+          onCitations: (citations) => patchAssistant({ citations }),
+        });
+        if (result.mockedSave) doneNote = t("workspace.savedOnDeviceOnly");
+        patchAssistant({ pending: false, note: doneNote });
+        await queryClient.invalidateQueries({
+          queryKey: messagesQueryKey(chatId),
+        });
+        await queryClient.invalidateQueries({
+          queryKey: chatsQueryKey(notebookId),
+        });
+        if (!result.mockedSave) {
+          setLocal((prev) =>
+            prev.filter(
+              (m) => m.id !== userLocal.id && m.id !== assistantLocal.id,
+            ),
+          );
+        }
+        return;
+      }
       await streamChatMessage(
         chatId,
         {
@@ -357,6 +402,11 @@ export function ChatPanel({
         patchAssistant({ pending: false, note: t("workspace.stopped") });
       } else if (err instanceof ChatStreamError) {
         patchAssistant({ pending: false, error: err.message });
+      } else if (browserEngine) {
+        patchAssistant({
+          pending: false,
+          error: t("workspace.onDeviceAnswerFailed"),
+        });
       } else if (err instanceof ApiProblemError && err.status === 422) {
         setLocal((prev) => prev.filter((m) => m.id !== assistantLocal.id));
         setBanner(t("workspace.noConnection"));
@@ -372,7 +422,7 @@ export function ChatPanel({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = draft.trim();
-    if (!content || streaming || !usable || !online) return;
+    if (!content || streaming || !canChat) return;
     setDraft("");
     onClearSelection?.();
     void send(content);
@@ -481,12 +531,42 @@ export function ChatPanel({
                 count: enabledSourceIds.length,
               })
             : t("workspace.noSourcesOn")}
-          {usable ? ` · ${usable.model}` : ""}
+          {activeModelLabel
+            ? ` · ${t("workspace.answeringWith", { model: activeModelLabel })}`
+            : ""}
         </p>
+        {available.length > 1 ? (
+          <div
+            role="group"
+            aria-label={t("workspace.modelPickerLabel")}
+            className="flex flex-wrap gap-1 px-2 pb-2"
+          >
+            {available.map((path: ModelPath) => (
+              <button
+                key={path}
+                type="button"
+                aria-pressed={active === path}
+                onClick={() => setModelPath(path)}
+                className={cn(
+                  "min-h-9 rounded-full px-3 text-xs font-semibold transition-colors",
+                  active === path
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-secondary-foreground hover:text-foreground",
+                )}
+              >
+                {path === "connection"
+                  ? t("workspace.pathConnection")
+                  : path === "on-device"
+                    ? t("workspace.pathOnDevice")
+                    : t("workspace.pathLocal")}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div
           className={cn(
             "glass-strong flex items-end gap-2 rounded-[1.75rem] p-2",
-            !usable && "opacity-80",
+            !active && "opacity-80",
           )}
         >
           <label htmlFor={`${ids}-composer`} className="sr-only">
@@ -500,11 +580,11 @@ export function ChatPanel({
             onKeyDown={onKeyDown}
             rows={1}
             maxLength={10000}
-            disabled={!usable || !online}
+            disabled={!canChat}
             placeholder={
               !online
                 ? t("shell2.offline")
-                : usable
+                : active
                   ? t("workspace.composerPlaceholder")
                   : t("workspace.connectModelPlaceholder")
             }
@@ -520,7 +600,7 @@ export function ChatPanel({
             >
               <Square aria-hidden="true" />
             </Button>
-          ) : usable ? (
+          ) : active ? (
             <Button
               type="submit"
               size="icon"
@@ -532,7 +612,7 @@ export function ChatPanel({
             </Button>
           ) : (
             <Button asChild className="shrink-0">
-              <Link to="/app/connect">
+              <Link to="/app/start">
                 {t("workspace.connectModelPlaceholder")}
               </Link>
             </Button>

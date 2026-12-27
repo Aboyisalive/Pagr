@@ -54,6 +54,11 @@ export default defineConfig({
           "**/three.module-*.js",
           "**/pdf-*.js",
           "**/pdf.worker*.js",
+          // On-device engine (F9): large, lazy, and its weights are
+          // cached by the engine itself — never precache it.
+          "**/web-llm*.js",
+          "**/worker-*.js",
+          "**/*.wasm",
         ],
         navigateFallbackDenylist: [/^\/api\//],
         // NetworkOnly for every method, not just GET.
@@ -67,6 +72,19 @@ export default defineConfig({
       },
     }),
   ],
+  worker: {
+    format: "es",
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        // Name the lazy on-device engine chunk so the PWA precache
+        // exclusion above can target it exactly.
+        manualChunks: (id: string) =>
+          id.includes("@mlc-ai/web-llm") ? "web-llm" : undefined,
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

@@ -179,6 +179,7 @@ export function WorkspacePage() {
             <div className={panelClass("sources")}>
               <SourcesPanel
                 notebookId={id}
+                usable={usable}
                 highlightedSourceId={highlightedSourceId}
                 onOpenSource={(source) =>
                   setViewer({ sourceId: source.id })

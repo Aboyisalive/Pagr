@@ -34,6 +34,10 @@ import {
   type Source,
   type SourceType,
 } from "@/lib/api/sources";
+import { summariseSourceOnDevice } from "@/features/ondevice/generate";
+import { useModelPaths } from "@/features/ondevice/useModelPath";
+import { mockSummaryFor } from "@/lib/api/clientGeneration";
+import type { ProviderConnection } from "@/lib/api/connections";
 import { cachePdf, forgetPdf } from "@/lib/pdfCache";
 import { cn } from "@/lib/utils";
 
@@ -80,10 +84,12 @@ export function SourcesPanel({
   notebookId,
   highlightedSourceId,
   onOpenSource,
+  usable,
 }: {
   notebookId: string;
   highlightedSourceId?: string;
   onOpenSource?: (source: Source) => void;
+  usable?: { connection: ProviderConnection; model: string };
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -93,6 +99,8 @@ export function SourcesPanel({
   // the button, never automatically on add). Poll until the summary
   // lands on the source row, giving up after two minutes.
   const [summarizing, setSummarizing] = useState<Record<string, number>>({});
+  const { browserEngine } = useModelPaths(usable);
+  const [, setMockSummaryTick] = useState(0);
 
   const sources = useQuery({
     queryKey: sourcesQueryKey(notebookId),
@@ -187,7 +195,28 @@ export function SourcesPanel({
   }, [summarizing, sources.data, t]);
 
   const summarizeMutation = useMutation({
-    mutationFn: (id: string) => summarizeSource(id),
+    mutationFn: async (id: string) => {
+      // On-device / local-endpoint path: generate in the browser and
+      // save through summary/client (plan 6.1); the server job path
+      // stays for connected providers.
+      if (browserEngine) {
+        const controller = new AbortController();
+        await summariseSourceOnDevice({
+          engine: browserEngine,
+          notebookId,
+          sourceId: id,
+          signal: controller.signal,
+        });
+        setMockSummaryTick((n) => n + 1);
+        setSummarizing((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+        return;
+      }
+      await summarizeSource(id);
+    },
     onMutate: (id) =>
       setSummarizing((prev) => ({ ...prev, [id]: Date.now() })),
     onSuccess: invalidate,
@@ -421,6 +450,21 @@ export function SourcesPanel({
                               ))}
                             </p>
                           ) : null}
+                        </div>
+                      ) : mockSummaryFor(source.id) ? (
+                        <div className="mt-2">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            {t("workspace.summaryLabel")}{" "}
+                            <span
+                              title={t("workspace.onDeviceHint")}
+                              className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal text-secondary-foreground"
+                            >
+                              {t("workspace.onDevice")}
+                            </span>
+                          </p>
+                          <p className="mt-0.5 line-clamp-4 text-xs leading-relaxed text-muted-foreground">
+                            {mockSummaryFor(source.id)?.summary}
+                          </p>
                         </div>
                       ) : null}
                     </div>

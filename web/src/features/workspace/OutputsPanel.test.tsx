@@ -34,6 +34,7 @@ describe("outputs panel (F7)", () => {
   it("generates versions that coexist, via a temporary chat", async () => {
     const calls: string[] = [];
     let generation = 0;
+    const saved: unknown[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -66,6 +67,30 @@ describe("outputs panel (F7)", () => {
             status: 200,
             headers: { "content-type": "text/event-stream" },
           });
+        }
+        if (url.endsWith("/outputs/client") && method === "POST") {
+          const body = JSON.parse(
+            input instanceof Request ? await input.text() : String(init?.body),
+          ) as Record<string, unknown>;
+          const output = {
+            id: `out-${saved.length + 1}`,
+            notebook_id: "nb-1",
+            kind: body.kind,
+            title: body.title,
+            language: body.language ?? "en",
+            payload: body.payload,
+            source_ids: body.source_ids ?? [],
+            model: body.model ?? null,
+            version: saved.length + 1,
+            status: "ready",
+            created_at: `2026-12-27T00:00:0${saved.length}Z`,
+            updated_at: "2026-12-27T00:00:00Z",
+          };
+          saved.unshift(output);
+          return json(output, 201);
+        }
+        if (url.endsWith("/outputs") && method === "GET") {
+          return json({ items: saved });
         }
         if (method === "DELETE") return new Response(null, { status: 204 });
         return json({ items: [] });

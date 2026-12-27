@@ -21,6 +21,8 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
+import { generateOutputOnDevice } from "@/features/ondevice/generate";
+import { useModelPaths } from "@/features/ondevice/useModelPath";
 import { chatsQueryKey, type Citation } from "@/lib/api/chat";
 import type { ProviderConnection } from "@/lib/api/connections";
 import {
@@ -124,10 +126,11 @@ export function OutputsPanel({
     queryFn: () => listOutputs(notebookId),
   });
   const openOutput = outputs.data?.find((o) => o.id === openId);
-  const canGenerate = Boolean(usable) && enabledSourceIds.length > 0;
+  const { active, browserEngine } = useModelPaths(usable);
+  const canGenerate = Boolean(active) && enabledSourceIds.length > 0;
 
   async function generate(kind: OutputKind) {
-    if (!usable || generatingKind) return;
+    if (!active || generatingKind) return;
     setActionError(undefined);
     setGeneratingKind(kind);
     setStreamingText("");
@@ -136,23 +139,37 @@ export function OutputsPanel({
     const kindLabel = t(
       KINDS.find((k) => k.kind === kind)?.labelKey ?? "",
     );
+    const title = t("workspace.outputTitle", {
+      kind: kindLabel,
+      date: new Date().toLocaleDateString([], {
+        month: "short",
+        day: "numeric",
+      }),
+    });
     try {
-      const output = await generateOutput({
-        notebookId,
-        kind,
-        title: t("workspace.outputTitle", {
-          kind: kindLabel,
-          date: new Date().toLocaleDateString([], {
-            month: "short",
-            day: "numeric",
-          }),
-        }),
-        language,
-        sourceIds: enabledSourceIds,
-        usable,
-        onToken: setStreamingText,
-        signal: controller.signal,
-      });
+      const output = browserEngine
+        ? (
+            await generateOutputOnDevice({
+              engine: browserEngine,
+              notebookId,
+              kind,
+              title,
+              language,
+              sourceIds: enabledSourceIds,
+              onToken: setStreamingText,
+              signal: controller.signal,
+            })
+          ).output
+        : await generateOutput({
+            notebookId,
+            kind,
+            title,
+            language,
+            sourceIds: enabledSourceIds,
+            usable: usable as { connection: ProviderConnection; model: string },
+            onToken: setStreamingText,
+            signal: controller.signal,
+          });
       await queryClient.invalidateQueries({
         queryKey: outputsQueryKey(notebookId),
       });
@@ -301,15 +318,9 @@ export function OutputsPanel({
     >
       <h2 className="flex items-center gap-2 px-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
         {t("workspace.outputs")}
-        <span
-          title={t("workspace.onDeviceHint")}
-          className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal text-secondary-foreground"
-        >
-          {t("workspace.onDevice")}
-        </span>
       </h2>
 
-      {!usable ? (
+      {!active ? (
         <p className="mt-3 rounded-xl bg-secondary px-3 py-2.5 text-sm text-secondary-foreground">
           {t("workspace.outputConnectModel")}{" "}
           <Link

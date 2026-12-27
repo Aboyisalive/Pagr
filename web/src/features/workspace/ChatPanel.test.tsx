@@ -60,7 +60,7 @@ describe("chat panel (F4)", () => {
     expect(composer).toBeDisabled();
     expect(
       screen.getByRole("link", { name: "Connect a model" }),
-    ).toHaveAttribute("href", "/app/connect");
+    ).toHaveAttribute("href", "/app/start");
   });
 
   it("streams a cited answer and renders citation chips", async () => {

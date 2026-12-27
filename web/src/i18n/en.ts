@@ -495,6 +495,15 @@ export const en = {
     outputDeleteFailed: "Delete failed. Try again.",
     saveOutputToNote: "Save to note",
     outputTitle: "{{kind}} — {{date}}",
+    pathConnection: "Your AI account",
+    pathOnDevice: "On this device",
+    pathLocal: "Local endpoint",
+    modelPickerLabel: "Choose how PaGR answers",
+    answeringWith: "Answering with {{model}}",
+    savedOnDeviceOnly:
+      "Saved on this device only — this server can't store on-device answers yet.",
+    onDeviceAnswerFailed:
+      "The model on this device couldn't answer. Try again, or switch paths above.",
     selectedSources_one: "{{count}} source on",
     selectedSources_other: "{{count}} sources on",
     noSourcesOn: "No sources on — answers use general knowledge",

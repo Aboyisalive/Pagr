@@ -5,22 +5,23 @@ import {
   streamChatMessage,
   type Citation,
 } from "./chat";
+import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
+import { saveClientOutput } from "./clientGeneration";
 import type { ProviderConnection } from "./connections";
-import { mockId, readMockList, writeMockList } from "./mockStore";
+import { readMockList, writeMockList } from "./mockStore";
 
 /**
- * Outputs API — MOCK persistence (see mockStore.ts). There is no
- * outputs endpoint in api/openapi.yaml yet; records mirror the
- * `outputs` table (migration 0005): id, notebook_id, kind, title,
- * language, payload, source_ids, model, version, status, timestamps.
- * Several versions coexist: generating never replaces an old output,
- * `version` counts up per kind.
+ * Outputs API. Saved outputs live on the server now (plan 6.1:
+ * POST outputs/client, GET outputs, DELETE outputs/{id}); several
+ * versions coexist and `version` counts up per kind. Outputs saved
+ * by the earlier F7 mock (localStorage, see mockStore.ts) are merged
+ * into the list so nothing a user made disappears; against an older
+ * server without the endpoints, saves fall back to that mock and are
+ * flagged `mocked`.
  *
- * Generation itself is real: it runs through the cited chat endpoint
- * (POST /chats/{id}/messages) on the user's connected model, in a
- * temporary chat that is deleted afterwards, so answers are grounded
- * in the notebook's sources with citations. When a dedicated
- * generation endpoint lands, only `generateOutput` changes.
+ * Connected-model generation runs through the cited chat endpoint in
+ * a temporary chat that is deleted afterwards, then saves through
+ * outputs/client like on-device generation does.
  */
 
 export type OutputKind = "summary" | "study_guide" | "faq" | "briefing";
@@ -52,9 +53,27 @@ function all(): NotebookOutput[] {
 export async function listOutputs(
   notebookId: string,
 ): Promise<NotebookOutput[]> {
-  return all()
-    .filter((o) => o.notebook_id === notebookId)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const mock = all().filter((o) => o.notebook_id === notebookId);
+  let server: NotebookOutput[] = [];
+  try {
+    const data = unwrap(
+      await api.GET("/api/v1/notebooks/{id}/outputs", {
+        params: { path: { id: notebookId } },
+      }),
+    );
+    server = data.items.map((o) => ({
+      ...o,
+      payload: { body: o.payload.body, citations: o.payload.citations ?? [] },
+      model: o.model ?? undefined,
+    }));
+  } catch {
+    // Older server without the endpoint: mock list only.
+    server = [];
+  }
+  const serverIds = new Set(server.map((o) => o.id));
+  return [...server, ...mock.filter((o) => !serverIds.has(o.id))].sort(
+    (a, b) => b.created_at.localeCompare(a.created_at),
+  );
 }
 
 export async function deleteOutput(id: string): Promise<void> {
@@ -62,6 +81,18 @@ export async function deleteOutput(id: string): Promise<void> {
     KEY,
     all().filter((o) => o.id !== id),
   );
+  try {
+    unwrap(
+      await api.DELETE("/api/v1/outputs/{id}", {
+        params: {
+          header: { [CSRF_HEADER]: CSRF_VALUE },
+          path: { id },
+        },
+      }),
+    );
+  } catch {
+    // Mock-only output (or older server): local removal already done.
+  }
 }
 
 const PROMPTS: Record<OutputKind, string> = {
@@ -115,25 +146,15 @@ export async function generateOutput(input: {
   }
   if (!body.trim()) throw new Error("Empty generation");
 
-  const now = new Date().toISOString();
-  const version =
-    all().filter(
-      (o) => o.notebook_id === input.notebookId && o.kind === input.kind,
-    ).length + 1;
-  const output: NotebookOutput = {
-    id: mockId(),
-    notebook_id: input.notebookId,
+  const { output } = await saveClientOutput({
+    notebookId: input.notebookId,
     kind: input.kind,
     title: input.title,
-    language: input.language ?? "en",
-    payload: { body: body.trim(), citations },
-    source_ids: input.sourceIds,
+    language: input.language,
+    body: body.trim(),
+    citations,
+    sourceIds: input.sourceIds,
     model: input.usable.model,
-    version,
-    status: "ready",
-    created_at: now,
-    updated_at: now,
-  };
-  writeMockList(KEY, [output, ...all()]);
+  });
   return output;
 }
