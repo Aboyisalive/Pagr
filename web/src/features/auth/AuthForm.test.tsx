@@ -40,7 +40,7 @@ describe("sign-in form", () => {
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
     expect(screen.getByLabelText("Password")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
-    expect(screen.getByText("PaGR")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "PaGR" })).toBeInTheDocument();
   });
 
   it("validates before calling the API", async () => {

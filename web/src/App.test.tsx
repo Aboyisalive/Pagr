@@ -20,6 +20,6 @@ describe("App", () => {
     expect(
       screen.getByRole("heading", { name: "Sign in" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("PaGR")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "PaGR" })).toBeInTheDocument();
   });
 });

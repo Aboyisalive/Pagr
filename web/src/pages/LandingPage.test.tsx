@@ -21,5 +21,12 @@ describe("LandingPage", () => {
     expect(screen.getByRole("region", { name: "PaGR features" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /highlight and ask/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+    expect(
+      screen.getByRole("button", { name: /switch to (light|dark) theme/i }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "PaGR" })[0]).toHaveAttribute(
+      "src",
+      expect.stringMatching(/logo-mono-(black|white)\.png/),
+    );
   });
 });

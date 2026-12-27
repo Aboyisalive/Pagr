@@ -18,13 +18,15 @@ import { Link } from "react-router-dom";
 import { FeatureCarousel } from "@/components/FeatureCarousel";
 import { Logo } from "@/components/Logo";
 import { SpotlightCard } from "@/components/SpotlightCard";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 
 /*
  * Landing page. Follows the Gemini Notebook site Col chose as the
- * reference as-is: light, study-friendly paper background, soft
- * colour wash, clean white product view and cards, crimson brand
- * accents. Spotlight glow cards where cards live. Adapted, not copied.
+ * reference as-is: clean, study-friendly layout, soft colour wash,
+ * clean product view and cards, crimson brand accents — light warm
+ * paper and a dark variant of the same structure, via the theme
+ * toggle. Spotlight glow cards where cards live. Adapted, not copied.
  */
 export function LandingPage() {
   const { t } = useTranslation();
@@ -57,6 +59,7 @@ export function LandingPage() {
           <a href="#how" className="hidden min-h-11 items-center px-2 text-sm text-muted-foreground hover:text-foreground sm:inline-flex">
             {t("landing.navHow")}
           </a>
+          <ThemeToggle />
           <Button asChild variant="ghost" className="min-h-11">
             <Link to="/sign-in">{t("auth.signIn")}</Link>
           </Button>

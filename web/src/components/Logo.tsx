@@ -2,27 +2,27 @@
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
+import { useUiStore } from "@/store/ui";
 
 /*
- * PaGR logo mark (assets/logo-icon.png, copied to web/public) plus
- * wordmark text. The mark carries its own dark background, so it sits
- * as an app-icon tile in both themes.
+ * PaGR lockup, theme-matched: mono-black on light, mono-white on
+ * dark (assets/logo-mono-*-transparent.png, copied to web/public).
+ * The source sheet variants carry baked backgrounds, so the public
+ * copies are transparent derivations that sit cleanly on either
+ * landing theme.
  */
 export function Logo({ className }: { className?: string }) {
   const { t } = useTranslation();
+  const theme = useUiStore((state) => state.theme);
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
+    <span className={cn("inline-flex items-center", className)}>
       <img
-        src="/logo-icon.png"
-        alt=""
-        aria-hidden="true"
-        width={36}
-        height={36}
-        className="size-9 rounded-lg object-cover"
+        src={theme === "dark" ? "/logo-mono-white.png" : "/logo-mono-black.png"}
+        alt={t("app.name")}
+        width={theme === "dark" ? 461 : 438}
+        height={theme === "dark" ? 148 : 146}
+        className="h-9 w-auto"
       />
-      <span className="text-xl font-bold tracking-tight text-foreground">
-        {t("app.name")}
-      </span>
     </span>
   );
 }

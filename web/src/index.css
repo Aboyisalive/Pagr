@@ -65,11 +65,34 @@
   }
 }
 
-/* Landing direction: Gemini Notebook reference as-is — light,
-   study-friendly paper background with a soft crimson/blush colour
-   wash, clean white cards, crimson brand accents. Landing is light
-   in both themes; the app itself keeps dark-by-default. */
+/* Landing direction: Gemini Notebook reference as-is — clean,
+   study-friendly paper layout with a soft crimson/blush colour wash
+   and crimson brand accents, in both themes. Light is warm paper;
+   dark is the same clean structure on the brand dark background
+   (not the earlier Raycast frosted-glass treatment). The landing
+   follows the app theme toggle; dark is the default. */
 .landing {
+  --glass-bg: rgb(255 255 255 / 0.82);
+  --glass-strong-bg: rgb(255 255 255 / 0.92);
+  --glass-border: rgb(26 5 8 / 0.08);
+  --glass-shadow: 0 1px 2px rgb(26 5 8 / 0.04), 0 10px 30px rgb(122 6 28 / 0.06);
+  --glass-strong-shadow: 0 2px 4px rgb(26 5 8 / 0.05), 0 28px 70px rgb(122 6 28 / 0.13);
+  --spotlight-glow: rgb(200 16 46 / 0.13);
+  --highlight-bg: rgb(200 16 46 / 0.18);
+  --carousel-stage-bg:
+    radial-gradient(26rem 18rem at 70% 20%, rgb(200 16 46 / 0.14), transparent 65%),
+    radial-gradient(20rem 14rem at 15% 90%, rgb(250 205 190 / 0.4), transparent 60%),
+    linear-gradient(160deg, #fff7f4, #fbeeee);
+  --landing-glow-bg:
+    radial-gradient(56rem 32rem at 50% -14%, rgb(200 16 46 / 0.16), transparent 62%),
+    radial-gradient(40rem 26rem at 88% 6%, rgb(244 160 176 / 0.28), transparent 65%),
+    radial-gradient(38rem 26rem at 6% 22%, rgb(250 205 190 / 0.35), transparent 62%),
+    radial-gradient(46rem 30rem at 50% 108%, rgb(200 16 46 / 0.1), transparent 66%),
+    linear-gradient(180deg, #fdfaf7 0%, #faf4f1 52%, #f7edea 100%);
+  background: var(--background);
+  color: var(--foreground);
+}
+:root[data-theme="light"] .landing {
   color-scheme: light;
   --background: #fbf8f5;
   --foreground: #1a0508;
@@ -82,37 +105,61 @@
   --border: #ecdcd8;
   --input: #d8c4c0;
   --ring: #a50d26;
-  background: var(--background);
-  color: var(--foreground);
+}
+:root[data-theme="dark"] .landing {
+  color-scheme: dark;
+  --background: #1a0508;
+  --foreground: #edeae6;
+  --card: #261016;
+  --card-foreground: #edeae6;
+  --secondary: #33141c;
+  --secondary-foreground: #edeae6;
+  --muted: #2a1016;
+  --muted-foreground: #cdbec2;
+  --border: #45202a;
+  --input: #45202a;
+  --ring: #ff97a8;
+  --glass-bg: rgb(255 255 255 / 0.045);
+  --glass-strong-bg: rgb(255 255 255 / 0.07);
+  --glass-border: rgb(237 234 230 / 0.1);
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 10px 30px rgb(0 0 0 / 0.22);
+  --glass-strong-shadow: 0 2px 4px rgb(0 0 0 / 0.3), 0 28px 70px rgb(0 0 0 / 0.38);
+  --spotlight-glow: rgb(200 16 46 / 0.24);
+  --highlight-bg: rgb(200 16 46 / 0.42);
+  --carousel-stage-bg:
+    radial-gradient(26rem 18rem at 70% 20%, rgb(200 16 46 / 0.22), transparent 65%),
+    radial-gradient(20rem 14rem at 15% 90%, rgb(244 160 176 / 0.12), transparent 60%),
+    linear-gradient(160deg, #2b0e15, #200a10);
+  --landing-glow-bg:
+    radial-gradient(56rem 32rem at 50% -14%, rgb(200 16 46 / 0.24), transparent 62%),
+    radial-gradient(40rem 26rem at 88% 6%, rgb(244 160 176 / 0.1), transparent 65%),
+    radial-gradient(38rem 26rem at 6% 22%, rgb(200 16 46 / 0.12), transparent 62%),
+    radial-gradient(46rem 30rem at 50% 108%, rgb(200 16 46 / 0.14), transparent 66%),
+    linear-gradient(180deg, #1e060b 0%, #1a0508 52%, #150408 100%);
 }
 .landing-glow {
   position: fixed; inset: 0; pointer-events: none; z-index: 0;
-  background:
-    radial-gradient(56rem 32rem at 50% -14%, rgb(200 16 46 / 0.16), transparent 62%),
-    radial-gradient(40rem 26rem at 88% 6%, rgb(244 160 176 / 0.28), transparent 65%),
-    radial-gradient(38rem 26rem at 6% 22%, rgb(250 205 190 / 0.35), transparent 62%),
-    radial-gradient(46rem 30rem at 50% 108%, rgb(200 16 46 / 0.1), transparent 66%),
-    linear-gradient(180deg, #fdfaf7 0%, #faf4f1 52%, #f7edea 100%);
+  background: var(--landing-glow-bg);
 }
 .glass {
-  background: rgb(255 255 255 / 0.82);
-  border: 1px solid rgb(26 5 8 / 0.08);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
   backdrop-filter: blur(12px) saturate(1.2);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  box-shadow: 0 1px 2px rgb(26 5 8 / 0.04), 0 10px 30px rgb(122 6 28 / 0.06);
+  box-shadow: var(--glass-shadow);
 }
 .glass-strong {
-  background: rgb(255 255 255 / 0.92);
-  border: 1px solid rgb(26 5 8 / 0.09);
+  background: var(--glass-strong-bg);
+  border: 1px solid var(--glass-border);
   backdrop-filter: blur(16px) saturate(1.25);
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  box-shadow: 0 2px 4px rgb(26 5 8 / 0.05), 0 28px 70px rgb(122 6 28 / 0.13);
+  box-shadow: var(--glass-strong-shadow);
 }
 .spotlight-card { position: relative; overflow: hidden; }
 .spotlight-card::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(320px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-    rgb(200 16 46 / 0.13), transparent 65%);
+    var(--spotlight-glow), transparent 65%);
   opacity: 0; transition: opacity 240ms ease;
 }
 .spotlight-card:hover::before, .spotlight-card:focus-within::before { opacity: 1; }
@@ -122,15 +169,12 @@
   border-radius: 999px; background: var(--primary); color: var(--primary-foreground);
   font-size: 0.72rem; font-weight: 700; vertical-align: super;
 }
-.highlight-mark { background: rgb(200 16 46 / 0.18); color: inherit; border-radius: 0.2rem; padding: 0 0.15rem; }
+.highlight-mark { background: var(--highlight-bg); color: inherit; border-radius: 0.2rem; padding: 0 0.15rem; }
 /* Feature carousel (section-04 slot). */
 .carousel-stage {
   display: flex; align-items: center; justify-content: center;
   padding: 2rem 1.25rem; min-height: 22rem;
-  background:
-    radial-gradient(26rem 18rem at 70% 20%, rgb(200 16 46 / 0.14), transparent 65%),
-    radial-gradient(20rem 14rem at 15% 90%, rgb(250 205 190 / 0.4), transparent 60%),
-    linear-gradient(160deg, #fff7f4, #fbeeee);
+  background: var(--carousel-stage-bg);
 }
 .carousel-slide { width: 100%; animation: carousel-in 560ms cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes carousel-in {
