@@ -1,10 +1,69 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { useQuery } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Navigate, Route, Routes } from "react-router-dom";
+
+import { Logo } from "@/components/Logo";
+import { Button } from "@/components/ui/button";
+import { AuthForm } from "@/features/auth/AuthForm";
+import { fetchMe, meQueryKey } from "@/lib/api/auth";
+import { ApiProblemError } from "@/lib/api/client";
+import { HomePage } from "@/pages/HomePage";
+
+/** Gate for signed-in screens: resolves the session via GET /api/v1/me. */
+function ProtectedHome() {
+  const { t } = useTranslation();
+  const me = useQuery({
+    queryKey: meQueryKey,
+    queryFn: fetchMe,
+    retry: (failureCount, error) =>
+      !(error instanceof ApiProblemError && error.status === 401) &&
+      failureCount < 2,
+  });
+
+  if (me.isPending) {
+    return (
+      <main
+        className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4"
+        aria-busy="true"
+      >
+        <Logo />
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+          {t("shell.loading")}
+        </p>
+      </main>
+    );
+  }
+
+  if (me.isError) {
+    if (me.error instanceof ApiProblemError && me.error.status === 401) {
+      return <Navigate to="/sign-in" replace />;
+    }
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4 text-center">
+        <Logo />
+        <p role="alert" className="text-sm text-muted-foreground">
+          {t("shell.loadFailed")}
+        </p>
+        <Button type="button" onClick={() => void me.refetch()}>
+          {t("shell.retry")}
+        </Button>
+      </main>
+    );
+  }
+
+  return <HomePage user={me.data} />;
+}
 
 export default function App() {
   return (
-    <main>
-      <h1>Pagr</h1>
-      <p>Phase 0 scaffold. The notebook UI arrives in a later phase.</p>
-    </main>
+    <Routes>
+      <Route path="/" element={<ProtectedHome />} />
+      <Route path="/sign-in" element={<AuthForm mode="sign-in" />} />
+      <Route path="/sign-up" element={<AuthForm mode="sign-up" />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
