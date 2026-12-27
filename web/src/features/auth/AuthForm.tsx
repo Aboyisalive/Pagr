@@ -4,6 +4,7 @@ import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { disableGuestTesting } from "@/lib/guest";
 
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -59,6 +60,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         : signIn(email.trim(), password),
     onSuccess: (user) => {
       queryClient.setQueryData(meQueryKey, user);
+      disableGuestTesting();
       navigate("/app", { replace: true });
     },
   });

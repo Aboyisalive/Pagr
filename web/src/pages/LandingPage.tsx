@@ -15,6 +15,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { enableGuestTesting } from "@/lib/guest";
 
 import { FeatureCarousel } from "@/components/FeatureCarousel";
 import { AskReplay } from "@/components/landing/AskReplay";
@@ -212,7 +213,7 @@ export function LandingPage() {
               <Link to="/sign-in">{t("auth.signIn")}</Link>
             </Button>
             <Button asChild className="min-h-11 rounded-full">
-              <Link to="/sign-up">{t("landing.ctaPrimary")}</Link>
+              <Link to="/app" onClick={enableGuestTesting}>{t("landing.ctaPrimary")}</Link>
             </Button>
           </nav>
         </div>
@@ -254,7 +255,7 @@ export function LandingPage() {
               size="lg"
               className="min-h-12 w-full rounded-full px-7 text-base sm:w-auto"
             >
-              <Link to="/sign-up">
+              <Link to="/app" onClick={enableGuestTesting}>
                 {t("landing.ctaPrimary")}
                 <ArrowRight aria-hidden="true" />
               </Link>
@@ -434,7 +435,7 @@ export function LandingPage() {
               size="lg"
               className="mt-8 min-h-12 rounded-full px-8 text-base"
             >
-              <Link to="/sign-up">
+              <Link to="/app" onClick={enableGuestTesting}>
                 {t("landing.ctaPrimary")} <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
@@ -472,7 +473,8 @@ export function LandingPage() {
       {/* Sticky ask pill */}
       {showPill && (
         <Link
-          to="/sign-up"
+          to="/app"
+          onClick={enableGuestTesting}
           className="ask-pill glass-strong fixed bottom-5 left-1/2 z-40 flex min-h-12 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full py-2 pl-5 pr-2 font-semibold shadow-2xl"
         >
           {t("landing.ask.pill")}

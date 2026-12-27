@@ -9,6 +9,7 @@ import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { AuthForm } from "@/features/auth/AuthForm";
 import { fetchMe, meQueryKey } from "@/lib/api/auth";
+import { guestTestingEnabled } from "@/lib/guest";
 import { ApiProblemError, type User } from "@/lib/api/client";
 import { NotebookListPage } from "@/pages/NotebookListPage";
 import { ConnectPage } from "@/pages/ConnectPage";
@@ -20,13 +21,31 @@ import { OAuthReturnPage } from "@/pages/OAuthReturnPage";
 /** Gate for signed-in screens: resolves the session via GET /api/v1/me. */
 function Protected({ children }: { children: (user: User) => ReactNode }) {
   const { t } = useTranslation();
+  // TEMPORARY (testing only): guest entry via "Start free".
+  const guest = guestTestingEnabled();
   const me = useQuery({
     queryKey: meQueryKey,
     queryFn: fetchMe,
+    enabled: !guest,
     retry: (failureCount, error) =>
       !(error instanceof ApiProblemError && error.status === 401) &&
       failureCount < 2,
   });
+
+  if (guest) {
+    return (
+      <>
+        {children({
+          id: "00000000-0000-0000-0000-000000000000",
+          email: "guest@pagr.local",
+          display_name: "Guest",
+          ui_language: "en",
+          created_at: new Date(0).toISOString(),
+          updated_at: new Date(0).toISOString(),
+        })}
+      </>
+    );
+  }
 
   if (me.isPending) {
     return (
