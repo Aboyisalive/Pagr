@@ -18,7 +18,7 @@ import {
   BookOpen,
   Sparkles,
 } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -161,6 +161,30 @@ export function SourcesPanel({
     onSuccess: invalidate,
     onError: () => setActionError(t("workspace.deleteSourceFailed")),
   });
+
+  // A summary job can finish without producing a summary (e.g. no
+  // model connected): stop waiting after two minutes and say so,
+  // instead of leaving the button spinning forever.
+  useEffect(() => {
+    if (Object.keys(summarizing).length === 0) return;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const expired = Object.entries(summarizing).filter(
+        ([id, started]) =>
+          now - started >= 120_000 &&
+          !sources.data?.find((source) => source.id === id)?.summary,
+      );
+      if (expired.length > 0) {
+        setSummarizing((prev) => {
+          const next = { ...prev };
+          for (const [id] of expired) delete next[id];
+          return next;
+        });
+        setActionError(t("workspace.summaryFailed"));
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [summarizing, sources.data, t]);
 
   const summarizeMutation = useMutation({
     mutationFn: (id: string) => summarizeSource(id),

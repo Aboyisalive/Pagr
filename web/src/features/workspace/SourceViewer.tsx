@@ -290,7 +290,7 @@ export function SourceViewer({
         width: number;
         height: number;
         scale: number;
-        convertToViewportRectangle: (r: number[]) => number[];
+        transform: number[];
       };
       render: (o: unknown) => { promise: Promise<void> };
       getTextContent: () => Promise<{
@@ -304,7 +304,7 @@ export function SourceViewer({
       }>;
     };
     const base = pdfPage.getViewport({ scale: 1 });
-    const fitWidth = Math.max(280, (scrollRef.current?.clientWidth ?? 640) - 24);
+    const fitWidth = Math.max(280, (scrollRef.current?.clientWidth ?? 640) - 48);
     const scale = Math.min(3, (fitWidth / base.width) * zoom);
     const viewport = pdfPage.getViewport({ scale });
 
@@ -316,7 +316,7 @@ export function SourceViewer({
     const canvas = document.createElement("canvas");
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
-    canvas.className = "pdf-page block";
+    canvas.className = "pdf-page block max-w-none";
     canvas.setAttribute("aria-hidden", "true");
     host.append(canvas);
     const context = canvas.getContext("2d");
@@ -367,12 +367,15 @@ export function SourceViewer({
         const x = item.transform[4] + (item.width * from) / length;
         const w = (item.width * (to - from)) / length;
         const y = item.transform[5];
-        const rect = viewport.convertToViewportRectangle([
-          x,
-          y - item.height * 0.25,
-          x + w,
-          y + item.height * 0.85,
-        ]);
+        // PDF user space -> viewport pixels via the transform matrix.
+        const [a, b, c, d, e, f] = viewport.transform;
+        const corner = (px: number, py: number): [number, number] => [
+          a * px + c * py + e,
+          b * px + d * py + f,
+        ];
+        const [x1, y1] = corner(x, y - item.height * 0.25);
+        const [x2, y2] = corner(x + w, y + item.height * 0.85);
+        const rect = [x1, y1, x2, y2];
         const div = document.createElement("div");
         div.className = cn(
           "pdf-highlight-rect",
@@ -400,7 +403,8 @@ export function SourceViewer({
   useEffect(() => {
     if (mode !== "pdf") return;
     let cancelled = false;
-    void renderPdfPage().catch(() => {
+    void renderPdfPage().catch((error: unknown) => {
+      console.error("PDF page render failed", error);
       if (!cancelled) setMode("error");
     });
     return () => {
@@ -460,7 +464,7 @@ export function SourceViewer({
       aria-label={t("workspace.openSourceViewer", { title: source.title })}
       className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/60 p-0 sm:p-4"
     >
-      <div className="glass-strong flex w-full max-w-3xl flex-col overflow-hidden rounded-none sm:rounded-[1.25rem]">
+      <div className="flex h-full w-full max-w-3xl flex-col overflow-hidden rounded-none border border-[var(--glass-border)] bg-background shadow-2xl sm:rounded-[1.25rem]">
         <div className="flex items-center gap-1 border-b border-[var(--glass-border)] px-2 py-2">
           <Button
             ref={closeRef}
@@ -557,7 +561,7 @@ export function SourceViewer({
               </Button>
             </div>
           ) : mode === "pdf" ? (
-            <div ref={pdfHostRef} className="relative mx-auto" />
+            <div ref={pdfHostRef} className="relative mx-auto shrink-0" />
           ) : (
             <article className="glass app-panel mx-auto max-w-prose p-4 sm:p-6">
               <TextPage
