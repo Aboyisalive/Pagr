@@ -114,18 +114,14 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   return (
     <div className="landing relative min-h-dvh overflow-hidden">
       <div className="landing-glow" aria-hidden="true" />
-      <div className="relative z-10 mx-auto grid min-h-dvh w-full max-w-6xl lg:grid-cols-2">
+      <div className="relative z-10 grid min-h-dvh w-full lg:grid-cols-2">
         {/* Desktop brand panel — landing design language */}
-        <aside className="auth-visual relative hidden flex-col justify-between overflow-hidden p-12 lg:flex">
+        <aside className="auth-visual relative hidden flex-col justify-between overflow-hidden p-12 xl:p-16 lg:flex">
           {isDesktop ? (
             <Suspense fallback={null}>
-              <TunnelCanvas />
+              <TunnelCanvas fillContainer />
             </Suspense>
           ) : null}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(42rem_28rem_at_25%_15%,rgb(200_16_46/0.28),transparent_65%),radial-gradient(30rem_22rem_at_85%_85%,rgb(200_16_46/0.18),transparent_65%),radial-gradient(rgb(237_234_230/0.13)_1px,transparent_1px)] [background-size:auto,auto,22px_22px]"
-          />
           <div className="relative z-10 flex items-center justify-between">
             <span aria-hidden="true">
               <Logo />
@@ -172,12 +168,12 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           </p>
         </aside>
 
-        <main className="flex flex-col px-4 py-6 sm:px-8 lg:justify-center lg:py-12 lg:pr-12">
+        <main className="flex flex-col px-4 py-6 sm:px-8 lg:justify-center lg:px-12 lg:py-12">
           <header className="flex items-center justify-between lg:hidden">
             <Logo />
             <ThemeToggle />
           </header>
-          <div className="hidden justify-end lg:flex">
+          <div className="hidden justify-end lg:mx-auto lg:flex lg:w-full lg:max-w-md">
             <ThemeToggle />
           </div>
 
@@ -194,7 +190,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
             </h1>
           </div>
 
-          <div className="glass-strong mt-8 rounded-3xl p-6 sm:p-8 lg:mt-6">
+          <div className="glass-strong mt-8 rounded-3xl p-6 sm:p-8 lg:mx-auto lg:mt-6 lg:w-full lg:max-w-md">
             <h2 className="text-2xl font-semibold tracking-tight">
               {isSignUp ? t("auth.signUpTitle") : t("auth.signInTitle")}
             </h2>
@@ -342,7 +338,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
             </form>
           </div>
 
-          <p className="mt-6 text-center text-sm text-muted-foreground lg:text-left">
+          <p className="mt-6 text-center text-sm text-muted-foreground lg:mx-auto lg:w-full lg:max-w-md lg:text-left">
           {isSignUp ? t("auth.haveAccount") : t("auth.noAccount")}{" "}
           <Link
             to={isSignUp ? "/sign-in" : "/sign-up"}

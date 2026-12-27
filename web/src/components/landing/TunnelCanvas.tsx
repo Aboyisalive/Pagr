@@ -11,7 +11,9 @@ import { useUiStore } from "@/store/ui";
  * and a capped pixel ratio on small screens; a single static frame
  * under prefers-reduced-motion; pauses while the tab is hidden.
  */
-export function TunnelCanvas() {
+export function TunnelCanvas({
+  fillContainer = false,
+}: { fillContainer?: boolean } = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const theme = useUiStore((state) => state.theme);
 
@@ -28,7 +30,10 @@ export function TunnelCanvas() {
       const reduced = window.matchMedia(
         "(prefers-reduced-motion: reduce)",
       ).matches;
-      const small = window.innerWidth < 640;
+      const small =
+        (fillContainer && canvas.clientWidth > 0
+          ? canvas.clientWidth
+          : window.innerWidth) < 640;
       const renderer = new THREE.WebGLRenderer({
         canvas,
         alpha: true,
@@ -77,12 +82,28 @@ export function TunnelCanvas() {
       scene.add(points);
 
       const resize = () => {
-        renderer.setSize(window.innerWidth, window.innerHeight, false);
-        camera.aspect = window.innerWidth / window.innerHeight;
+        // Landing (default): size to the viewport, as before. Auth
+        // visual half (fillContainer): size to the panel the canvas
+        // actually occupies, so the tunnel is not squished/faint.
+        const width =
+          fillContainer && canvas.clientWidth > 0
+            ? canvas.clientWidth
+            : window.innerWidth;
+        const height =
+          fillContainer && canvas.clientHeight > 0
+            ? canvas.clientHeight
+            : window.innerHeight;
+        renderer.setSize(width, height, false);
+        camera.aspect = width / height;
         camera.updateProjectionMatrix();
       };
       resize();
       window.addEventListener("resize", resize);
+      const observer =
+        fillContainer && typeof ResizeObserver === "function"
+          ? new ResizeObserver(resize)
+          : undefined;
+      observer?.observe(canvas);
 
       let raf = 0;
       let lastScroll = window.scrollY;
@@ -137,6 +158,7 @@ export function TunnelCanvas() {
       cleanup = () => {
         cancelAnimationFrame(raf);
         window.removeEventListener("resize", resize);
+        observer?.disconnect();
         document.removeEventListener("visibilitychange", onVisibility);
         geometry.dispose();
         material.dispose();
@@ -148,7 +170,7 @@ export function TunnelCanvas() {
       disposed = true;
       cleanup?.();
     };
-  }, [theme]);
+  }, [theme, fillContainer]);
 
   return (
     <canvas ref={canvasRef} className="tunnel-canvas" aria-hidden="true" />

@@ -534,7 +534,14 @@ mark.pagr-highlight-citation {
 .viewer-text { overflow-wrap: anywhere; }
 .viewer-text ::selection { background: rgb(200 16 46 / 0.4); }
 
-/* Auth desktop visual half: confine the landing tunnel to the panel. */
+/* Auth desktop visual half: the landing page background itself —
+   same glow gradient under the same tunnel canvas at the same
+   opacity as the landing (.tunnel-canvas rules above), confined
+   to the panel. No extra texture or wash over it. */
+.auth-visual {
+  background: var(--landing-glow-bg);
+  border-right: 1px solid var(--glass-border);
+}
 .auth-visual .tunnel-canvas {
   position: absolute;
   inset: 0;
