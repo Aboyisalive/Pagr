@@ -59,7 +59,8 @@ Primary audience: students and self-learners who want control over their AI and 
 ### 3.2 Phase 2
 
 - Flashcards and quizzes.
-- Dictation (voice to text notes).
+- **Camera capture (important):** photograph handwritten notes, textbook/board pages, or documents to start a note or add a source; OCR extracts the text (editable before saving), the photo is kept alongside, and multi-page capture is supported.
+- **Voice capture (important):** dictation (voice to text notes) and voice notes from the mic button; transcription is editable before saving, original audio kept with the note.
 - Voice-aided quizzes: questions read aloud via text-to-speech; answer by tap or by speaking.
 - Source discovery and Deep Research (Fast and Deep modes).
 - Mind maps.
@@ -121,6 +122,10 @@ Each generator is a template plus a structured output schema (JSON for quizzes, 
 ### 4.7 Adaptive study
 
 Adaptive study is a feature the user switches on and configures by choosing a mode. Scheduling mode uses spaced repetition: quiz and flashcard results update per-item memory state using FSRS and set each item’s next review date. Content adaptation mode adjusts quiz difficulty, explanation depth and next-step suggestions progressively as the user studies. Both modes draw on the same per-item memory tracking, which runs underneath. Aggregated events (weak topics, session length, best study hours) are summarized and fed to the model to tune difficulty and suggestions. Statistics find the patterns; the LLM acts on them.
+
+### 4.8 Capture (camera and voice)
+
+Capture is a first-class way to start, not an afterthought: from the notebook home and inside a notebook, the camera and mic actions sit beside manual notes. Camera capture photographs handwritten notes, textbook or board pages, and documents; OCR (in the extraction sidecar) turns the photo into editable text, the original image stays attached, and the result can be saved as a note or added as a source (chunked and embedded like any source, so it is citable). Voice capture records a voice note or dictates straight into a note; transcription (on-device where possible, otherwise the user's connected provider) is editable before saving and the audio stays attached. Both work offline-first where the device allows, queueing extraction/transcription until reconnected, and neither requires an AI connection to capture.
 
 ## 5. Permissions
 

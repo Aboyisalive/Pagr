@@ -62,12 +62,13 @@ Before F1: `api/openapi.yaml` must exist. Where a backend endpoint is not ready,
 | F7 | Outputs: summary, study guide, FAQ, briefing | Several versions coexist |
 | F8 | Launch choice, ChatGPT, OpenRouter sign-in, Meta, Advanced, usage meter | Both paths are reachable |
 | F9 | On-device model: device check, download manager, short prompts | A cited answer comes from the device |
+| F10 | **Capture (important):** camera photo notes/sources with OCR review, mic voice notes/dictation with transcript review; entry points on notebook home bottom bar and in-notebook | A photographed page and a spoken note each become an editable, citable note/source |
 
 Without a connection, the chat composer is disabled and shows "Connect a model".
 
 Chat streaming: read the SSE stream with `fetch`, not `EventSource`. Events: `token`, `citations`, `done`, `error`.
 
-Not in this MVP: flashcards and quizzes, voice and dictation, mind maps and diagrams, group sync, sharing UI, premium, native Android.
+Not in this MVP: flashcards and quizzes, mind maps and diagrams, group sync, sharing UI, premium, native Android. Camera capture and voice/mic capture are important planned features (F10, SPEC 4.8): the home bottom-bar camera/mic actions ship labelled "Soon" until F10 lands, then open capture directly. Mobile uses the device camera/mic via `getUserMedia`/file capture with permission prompts and a gallery/recording fallback; desktop offers webcam, drag-drop image, and mic recording.
 
 ## 5. Frontend issues and fixes
 

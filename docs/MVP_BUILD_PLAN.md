@@ -478,16 +478,17 @@ Rules: no real provider calls in CI; deterministic mock provider; tests must pas
 
 ## 10. After the MVP (backlog, in rough order)
 
-1. Flashcards and quizzes, then dictation and voice quizzes
-2. Source discovery and Deep Research; mind maps; data tables; slide decks; reports; infographics
-3. MCP server and chat-export import
-4. Groups UI, link and invite sharing, real-time note sync (Yjs), shared outputs
-5. Adaptive study (user chooses scheduling or content adaptation)
-6. Enhanced diagrams
-7. Premium: editing a notebook shared to you as a non-member
-8. T3 Code style CLI bridge, desktop only (section 7)
-9. Native Android (Kotlin client generated from the OpenAPI spec), then desktop
-10. OCR for scanned PDFs
+1. **Camera capture + voice/mic capture (important, SPEC 4.8 / FRONTEND_PLAN F10):** photo notes/sources with sidecar OCR, voice notes/dictation with transcription, editable review before save, originals kept attached
+2. Flashcards and quizzes, then voice quizzes
+3. Source discovery and Deep Research; mind maps; data tables; slide decks; reports; infographics
+4. MCP server and chat-export import
+5. Groups UI, link and invite sharing, real-time note sync (Yjs), shared outputs
+6. Adaptive study (user chooses scheduling or content adaptation)
+7. Enhanced diagrams
+8. Premium: editing a notebook shared to you as a non-member
+9. T3 Code style CLI bridge, desktop only (section 7)
+10. Native Android (Kotlin client generated from the OpenAPI spec), then desktop
+11. OCR for scanned PDFs
 
 ---
 
