@@ -11,6 +11,7 @@ import { AuthForm } from "@/features/auth/AuthForm";
 import { fetchMe, meQueryKey } from "@/lib/api/auth";
 import { ApiProblemError, type User } from "@/lib/api/client";
 import { NotebookListPage } from "@/pages/NotebookListPage";
+import { ConnectPage } from "@/pages/ConnectPage";
 import { LandingPage } from "@/pages/LandingPage";
 
 /** Gate for signed-in screens: resolves the session via GET /api/v1/me. */
@@ -68,6 +69,10 @@ export default function App() {
         element={
           <Protected>{(user) => <NotebookListPage user={user} />}</Protected>
         }
+      />
+      <Route
+        path="/app/connect"
+        element={<Protected>{() => <ConnectPage />}</Protected>}
       />
       <Route path="/sign-in" element={<AuthForm mode="sign-in" />} />
       <Route path="/sign-up" element={<AuthForm mode="sign-up" />} />

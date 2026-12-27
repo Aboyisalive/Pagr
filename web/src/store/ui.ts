@@ -6,6 +6,11 @@ export type Theme = "dark" | "light";
 
 interface UiState {
   theme: Theme;
+  /** Model picked on this device (see lib/api/connections). */
+  selectedConnectionId?: string;
+  selectedModel?: string;
+  setSelectedModel: (connectionId: string, model: string) => void;
+  clearSelectedModel: () => void;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
 }
@@ -19,6 +24,10 @@ export const useUiStore = create<UiState>()(
   persist(
     (set, get) => ({
       theme: "dark",
+      setSelectedModel: (connectionId, model) =>
+        set({ selectedConnectionId: connectionId, selectedModel: model }),
+      clearSelectedModel: () =>
+        set({ selectedConnectionId: undefined, selectedModel: undefined }),
       setTheme: (theme) => {
         applyTheme(theme);
         set({ theme });

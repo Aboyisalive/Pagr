@@ -70,6 +70,12 @@ export function AppShell({
             <NavLink to="/app" end className={navClass}>
               {t("shell2.notebooks")}
             </NavLink>
+            <NavLink to="/app/connect" className={navClass}>
+              <span className="hidden sm:inline">
+                {t("shell2.connectModel")}
+              </span>
+              <span className="sm:hidden">{t("connect.short")}</span>
+            </NavLink>
             <ThemeToggle />
             <Button
               type="button"

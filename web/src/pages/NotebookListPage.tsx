@@ -23,6 +23,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { User } from "@/lib/api/client";
 import {
+  connectionsQueryKey,
+  listConnections,
+  usableConnection,
+} from "@/lib/api/connections";
+import { useUiStore } from "@/store/ui";
+import {
   createNotebook,
   deleteNotebook,
   listNotebooks,
@@ -52,6 +58,18 @@ export function NotebookListPage({ user }: { user: User }) {
     queryKey: notebooksQueryKey,
     queryFn: listNotebooks,
   });
+  const connections = useQuery({
+    queryKey: connectionsQueryKey,
+    queryFn: listConnections,
+  });
+  const selectedConnectionId = useUiStore((s) => s.selectedConnectionId);
+  const selectedModel = useUiStore((s) => s.selectedModel);
+  const hasModel = Boolean(
+    usableConnection(connections.data, {
+      connectionId: selectedConnectionId,
+      model: selectedModel,
+    }),
+  );
 
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -135,6 +153,20 @@ export function NotebookListPage({ user }: { user: User }) {
         <p className="mt-2 text-sm text-muted-foreground">
           {t("notebooks.subtitle")}
         </p>
+
+        {connections.isSuccess && !hasModel ? (
+          <div className="glass app-panel mt-6 flex flex-wrap items-center gap-3 p-5">
+            <div className="min-w-0 flex-1">
+              <h2 className="font-semibold">{t("connect.bannerTitle")}</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {t("connect.bannerBody")}
+              </p>
+            </div>
+            <Button asChild>
+              <Link to="/app/connect">{t("connect.bannerAction")}</Link>
+            </Button>
+          </div>
+        ) : null}
 
         {creating ? (
           <form
