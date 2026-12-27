@@ -226,7 +226,7 @@ export function LandingPage() {
         href="https://github.com/Aboyisalive/Pagr"
         target="_blank"
         rel="noreferrer"
-        className="glass-strong fixed shadow-lg right-[max(1rem,calc((100vw-72rem)/2))] top-20 z-30 inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:top-[5.25rem]"
+        className="glass-strong github-pin fixed shadow-lg right-[max(1rem,calc((100vw-72rem)/2))] top-20 z-30 inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:top-[5.25rem]"
       >
         <GitHubMark />
         {t("landing.sourceCode")}

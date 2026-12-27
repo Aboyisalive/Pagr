@@ -435,3 +435,9 @@
 @media (prefers-reduced-motion: reduce) {
   .rise-in { animation: none; }
 }
+
+/* Fixed GitHub pill floats over scrolling landing text: keep it
+   legible in both themes. */
+.github-pin {
+  background: color-mix(in srgb, var(--background) 80%, transparent);
+}

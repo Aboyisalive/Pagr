@@ -41,9 +41,13 @@ export function AppShell({
     },
   });
 
-  const navClass = ({ isActive }: { isActive: boolean }) =>
+  const navClass = (
+    { isActive }: { isActive: boolean },
+    extra?: string,
+  ) =>
     cn(
       "inline-flex min-h-11 items-center rounded-full px-3.5 text-sm font-medium transition-colors",
+      extra,
       isActive
         ? "bg-primary text-primary-foreground"
         : "text-muted-foreground hover:text-foreground",
@@ -71,7 +75,15 @@ export function AppShell({
             aria-label={t("app.name")}
             className="ml-auto flex items-center gap-0.5 sm:gap-1"
           >
-            <NavLink to="/app" end className={navClass}>
+            {/* Logo already links to notebooks; hide the label on
+                narrow phones so sign-out never clips. */}
+            <NavLink
+              to="/app"
+              end
+              className={(state) =>
+                navClass(state, "hidden min-[480px]:inline-flex")
+              }
+            >
               {t("shell2.notebooks")}
             </NavLink>
             <NavLink to="/app/connect" className={navClass}>
