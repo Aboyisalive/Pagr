@@ -1,21 +1,93 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+
+<p align="center">
+  <img src="assets/logo-crimson.png" alt="PaGR" width="360" />
+</p>
+
 # Pagr
 
-Pagr is an open-source, bring-your-own-AI (BYOAI) study and research notebook —
-a NotebookLM-style replacement. You upload sources (PDFs, URLs, pasted text,
-YouTube transcripts), Pagr extracts and indexes them, retrieves the relevant
-passages, and answers questions with streaming, cited responses anchored to
-the exact source text. Your own model provider credentials are used for every
-AI call: Pagr never pays for model usage, and provider keys are encrypted at
-rest and never returned to clients.
+**Your source, cited.**
 
-> **Status: Phase 1 foundation.** The database schema (goose migrations +
-> sqlc), env config, `httpapi` skeleton (middleware, RFC 7807 errors,
-> `/healthz` + DB-backed `/readyz`), a draft OpenAPI contract for auth and
-> notebooks with generated 501 stub handlers, a local-disk `BlobStore`, and
-> the `events.Log` helper exist. Application features (auth, notebooks,
-> ingestion, chat, UI) arrive in later phases. See
-> `docs/MVP_BUILD_PLAN.md` for the phased plan and `docs/SPEC.md` for the
-> product specification.
+Pagr is an open-source, bring-your-own-AI (BYOAI) study and research
+notebook — a NotebookLM-style replacement you can self-host. You add sources
+(PDFs, URLs, pasted text, YouTube transcripts), Pagr extracts and indexes
+them, retrieves the relevant passages, and answers questions with streaming,
+cited responses anchored to the exact source text.
+
+Two ways to run the AI, and Pagr never pays for model usage either way:
+
+- **On-device** — a small model runs in your browser (WebLLM). No AI account
+  needed, no cost, simpler answers.
+- **Bring your own AI** — sign in with ChatGPT or OpenRouter, paste a Meta
+  API key, or point Pagr at your own key / local endpoint (e.g. Ollama).
+  Provider credentials are encrypted at rest (AES-256-GCM) and never
+  returned to clients.
+
+> **Status: Phases 0–6 merged to `main`** (frontend merge `bf6d6cb`,
+> 2026-12-27). The backend (auth, notebooks, provider layer, ingestion,
+> hybrid retrieval, cited chat) and the full frontend (landing page, auth,
+> notebook home, Sources | Chat | Studio workspace, notes, highlights,
+> outputs, launch choice, on-device model) are built and tested. See
+> [Honest gaps](#honest-gaps) for what is not yet verified or wired, and
+> `docs/MVP_BUILD_PLAN.md` / `docs/SPEC.md` / `docs/FRONTEND_PLAN.md` for
+> the plans.
+
+## Features
+
+- **Notebooks** — create, rename, delete; All / My / Shared / Collections /
+  Downloaded views, search, sort, grid/list. (Collections and Downloaded
+  are honest empty states until their backends land — see gaps.)
+- **Sources** — add PDFs (drag-and-drop, multi-file with per-file status),
+  website/YouTube links, or pasted text. Extraction and embeddings run in
+  the Python sidecar; ingestion status is tracked per source. No summary is
+  generated on add — each source has an on-demand **Generate summary**.
+- **Cited chat** — hybrid retrieval (pgvector + full-text, RRF) over
+  sub-chunk embeddings with large parent chunks kept for context; answers
+  stream over SSE with citation chips that open the source viewer at the
+  exact passage. If the sources don't contain the answer, Pagr says so
+  instead of inventing one.
+- **Source viewer + highlights** — PDF.js viewer; select text to
+  Highlight, Ask, or Save to note. Highlights anchor by
+  quote/prefix/suffix/page with whitespace/hyphen/Unicode-normalized
+  matching, and survive reload.
+- **Notes** — TipTap editor with autosave, save-from-chat (citations
+  included), and text highlighting in notes. Notes work with zero sources.
+- **Studio outputs** — generate summaries, study guides, FAQs, and
+  briefings; versions coexist, citations are clickable.
+- **Adaptive study** (planned, prominent in the spec) — right-time revision
+  scheduling plus content adaptation (difficulty, depth, next steps) tuned
+  to weak topics and study patterns, in plain language.
+- **Camera + voice capture** (planned, important — build step F10) —
+  photograph handwritten/textbook/board pages or dictate/leave a voice
+  note to start a note or add a source; OCR/transcript editable before
+  saving, original photo/audio kept, citable as a source, offline-first
+  queueing, no AI connection needed to capture. The home-screen camera/mic
+  buttons are labelled "Soon" until F10.
+- **Installable PWA** — mobile-first (360px), dark by default with a light
+  theme, bottom tab bar on mobile, three-pane workspace on desktop. The
+  service worker precaches the app shell only and never caches API
+  responses holding user data.
+- **Landing page** — the design language for the whole site: near-black,
+  crimson accent, italic-serif highlight words, mono labels, glass
+  surfaces, and a particle-tunnel background (landing and auth visual
+  only — app pages stay calm and functional).
+
+## Stack
+
+| Layer | Tech |
+|---|---|
+| Backend | Go (`net/http` + chi, pgx, sqlc, goose), one binary: `serve` / `worker` / `migrate`; River job queue |
+| Database | Postgres 16 + pgvector + full-text search |
+| Sidecar | Python 3.12, FastAPI — extraction (PyMuPDF, trafilatura, yt-dlp) and local embeddings (fastembed, 384-dim multilingual MiniLM) |
+| Frontend | Vite, React, TypeScript (strict), React Router, TanStack Query, Zustand, Tailwind CSS, shadcn/ui-style components, PDF.js, TipTap, react-i18next, `@mlc-ai/web-llm` in a Web Worker, `vite-plugin-pwa` |
+| API contract | OpenAPI 3.1 (`api/openapi.yaml`), oapi-codegen (Go) + openapi-typescript/openapi-fetch (TS); mutations send `X-Pagr-CSRF` |
+| Storage | Local disk behind a `BlobStore` interface (S3-compatible later) |
+| Deploy | Docker Compose (Postgres, api, worker, sidecar, web); Caddy planned |
+
+Brand tokens live in one place in the web app: background `#1A0508`,
+crimson `#C8102E`, off-white `#EDEAE6`, accent `#D9D5D2` (dark app surfaces
+sit on near-black `#09090b`). No green anywhere. Logo assets (crimson,
+icon, mono black/white, PWA icons, favicon) are in `assets/`.
 
 ## Quickstart (Docker)
 
@@ -25,120 +97,145 @@ Compose-compatible frontend), and `make` for the convenience targets.
 ```sh
 cp .env.example .env   # optional: defaults work without it for local dev
 make up                # docker compose up --build
-curl http://localhost:8080/healthz   # {"status":"ok"}
-curl http://localhost:8000/healthz   # sidecar: {"status":"ok"}
-# web dev server: http://localhost:5173
+make migrate           # apply goose + River migrations (first run)
+# web app:  http://localhost:5173
+# API:      http://localhost:8080/healthz
+# sidecar:  http://localhost:8000/healthz
 make down
 ```
 
-Services in `docker-compose.yml`: `postgres` (Postgres 16 image with
-`pgvector`), `api` (`pagr serve`), `worker` (`pagr worker`, stubbed until
-Phase 4), `sidecar` (Python/FastAPI extraction service), and `web` (Vite dev
-server). Named volumes hold Postgres data (`postgres-data`) and uploaded
-blobs (`blob-data`, mounted at `/data/blobs`).
+Services in `docker-compose.yml`: `postgres` (Postgres 16 + pgvector),
+`api` (`pagr serve`), `worker` (`pagr worker`, River ingestion jobs),
+`sidecar` (extraction/embeddings), and `web` (Vite). Named volumes hold
+Postgres data (`postgres-data`) and uploaded blobs (`blob-data`).
+
+First run: open the web app, sign up, create a notebook, then either pick
+the on-device model or connect your own AI (OpenRouter key, ChatGPT /
+OpenRouter sign-in, Meta key, or Advanced personal key / local endpoint)
+before chatting — without a connection the composer stays disabled with a
+"Connect a model" prompt.
 
 ## Local development (without Docker)
 
-Toolchains: Go 1.26 (see `backend/go.mod`), Python 3.12 for the sidecar
-(`sidecar/Dockerfile` and CI pin 3.12), Node 22 for the web app.
+Toolchains: Go 1.26 (see `backend/go.mod`), Python 3.12 for the sidecar,
+Node 22 for the web app. You also need a reachable Postgres 16+ with
+pgvector.
 
 ```sh
-# backend
-cd backend && go mod tidy && go test ./... && go run ./cmd/pagr serve
+# database (example: throwaway podman Postgres)
+podman run -d --name pagr-db \
+  -e POSTGRES_PASSWORD=pagr -e POSTGRES_DB=pagr \
+  -p 127.0.0.1:5432:5432 docker.io/pgvector/pgvector:pg16
 
-# sidecar (see sidecar/README.md for endpoints, env vars, and test notes)
+# backend: migrate, then serve (+ worker in a second terminal)
+cd backend
+export PAGR_DATABASE_URL='postgres://postgres:pagr@127.0.0.1:5432/pagr?sslmode=disable'
+go run ./cmd/pagr migrate
+go run ./cmd/pagr serve     # API on :8080
+go run ./cmd/pagr worker    # ingestion jobs
+
+# sidecar (see sidecar/README.md for endpoints and env vars)
 cd sidecar && python3 -m venv .venv && . .venv/bin/activate
-pip install -e '.[dev]' && pytest
-PAGR_SIDECAR_SECRET=dev-secret uvicorn app.main:app --host 127.0.0.1 --port 8000
+pip install -e '.[dev]'
+PAGR_SIDECAR_SECRET=dev-secret uvicorn app.main:app --port 8000
 
-# web
-cd web && npm install && npm run dev
+# web (proxies /api to the backend)
+cd web && npm ci && npm run dev   # http://localhost:5173
 ```
 
-`backend/go.sum` and `web/package-lock.json` are committed: run
-`go mod download` / `npm ci` for a reproducible install. CI drift-checks
-generated code (`make gen sqlc` followed by `git diff --exit-code`).
+`pagr serve` does not run migrations: `/healthz` answers regardless and
+`/readyz` returns 503 problem details until the database answers a ping
+(so: migrate first, then serve). Migrations live in
+`backend/internal/migrations` (0001–0011) plus River's own.
 
-### Database migrations
-
-`pagr migrate` applies the goose migrations in
-`backend/internal/migrations` (0001–0006, every table in build plan
-section 4) and then River's own migrations via River's migrator:
+### Tests
 
 ```sh
-# against a compose Postgres:
-make migrate   # docker compose run --rm api migrate
-
-# or directly, with any reachable Postgres+pgvector:
-cd backend && PAGR_DATABASE_URL=postgres://pagr:pagr@localhost:5432/pagr?sslmode=disable \
-  go run ./cmd/pagr migrate
+make test              # backend go test ./..., sidecar pytest, web vitest
+make lint              # golangci-lint, ruff, eslint + typecheck
+make test-integration  # Postgres+pgvector integration tests
 ```
 
-IDs use `gen_random_uuid()` (pgcrypto). The Postgres 16 pgvector image has
-no native `uuidv7()` (that arrived in Postgres 18), so this is the fallback
-build plan section 4 prescribes.
-
-`pagr serve` does not run migrations: it serves `/healthz` regardless and
-`/readyz` returns 503 problem details until the database answers a ping
-(so: migrate first, then serve).
-
-### Integration tests
-
-`make test-integration` runs the Postgres+pgvector integration test
-(migrations up/down from scratch, insert+read for every table, vector and
-full-text chunk search). It uses testcontainers by default (CI runs it in a
-dedicated job). Without a Docker-reachable runtime it skips with
-instructions; for a podman-run Postgres pass an explicit DSN instead
-(the database name must contain `test` — the test resets schema `public`):
+`make test-integration` uses testcontainers by default (CI runs it in a
+dedicated job). Without a Docker-reachable runtime, pass an explicit DSN
+instead — the database name must contain `test`, as the test resets schema
+`public`:
 
 ```sh
 podman run -d --name pagr-pg-test \
   -e POSTGRES_USER=pagr -e POSTGRES_PASSWORD=pagr -e POSTGRES_DB=pagr_test \
   -p 55432:5432 pgvector/pgvector:pg16
-PAGR_TEST_DATABASE_URL=postgres://pagr:pagr@localhost:55432/pagr_test?sslmode=disable \
+PAGR_TEST_DATABASE_URL='postgres://pagr:pagr@127.0.0.1:55432/pagr_test?sslmode=disable' \
   make test-integration
 ```
 
-### Phase 1 notes for contributors
-
-- **Config fails fast.** `internal/config` parses every
-  `docs/MVP_BUILD_PLAN.md` section 11 variable, validates URLs, enums,
-  numeric ranges, and the base64 32-byte `PAGR_MASTER_KEY`. In
-  `PAGR_ENV=prod`, `PAGR_DATABASE_URL`, `PAGR_MASTER_KEY`, and
-  `PAGR_SIDECAR_SECRET` are required. `Config.String()` is safe to log:
-  secrets and the database password are redacted.
-- **API stubs return 501.** `api/openapi.yaml` drafts auth + notebooks
-  (plus `/healthz`/`/readyz`); `internal/httpapi/api.gen.go` is generated
-  with oapi-codegen's chi server (`make gen`) and
-  `internal/httpapi/stubs.go` implements the interface with 501 problem
-  details until Phase 2. Regenerate with `make gen sqlc` and commit the
-  output — CI fails on drift.
-- **`pagr worker` is still a stub** (River workers land in Phase 4), but
-  it now validates config and exits cleanly.
-- Blob storage sits behind `internal/blobstore.BlobStore` (local-disk
-  implementation with path-traversal-safe keys); an S3-compatible
-  implementation comes later.
-- `events.Log(ctx, querier, userID, notebookID, type, payload)` appends to
-  the append-only `events` table; pass an invalid `pgtype.UUID` for
-  notebook-less events and `nil` payload for `{}`.
+Generated code is committed and CI drift-checks it: after changing
+`api/openapi.yaml` or the sqlc queries, run `make gen sqlc` and commit the
+output.
 
 ## Repository layout
 
 ```
 api/        OpenAPI 3.1 contract (api/openapi.yaml)
+assets/     Logo, icon, PWA icons, favicon
 backend/    Go API server and workers (cmd/pagr: serve | worker | migrate)
 sidecar/    Python extraction/embeddings sidecar (FastAPI)
-web/        React + TypeScript frontend (Vite)
-docs/       Product spec and MVP build plan
+web/        React + TypeScript frontend (Vite PWA)
+docs/       SPEC.md, MVP_BUILD_PLAN.md, FRONTEND_PLAN.md, AI_INTEGRATION_PLAN.md
 ```
 
 ## Configuration
 
 Copy `.env.example` to `.env` and fill in secrets locally — `.env` is
-gitignored and must never be committed. The variables are listed in
-`docs/MVP_BUILD_PLAN.md` section 11. Generate secrets with
-`openssl rand -base64 32` (`PAGR_MASTER_KEY`) and `openssl rand -hex 32`
-(`PAGR_SIDECAR_SECRET`).
+gitignored and must never be committed. All variables are listed in
+`docs/MVP_BUILD_PLAN.md` section 11. In `PAGR_ENV=prod`,
+`PAGR_DATABASE_URL`, `PAGR_MASTER_KEY`, and `PAGR_SIDECAR_SECRET` are
+required; config fails fast on invalid values and never logs secrets.
+Generate secrets with `openssl rand -base64 32` (`PAGR_MASTER_KEY`) and
+`openssl rand -hex 32` (`PAGR_SIDECAR_SECRET`).
+
+## Honest gaps
+
+Built and tested is not the same as proven end-to-end. Current known gaps:
+
+- **Streaming chat not live-tested with a real provider key** — unit and
+  component tested, persisted cited rendering verified live; a real
+  OpenRouter/ChatGPT/Meta round-trip is still owed. The OpenRouter
+  connection test hits the public `/models` endpoint, so it passes with a
+  fake key; it should test an authenticated endpoint.
+- **Notes, highlights, and outputs have no backend endpoints yet** (tables
+  exist) — the frontend uses localStorage mocks shaped like the tables,
+  labelled "On this device"; they don't sync between devices.
+- **No source-file download endpoint** — the viewer probes
+  `/sources/{id}/file`, then an IndexedDB cache, then falls back to an
+  extracted-text reader.
+- **Unverified on real hardware/accounts:** on-device model
+  download/generation on a phone, ChatGPT/OpenRouter OAuth round-trip,
+  Meta key flow, local endpoint against a real Ollama, installed-PWA
+  behaviour on a physical phone. Retrieval relevance threshold
+  (`PAGR_RETRIEVAL_MIN_SCORE`) still needs tuning against real embeddings.
+- **Collections, Downloaded, camera, and mic** are labelled "Soon" /
+  empty states — camera + voice capture is planned as F10 (see Features);
+  Downloaded waits on public notebooks, which don't exist yet.
+- The landing **"Start free" guest entry is temporary** for testing
+  (clearly marked in `web/src/lib/guest.ts`); it enters the app shell
+  without a backend session, so API-backed data shows load-failed states.
+  It will be reverted to sign-up before launch.
+- Regenerate-output endpoint (frontend plan 6.2) is still open; the button
+  is hidden until it lands. There is no backend PATCH for `default_model`
+  yet; the frontend works around it.
+- Full `docker compose up` has not been verified on every dev machine
+  (some run podman without a compose provider and smoke-test services
+  individually).
+
+## Roadmap
+
+Phases 0–6 (scaffold → DB → auth/notebooks → providers → sidecar/ingestion
+→ retrieval/cited chat → frontend/PWA) are merged. Next: backend endpoints
+for notes/highlights/outputs, real-provider and on-device verification,
+hardening, deployment, and `v0.1.0` — then post-MVP, starting with camera +
+voice capture. The full phased plan is in `docs/MVP_BUILD_PLAN.md`;
+frontend build steps F1–F10 are in `docs/FRONTEND_PLAN.md`.
 
 ## Licence
 
