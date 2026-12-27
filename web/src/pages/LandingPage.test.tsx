@@ -14,7 +14,7 @@ describe("LandingPage", () => {
       </MemoryRouter>,
     );
     expect(
-      screen.getByRole("heading", { name: /answers you can trust/i }),
+      screen.getByRole("heading", { name: /every answer, cited/i }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Cited answers" })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /start free/i })[0]).toHaveAttribute("href", "/sign-up");

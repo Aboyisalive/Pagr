@@ -65,55 +65,54 @@
   }
 }
 
-/* Landing / glass direction: Raycast-style refracted frosted glass
-   over a deep crimson-dark gradient; spotlight cards. */
-.landing { background: var(--background); color: var(--foreground); }
+/* Landing direction: Gemini Notebook reference as-is — light,
+   study-friendly paper background with a soft crimson/blush colour
+   wash, clean white cards, crimson brand accents. Landing is light
+   in both themes; the app itself keeps dark-by-default. */
+.landing {
+  color-scheme: light;
+  --background: #fbf8f5;
+  --foreground: #1a0508;
+  --card: #ffffff;
+  --card-foreground: #1a0508;
+  --secondary: #f7ecec;
+  --secondary-foreground: #1a0508;
+  --muted: #f3e9e7;
+  --muted-foreground: #5c464c;
+  --border: #ecdcd8;
+  --input: #d8c4c0;
+  --ring: #a50d26;
+  background: var(--background);
+  color: var(--foreground);
+}
 .landing-glow {
   position: fixed; inset: 0; pointer-events: none; z-index: 0;
   background:
-    /* hot crimson core above the hero, Raycast-style */
-    radial-gradient(46rem 26rem at 50% -12%, rgb(200 16 46 / 0.55), transparent 60%),
-    radial-gradient(80rem 44rem at 50% -18%, rgb(122 6 28 / 0.5), transparent 68%),
-    /* side pools so glass panels refract colour as they pass */
-    radial-gradient(44rem 30rem at 92% 30%, rgb(200 16 46 / 0.26), transparent 65%),
-    radial-gradient(40rem 28rem at 4% 68%, rgb(146 10 36 / 0.3), transparent 62%),
-    radial-gradient(52rem 30rem at 50% 112%, rgb(200 16 46 / 0.22), transparent 66%),
-    radial-gradient(30rem 20rem at 18% 18%, rgb(237 234 230 / 0.06), transparent 60%),
-    /* deep vignette: edges fall to near-black */
-    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgb(0 0 0 / 0.55) 100%),
-    linear-gradient(180deg, #1c0509 0%, #0d0204 48%, #140308 78%, #0a0103 100%);
-}
-:root[data-theme="light"] .landing-glow {
-  background:
-    radial-gradient(50rem 28rem at 50% -12%, rgb(200 16 46 / 0.28), transparent 62%),
-    radial-gradient(42rem 28rem at 92% 34%, rgb(200 16 46 / 0.14), transparent 65%),
-    radial-gradient(40rem 26rem at 4% 72%, rgb(146 10 36 / 0.12), transparent 62%),
-    linear-gradient(180deg, #f2ede8 0%, #e7dfd8 55%, #ddd2ca 100%);
+    radial-gradient(56rem 32rem at 50% -14%, rgb(200 16 46 / 0.16), transparent 62%),
+    radial-gradient(40rem 26rem at 88% 6%, rgb(244 160 176 / 0.28), transparent 65%),
+    radial-gradient(38rem 26rem at 6% 22%, rgb(250 205 190 / 0.35), transparent 62%),
+    radial-gradient(46rem 30rem at 50% 108%, rgb(200 16 46 / 0.1), transparent 66%),
+    linear-gradient(180deg, #fdfaf7 0%, #faf4f1 52%, #f7edea 100%);
 }
 .glass {
-  background: rgb(237 234 230 / 0.055);
-  border: 1px solid rgb(237 234 230 / 0.13);
-  backdrop-filter: blur(14px) saturate(1.35);
-  -webkit-backdrop-filter: blur(14px) saturate(1.35);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.09);
+  background: rgb(255 255 255 / 0.82);
+  border: 1px solid rgb(26 5 8 / 0.08);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: 0 1px 2px rgb(26 5 8 / 0.04), 0 10px 30px rgb(122 6 28 / 0.06);
 }
 .glass-strong {
-  background: rgb(237 234 230 / 0.075);
-  border: 1px solid rgb(237 234 230 / 0.16);
-  backdrop-filter: blur(20px) saturate(1.5);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 24px 70px rgb(0 0 0 / 0.45);
-}
-:root[data-theme="light"] .glass,
-:root[data-theme="light"] .glass-strong {
-  background: rgb(255 255 255 / 0.55);
-  border-color: rgb(26 5 8 / 0.12);
+  background: rgb(255 255 255 / 0.92);
+  border: 1px solid rgb(26 5 8 / 0.09);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow: 0 2px 4px rgb(26 5 8 / 0.05), 0 28px 70px rgb(122 6 28 / 0.13);
 }
 .spotlight-card { position: relative; overflow: hidden; }
 .spotlight-card::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(320px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-    rgb(200 16 46 / 0.28), transparent 65%);
+    rgb(200 16 46 / 0.13), transparent 65%);
   opacity: 0; transition: opacity 240ms ease;
 }
 .spotlight-card:hover::before, .spotlight-card:focus-within::before { opacity: 1; }
@@ -123,14 +122,15 @@
   border-radius: 999px; background: var(--primary); color: var(--primary-foreground);
   font-size: 0.72rem; font-weight: 700; vertical-align: super;
 }
-.highlight-mark { background: rgb(200 16 46 / 0.4); color: inherit; border-radius: 0.2rem; padding: 0 0.15rem; }
+.highlight-mark { background: rgb(200 16 46 / 0.18); color: inherit; border-radius: 0.2rem; padding: 0 0.15rem; }
 /* Feature carousel (section-04 slot). */
 .carousel-stage {
   display: flex; align-items: center; justify-content: center;
   padding: 2rem 1.25rem; min-height: 22rem;
   background:
-    radial-gradient(26rem 18rem at 70% 20%, rgb(200 16 46 / 0.32), transparent 65%),
-    radial-gradient(20rem 14rem at 15% 90%, rgb(237 234 230 / 0.10), transparent 60%);
+    radial-gradient(26rem 18rem at 70% 20%, rgb(200 16 46 / 0.14), transparent 65%),
+    radial-gradient(20rem 14rem at 15% 90%, rgb(250 205 190 / 0.4), transparent 60%),
+    linear-gradient(160deg, #fff7f4, #fbeeee);
 }
 .carousel-slide { width: 100%; animation: carousel-in 560ms cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes carousel-in {
