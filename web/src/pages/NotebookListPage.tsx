@@ -12,7 +12,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -27,7 +27,7 @@ import {
   listConnections,
   usableConnection,
 } from "@/lib/api/connections";
-import { useUiStore } from "@/store/ui";
+import { launchDismissed, useUiStore } from "@/store/ui";
 import {
   createNotebook,
   deleteNotebook,
@@ -70,6 +70,18 @@ export function NotebookListPage({ user }: { user: User }) {
       model: selectedModel,
     }),
   );
+  const onDeviceDownloaded = useUiStore((s) => s.onDeviceDownloaded);
+  const localEndpoint = useUiStore((s) => s.localEndpoint);
+  const hasWorkingPath =
+    hasModel || onDeviceDownloaded || Boolean(localEndpoint);
+
+  // Launch choice (F8): first launch, and whenever there is no
+  // working AI connection — unless dismissed for this session.
+  useEffect(() => {
+    if (connections.isSuccess && !hasWorkingPath && !launchDismissed()) {
+      navigate("/app/start", { replace: true });
+    }
+  }, [connections.isSuccess, hasWorkingPath, navigate]);
 
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -154,7 +166,7 @@ export function NotebookListPage({ user }: { user: User }) {
           {t("notebooks.subtitle")}
         </p>
 
-        {connections.isSuccess && !hasModel ? (
+        {connections.isSuccess && !hasWorkingPath ? (
           <div className="glass app-panel mt-6 flex flex-wrap items-center gap-3 p-5">
             <div className="min-w-0 flex-1">
               <h2 className="font-semibold">{t("connect.bannerTitle")}</h2>
@@ -163,7 +175,7 @@ export function NotebookListPage({ user }: { user: User }) {
               </p>
             </div>
             <Button asChild>
-              <Link to="/app/connect">{t("connect.bannerAction")}</Link>
+              <Link to="/app/start">{t("connect.bannerAction")}</Link>
             </Button>
           </div>
         ) : null}

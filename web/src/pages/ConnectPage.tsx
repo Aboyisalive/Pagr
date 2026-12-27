@@ -7,81 +7,491 @@ import {
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  Cpu,
   Eye,
   EyeOff,
+  Gauge,
   KeyRound,
   Loader2,
   PlugZap,
   Search,
   Trash2,
+  WifiOff,
 } from "lucide-react";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { OnDevicePanel } from "@/features/ondevice/OnDevicePanel";
 import { ApiProblemError } from "@/lib/api/client";
+import { appConfigQueryKey, fetchAppConfig } from "@/lib/api/config";
 import {
+  chatGptSignInUrl,
   connectionsQueryKey,
-  createOpenRouterConnection,
+  createKeyConnection,
   deleteConnection,
+  fetchUsageToday,
   listConnections,
+  openRouterSignInUrl,
   testConnection,
+  usageQueryKey,
   usableConnection,
+  type ConnectionAdapter,
+  type KeyConnectionKind,
   type ProviderConnection,
   type ProviderModel,
 } from "@/lib/api/connections";
+import { useOnline } from "@/lib/useOnline";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
+
+interface KeyInput {
+  kind: KeyConnectionKind;
+  apiKey: string;
+  adapter?: ConnectionAdapter;
+  baseUrl?: string;
+  label?: string;
+}
 
 interface PickerState {
   connectionId: string;
   models: ProviderModel[];
   /** Present only during first setup, while the pasted key is in memory. */
-  apiKey?: string;
+  recreate?: KeyInput;
+}
+
+function Badge({ children }: { children: string }) {
+  return (
+    <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
+      {children}
+    </span>
+  );
+}
+
+function UsageMeter() {
+  const { t } = useTranslation();
+  const usage = useQuery({ queryKey: usageQueryKey, queryFn: fetchUsageToday });
+  if (usage.isPending) return null;
+  if (usage.isError) {
+    return (
+      <p role="alert" className="mt-6 text-sm text-muted-foreground">
+        {t("connect2.usageLoadFailed")}
+      </p>
+    );
+  }
+  const { calls, ok_calls: okCalls, error_calls: errorCalls } = usage.data;
+  const okPct = calls > 0 ? Math.round((okCalls / calls) * 100) : 100;
+  return (
+    <section
+      aria-label={t("connect2.usageTitle")}
+      className="glass app-panel mt-6 p-5"
+    >
+      <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        <Gauge aria-hidden="true" className="size-4" />
+        {t("connect2.usageTitle")}
+      </h2>
+      <p className="mt-2 text-2xl font-bold tracking-tight">
+        {t("connect2.usageCalls", { count: calls })}
+      </p>
+      <div
+        role="meter"
+        aria-label={t("connect2.usageTitle")}
+        aria-valuemin={0}
+        aria-valuemax={Math.max(calls, 1)}
+        aria-valuenow={okCalls}
+        className="mt-3 h-2 overflow-hidden rounded-full bg-secondary"
+      >
+        <div
+          className="h-full rounded-full bg-primary transition-[width]"
+          style={{ width: `${okPct}%` }}
+        />
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        {t("connect2.usageTokens", {
+          tokensIn: usage.data.tokens_in.toLocaleString(),
+          tokensOut: usage.data.tokens_out.toLocaleString(),
+        })}
+        {errorCalls > 0
+          ? ` · ${t("connect2.usageErrors", { count: errorCalls })}`
+          : ""}
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {t("connect2.usageBody")} {t("connect2.usageFreeNote")}
+      </p>
+    </section>
+  );
+}
+
+function KeyForm({
+  kind,
+  title,
+  body,
+  keyLabel,
+  keyPlaceholder,
+  badge,
+  advancedFields,
+  pending,
+  onSubmit,
+}: {
+  kind: KeyConnectionKind;
+  title?: string;
+  body?: string;
+  keyLabel: string;
+  keyPlaceholder: string;
+  badge?: string;
+  advancedFields?: boolean;
+  pending: boolean;
+  onSubmit: (input: KeyInput) => void;
+}) {
+  const { t } = useTranslation();
+  const ids = useId();
+  const [apiKey, setApiKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const [adapter, setAdapter] = useState<ConnectionAdapter>("openai_chat");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [label, setLabel] = useState("");
+  const [error, setError] = useState<string | undefined>();
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const key = apiKey.trim();
+    if (!key) {
+      setError(t("connect.keyRequired"));
+      return;
+    }
+    setError(undefined);
+    onSubmit({
+      kind,
+      apiKey: key,
+      ...(advancedFields
+        ? {
+            adapter,
+            baseUrl: baseUrl.trim() || undefined,
+            label: label.trim() || undefined,
+          }
+        : {}),
+    });
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      {title ? (
+        <div>
+          <h3 className="flex flex-wrap items-center gap-2 font-semibold">
+            {title}
+            {badge ? <Badge>{badge}</Badge> : null}
+          </h3>
+          {body ? (
+            <p className="mt-1 text-sm text-muted-foreground">{body}</p>
+          ) : null}
+        </div>
+      ) : null}
+      {advancedFields ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor={`${ids}-adapter`}>
+              {t("connect2.providerLabel")}
+            </Label>
+            <select
+              id={`${ids}-adapter`}
+              value={adapter}
+              onChange={(e) => setAdapter(e.target.value as ConnectionAdapter)}
+              className="min-h-11 w-full rounded-xl border border-input bg-transparent px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="openai_chat">
+                {t("connect2.providerOpenAiChat")}
+              </option>
+              <option value="openai_responses">
+                {t("connect2.providerOpenAiResponses")}
+              </option>
+              <option value="anthropic">
+                {t("connect2.providerAnthropic")}
+              </option>
+            </select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`${ids}-label`}>{t("connect2.labelLabel")}</Label>
+            <Input
+              id={`${ids}-label`}
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder={t("connect2.labelPlaceholder")}
+              maxLength={100}
+            />
+          </div>
+          <div className="space-y-2 sm:col-span-2">
+            <Label htmlFor={`${ids}-base`}>{t("connect2.baseUrlLabel")}</Label>
+            <Input
+              id={`${ids}-base`}
+              type="url"
+              inputMode="url"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              placeholder={t("connect2.baseUrlPlaceholder")}
+              spellCheck={false}
+            />
+          </div>
+        </div>
+      ) : null}
+      <div className="space-y-2">
+        <Label htmlFor={`${ids}-key`}>{keyLabel}</Label>
+        <div className="relative">
+          <KeyRound
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            id={`${ids}-key`}
+            type={showKey ? "text" : "password"}
+            autoComplete="off"
+            spellCheck={false}
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            placeholder={keyPlaceholder}
+            className="pl-9 pr-12"
+            aria-invalid={error ? true : undefined}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="absolute right-0.5 top-1/2 -translate-y-1/2"
+            onClick={() => setShowKey((v) => !v)}
+            aria-label={showKey ? t("connect.hideKey") : t("connect.showKey")}
+            aria-pressed={showKey}
+          >
+            {showKey ? (
+              <EyeOff aria-hidden="true" />
+            ) : (
+              <Eye aria-hidden="true" />
+            )}
+          </Button>
+        </div>
+        <p className="text-sm text-muted-foreground">{t("connect.keyHint")}</p>
+        {error ? (
+          <p role="alert" className="text-sm text-destructive-text">
+            {error}
+          </p>
+        ) : null}
+      </div>
+      <Button type="submit" disabled={pending} aria-busy={pending}>
+        {pending ? (
+          <Loader2 aria-hidden="true" className="animate-spin" />
+        ) : (
+          <PlugZap aria-hidden="true" />
+        )}
+        {pending ? t("connect.testing") : t("connect.testAndConnect")}
+      </Button>
+    </form>
+  );
+}
+
+function normalizeLocalBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  return trimmed.endsWith("/v1") ? trimmed : `${trimmed}/v1`;
+}
+
+function LocalEndpointForm() {
+  const { t } = useTranslation();
+  const ids = useId();
+  const localEndpoint = useUiStore((s) => s.localEndpoint);
+  const setLocalEndpoint = useUiStore((s) => s.setLocalEndpoint);
+  const setModelPath = useUiStore((s) => s.setModelPath);
+  const [baseUrl, setBaseUrl] = useState(localEndpoint?.baseUrl ?? "");
+  const [model, setModel] = useState(localEndpoint?.model ?? "");
+  const [apiKey, setApiKey] = useState(localEndpoint?.apiKey ?? "");
+  const [state, setState] = useState<"idle" | "testing" | "saved" | "failed">(
+    "idle",
+  );
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const url = normalizeLocalBaseUrl(baseUrl);
+    const modelId = model.trim();
+    if (!baseUrl.trim() || !modelId) {
+      setState("failed");
+      return;
+    }
+    setState("testing");
+    try {
+      const response = await fetch(`${url}/models`, {
+        headers: apiKey.trim()
+          ? { authorization: `Bearer ${apiKey.trim()}` }
+          : undefined,
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      setLocalEndpoint({
+        baseUrl: url,
+        model: modelId,
+        apiKey: apiKey.trim() || undefined,
+      });
+      setModelPath("local-endpoint");
+      setState("saved");
+    } catch {
+      setState("failed");
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void submit(e)} className="space-y-4">
+      <div>
+        <h3 className="font-semibold">{t("connect2.localTitle")}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t("connect2.localBody")}
+        </p>
+        {localEndpoint ? (
+          <p className="mt-1 text-sm font-medium">
+            {t("connect2.localCurrent", {
+              model: localEndpoint.model,
+              url: localEndpoint.baseUrl,
+            })}
+          </p>
+        ) : null}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor={`${ids}-url`}>{t("connect2.localUrlLabel")}</Label>
+          <Input
+            id={`${ids}-url`}
+            type="url"
+            inputMode="url"
+            value={baseUrl}
+            onChange={(e) => setBaseUrl(e.target.value)}
+            placeholder={t("connect2.localUrlPlaceholder")}
+            spellCheck={false}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`${ids}-model`}>
+            {t("connect2.localModelLabel")}
+          </Label>
+          <Input
+            id={`${ids}-model`}
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            placeholder={t("connect2.localModelPlaceholder")}
+            spellCheck={false}
+          />
+        </div>
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor={`${ids}-key`}>{t("connect2.localKeyLabel")}</Label>
+          <Input
+            id={`${ids}-key`}
+            type="password"
+            autoComplete="off"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            spellCheck={false}
+          />
+        </div>
+      </div>
+      {state === "saved" && localEndpoint ? (
+        <p role="status" className="text-sm font-medium">
+          {t("connect2.localSaved", {
+            model: localEndpoint.model,
+            url: localEndpoint.baseUrl,
+          })}
+        </p>
+      ) : null}
+      {state === "failed" ? (
+        <p role="alert" className="text-sm text-destructive-text">
+          {t("connect2.localFailed")}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="submit"
+          disabled={state === "testing"}
+          aria-busy={state === "testing"}
+        >
+          {state === "testing" ? (
+            <Loader2 aria-hidden="true" className="animate-spin" />
+          ) : (
+            <PlugZap aria-hidden="true" />
+          )}
+          {state === "testing"
+            ? t("connect2.localTesting")
+            : t("connect2.localTest")}
+        </Button>
+        {localEndpoint ? (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setLocalEndpoint(undefined);
+              setState("idle");
+            }}
+          >
+            <Trash2 aria-hidden="true" />
+            {t("connect2.localRemove")}
+          </Button>
+        ) : null}
+      </div>
+    </form>
+  );
 }
 
 export function ConnectPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const ids = useId();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const online = useOnline();
   const selectedConnectionId = useUiStore((s) => s.selectedConnectionId);
   const selectedModel = useUiStore((s) => s.selectedModel);
   const setSelectedModel = useUiStore((s) => s.setSelectedModel);
   const clearSelectedModel = useUiStore((s) => s.clearSelectedModel);
+  const modelPath = useUiStore((s) => s.modelPath);
+  const setModelPath = useUiStore((s) => s.setModelPath);
 
   const connections = useQuery({
     queryKey: connectionsQueryKey,
     queryFn: listConnections,
+  });
+  const config = useQuery({
+    queryKey: appConfigQueryKey,
+    queryFn: fetchAppConfig,
   });
   const usable = usableConnection(connections.data, {
     connectionId: selectedConnectionId,
     model: selectedModel,
   });
 
-  const [apiKey, setApiKey] = useState("");
-  const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [picker, setPicker] = useState<PickerState | undefined>();
   const [modelSearch, setModelSearch] = useState("");
   const [savedModel, setSavedModel] = useState<string | undefined>();
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+
+  const connectedParam = searchParams.get("connected");
+  const connectionErrorParam = searchParams.get("connection_error");
+
+  useEffect(() => {
+    if (location.hash === "#on-device") {
+      document
+        .getElementById("on-device")
+        ?.scrollIntoView({ block: "start" });
+    }
+  }, [location.hash]);
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: connectionsQueryKey });
 
   const connectMutation = useMutation({
-    mutationFn: async (key: string): Promise<PickerState> => {
-      const connection = await createOpenRouterConnection({ apiKey: key });
+    mutationFn: async (input: KeyInput): Promise<PickerState> => {
+      const connection = await createKeyConnection(input);
       try {
         const result = await testConnection(connection.id);
         if (!result.ok) throw new Error("test failed");
         return {
           connectionId: connection.id,
           models: result.models,
-          apiKey: key,
+          recreate: input,
         };
       } catch (err) {
         // A key that does not test clean should not linger as a
@@ -109,13 +519,13 @@ export function ConnectPage() {
   const pickMutation = useMutation({
     mutationFn: async (model: ProviderModel) => {
       if (!picker) throw new Error("no picker");
-      if (picker.apiKey) {
+      if (picker.recreate) {
         // No PATCH endpoint exists for default_model, so set it the
         // only way the API allows: recreate with the default, then
         // remove the provisional connection. The key never leaves
         // memory except to the API that already stored it.
-        const created = await createOpenRouterConnection({
-          apiKey: picker.apiKey,
+        const created = await createKeyConnection({
+          ...picker.recreate,
           defaultModel: model.id,
         });
         await deleteConnection(picker.connectionId).catch(() => undefined);
@@ -125,9 +535,9 @@ export function ConnectPage() {
     },
     onSuccess: async ({ connectionId, model }) => {
       setSelectedModel(connectionId, model);
+      setModelPath("connection");
       setSavedModel(model);
       setPicker(undefined);
-      setApiKey("");
       await invalidate();
     },
     onError: () => setError(t("connect.modelSaveFailed")),
@@ -155,17 +565,6 @@ export function ConnectPage() {
     onError: () => setError(t("connect.disconnectFailed")),
   });
 
-  function onConnect(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const key = apiKey.trim();
-    if (!key) {
-      setError(t("connect.keyRequired"));
-      return;
-    }
-    setError(undefined);
-    connectMutation.mutate(key);
-  }
-
   const visibleModels = useMemo(() => {
     if (!picker) return [];
     const q = modelSearch.trim().toLowerCase();
@@ -180,6 +579,26 @@ export function ConnectPage() {
       .slice(0, 50);
   }, [picker, modelSearch]);
 
+  const chatgptComingSoon = config.data?.chatgpt_sign_in !== "preview";
+  const chatgptNeedsReconnect = connections.data?.find(
+    (c) => c.kind === "chatgpt_plan" && c.status === "needs_reconnect",
+  );
+
+  const kindLabel = (connection: ProviderConnection): string => {
+    switch (connection.kind) {
+      case "openrouter":
+        return t("connect2.kindOpenrouter");
+      case "meta":
+        return t("connect2.kindMeta");
+      case "chatgpt_plan":
+        return t("connect2.kindChatgpt");
+      case "local_endpoint":
+        return t("connect2.kindLocal");
+      default:
+        return t("connect2.kindApiKey");
+    }
+  };
+
   return (
     <AppShell>
       <main className="rise-in mx-auto w-full max-w-3xl flex-1 pt-8 sm:pt-12">
@@ -190,6 +609,37 @@ export function ConnectPage() {
         <p className="mt-2 max-w-xl text-sm text-muted-foreground">
           {t("connect.subtitle")}
         </p>
+
+        {!online ? (
+          <p
+            role="status"
+            className="glass app-panel mt-6 flex items-start gap-2.5 px-4 py-3 text-sm"
+          >
+            <WifiOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            {t("connect2.offlineNote")}
+          </p>
+        ) : null}
+
+        {connectedParam ? (
+          <p
+            role="status"
+            className="glass app-panel mt-6 flex items-start gap-2.5 px-4 py-3 text-sm font-medium"
+          >
+            <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            {t("connect2.connectedBanner")}
+          </p>
+        ) : null}
+        {connectionErrorParam ? (
+          <p
+            role="alert"
+            className="mt-6 flex items-start gap-2.5 rounded-2xl bg-destructive px-4 py-3 text-sm font-medium text-destructive-foreground"
+          >
+            <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            {connectionErrorParam === "disabled"
+              ? t("connect2.connectionErrorDisabled")
+              : t("connect2.connectionError")}
+          </p>
+        ) : null}
 
         {error ? (
           <p
@@ -212,6 +662,8 @@ export function ConnectPage() {
             </Button>
           </div>
         ) : null}
+
+        <UsageMeter />
 
         {connections.isPending ? (
           <p
@@ -242,15 +694,17 @@ export function ConnectPage() {
             <ul className="mt-3 space-y-3">
               {connections.data.map((connection) => {
                 const isUsable = usable?.connection.id === connection.id;
+                const inUse = isUsable && modelPath !== "on-device" && modelPath !== "local-endpoint";
                 return (
                   <li key={connection.id} className="glass app-panel p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="flex items-center gap-2 font-semibold">
+                        <p className="flex flex-wrap items-center gap-2 font-semibold">
                           <PlugZap aria-hidden="true" className="size-4 shrink-0" />
                           <span className="truncate">
-                            {connection.label || connection.kind}
+                            {connection.label || kindLabel(connection)}
                           </span>
+                          <Badge>{kindLabel(connection)}</Badge>
                           {connection.credential_last4 ? (
                             <span className="text-sm font-normal text-muted-foreground">
                               ····{connection.credential_last4}
@@ -290,6 +744,26 @@ export function ConnectPage() {
                       </span>
                     </div>
                     <div className="mt-4 flex flex-wrap gap-1">
+                      {isUsable && !inUse ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setModelPath("connection")}
+                        >
+                          {t("connect2.useThisPath")}
+                        </Button>
+                      ) : null}
+                      {inUse ? <Badge>{t("connect2.inUse")}</Badge> : null}
+                      {connection.kind === "chatgpt_plan" &&
+                      connection.status === "needs_reconnect" &&
+                      !chatgptComingSoon ? (
+                        <Button asChild variant="outline" size="sm">
+                          <a href={chatGptSignInUrl(connection.id)}>
+                            {t("connect2.chatgptReconnect")}
+                          </a>
+                        </Button>
+                      ) : null}
                       <Button
                         type="button"
                         variant="outline"
@@ -406,62 +880,153 @@ export function ConnectPage() {
             ) : null}
           </section>
         ) : (
-          <form
-            onSubmit={onConnect}
-            className="glass-strong app-panel mt-6 space-y-4 p-5"
-          >
-            <div className="space-y-2">
-              <Label htmlFor={`${ids}-key`}>{t("connect.keyLabel")}</Label>
-              <div className="relative">
-                <KeyRound
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                  id={`${ids}-key`}
-                  type={showKey ? "text" : "password"}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={t("connect.keyPlaceholder")}
-                  className="pl-9 pr-12"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-0.5 top-1/2 -translate-y-1/2"
-                  onClick={() => setShowKey((v) => !v)}
-                  aria-label={showKey ? t("connect.hideKey") : t("connect.showKey")}
-                  aria-pressed={showKey}
-                >
-                  {showKey ? (
-                    <EyeOff aria-hidden="true" />
-                  ) : (
-                    <Eye aria-hidden="true" />
-                  )}
-                </Button>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {t("connect.keyHint")}
-              </p>
-            </div>
-            <Button
-              type="submit"
-              disabled={connectMutation.isPending}
-              aria-busy={connectMutation.isPending}
+          <>
+            <section
+              aria-label={t("connect2.signInTitle")}
+              className="glass-strong app-panel mt-6 space-y-5 p-5"
             >
-              {connectMutation.isPending ? (
-                <Loader2 aria-hidden="true" className="animate-spin" />
-              ) : (
-                <PlugZap aria-hidden="true" />
-              )}
-              {connectMutation.isPending
-                ? t("connect.testing")
-                : t("connect.testAndConnect")}
-            </Button>
-          </form>
+              <h2 className="text-lg font-semibold">
+                {t("connect2.signInTitle")}
+              </h2>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {chatgptComingSoon ? (
+                    <Button type="button" disabled aria-disabled="true">
+                      {t("connect2.chatgpt")}
+                    </Button>
+                  ) : (
+                    <Button asChild>
+                      <a
+                        href={chatGptSignInUrl(chatgptNeedsReconnect?.id)}
+                        aria-disabled={!online || undefined}
+                        onClick={(e) => {
+                          if (!online) e.preventDefault();
+                        }}
+                      >
+                        {chatgptNeedsReconnect
+                          ? t("connect2.chatgptReconnect")
+                          : t("connect2.chatgpt")}
+                      </a>
+                    </Button>
+                  )}
+                  <Badge>
+                    {chatgptComingSoon
+                      ? t("connect2.comingSoon")
+                      : t("connect2.preview")}
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {chatgptComingSoon
+                    ? t("connect2.chatgptComingSoon")
+                    : t("connect2.chatgptBody")}
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Button asChild variant="outline">
+                  <a
+                    href={openRouterSignInUrl()}
+                    aria-disabled={!online || undefined}
+                    onClick={(e) => {
+                      if (!online) e.preventDefault();
+                    }}
+                  >
+                    {t("connect2.openrouterSignIn")}
+                  </a>
+                </Button>
+                <p className="text-sm text-muted-foreground">
+                  {t("connect2.openrouterBody")}
+                </p>
+              </div>
+              <div className="border-t border-[var(--glass-border)] pt-5">
+                <h3 className="mb-3 font-semibold">
+                  {t("connect2.orPasteKey")}
+                </h3>
+                <KeyForm
+                  kind="openrouter"
+                  keyLabel={t("connect.keyLabel")}
+                  keyPlaceholder={t("connect.keyPlaceholder")}
+                  pending={connectMutation.isPending}
+                  onSubmit={(input) => connectMutation.mutate(input)}
+                />
+              </div>
+            </section>
+
+            <section
+              aria-label={t("connect2.metaTitle")}
+              className="glass app-panel mt-6 p-5"
+            >
+              <KeyForm
+                kind="meta"
+                title={t("connect2.metaTitle")}
+                body={t("connect2.metaBody")}
+                badge={t("connect2.preview")}
+                keyLabel={t("connect2.metaKeyLabel")}
+                keyPlaceholder={t("connect2.metaKeyPlaceholder")}
+                pending={connectMutation.isPending}
+                onSubmit={(input) => connectMutation.mutate(input)}
+              />
+            </section>
+
+            <section
+              id="on-device"
+              aria-label={t("ondevice.title")}
+              className="glass-strong app-panel mt-6 scroll-mt-24 p-5"
+            >
+              <h2 className="flex items-center gap-2 text-lg font-semibold">
+                <Cpu aria-hidden="true" className="size-5" />
+                {t("ondevice.title")}
+              </h2>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                {t("ondevice.body")}
+              </p>
+              <OnDevicePanel />
+            </section>
+
+            <section
+              aria-label={t("connect2.advancedTitle")}
+              className="glass app-panel mt-6 p-5"
+            >
+              <button
+                type="button"
+                aria-expanded={advancedOpen}
+                onClick={() => setAdvancedOpen((v) => !v)}
+                className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
+              >
+                <span>
+                  <span className="block font-semibold">
+                    {t("connect2.advancedTitle")}
+                  </span>
+                  <span className="mt-0.5 block text-sm text-muted-foreground">
+                    {t("connect2.advancedBody")}
+                  </span>
+                </span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn(
+                    "size-5 shrink-0 transition-transform",
+                    advancedOpen && "rotate-180",
+                  )}
+                />
+              </button>
+              {advancedOpen ? (
+                <div className="mt-5 space-y-8">
+                  <KeyForm
+                    kind="api_key"
+                    title={t("connect2.personalKeyTitle")}
+                    body={t("connect2.personalKeyBody")}
+                    keyLabel={t("connect2.personalKeyLabel")}
+                    keyPlaceholder={t("connect.keyPlaceholder")}
+                    advancedFields
+                    pending={connectMutation.isPending}
+                    onSubmit={(input) => connectMutation.mutate(input)}
+                  />
+                  <div className="border-t border-[var(--glass-border)] pt-6">
+                    <LocalEndpointForm />
+                  </div>
+                </div>
+              ) : null}
+            </section>
+          </>
         )}
       </main>
     </AppShell>

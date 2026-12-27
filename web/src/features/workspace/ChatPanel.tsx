@@ -39,6 +39,7 @@ import {
 } from "@/lib/api/chat";
 import { ApiProblemError } from "@/lib/api/client";
 import type { ProviderConnection } from "@/lib/api/connections";
+import { useOnline } from "@/lib/useOnline";
 import { cn } from "@/lib/utils";
 
 interface LocalMessage {
@@ -233,6 +234,7 @@ export function ChatPanel({
   }) => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const online = useOnline();
   const queryClient = useQueryClient();
   const ids = useId();
   const [draft, setDraft] = useState("");
@@ -370,7 +372,7 @@ export function ChatPanel({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = draft.trim();
-    if (!content || streaming || !usable) return;
+    if (!content || streaming || !usable || !online) return;
     setDraft("");
     onClearSelection?.();
     void send(content);
@@ -498,11 +500,13 @@ export function ChatPanel({
             onKeyDown={onKeyDown}
             rows={1}
             maxLength={10000}
-            disabled={!usable}
+            disabled={!usable || !online}
             placeholder={
-              usable
-                ? t("workspace.composerPlaceholder")
-                : t("workspace.connectModelPlaceholder")
+              !online
+                ? t("shell2.offline")
+                : usable
+                  ? t("workspace.composerPlaceholder")
+                  : t("workspace.connectModelPlaceholder")
             }
             className="max-h-36 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed sm:text-[15px]"
           />

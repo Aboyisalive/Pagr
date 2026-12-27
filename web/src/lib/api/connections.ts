@@ -86,3 +86,89 @@ export function usableConnection(
   }
   return undefined;
 }
+
+export type ConnectionKind = ProviderConnection["kind"];
+export type KeyConnectionKind = "openrouter" | "meta" | "api_key";
+export type ConnectionAdapter = ProviderConnection["adapter"];
+export type UsageToday = components["schemas"]["UsageTodayResponse"];
+
+export const usageQueryKey = ["usage", "today"] as const;
+
+/**
+ * Create a pasted-key connection (OpenRouter, Meta, or an Advanced
+ * personal key). The key is stored encrypted server-side and never
+ * returned. Local endpoints are browser-side and never come here.
+ */
+export async function createKeyConnection(input: {
+  kind: KeyConnectionKind;
+  apiKey: string;
+  adapter?: ConnectionAdapter;
+  baseUrl?: string;
+  defaultModel?: string;
+  label?: string;
+}): Promise<ProviderConnection> {
+  return unwrap(
+    await api.POST("/api/v1/connections", {
+      params: csrf,
+      body: {
+        kind: input.kind,
+        api_key: input.apiKey,
+        ...(input.adapter ? { adapter: input.adapter } : {}),
+        ...(input.baseUrl ? { base_url: input.baseUrl } : {}),
+        ...(input.defaultModel ? { default_model: input.defaultModel } : {}),
+        ...(input.label ? { label: input.label } : {}),
+      },
+    }),
+  );
+}
+
+export async function fetchUsageToday(): Promise<UsageToday> {
+  return unwrap(await api.GET("/api/v1/usage/today"));
+}
+
+/**
+ * Sign-in flows are top-level browser navigations: the start endpoint
+ * 302s to the provider, which redirects back to the app shim route
+ * (/settings/connections/<provider>) or the server callback, which
+ * then redirects to the same shim with ?connected / ?connection_error.
+ * A fetch cannot follow that cross-origin consent redirect.
+ */
+export function openRouterSignInUrl(): string {
+  return "/api/v1/connections/openrouter/start";
+}
+
+export function chatGptSignInUrl(connectionId?: string): string {
+  return connectionId
+    ? `/api/v1/connections/chatgpt/start?connection_id=${encodeURIComponent(connectionId)}`
+    : "/api/v1/connections/chatgpt/start";
+}
+
+export type OAuthProvider = "openrouter" | "chatgpt";
+
+/**
+ * Forward provider callback params (code + state, …) from the app
+ * shim route to the server callback in JSON mode. The verifier never
+ * leaves the server; the code transits this URL by design of the
+ * frontend-callback deployment.
+ */
+export async function completeOAuthCallback(
+  provider: OAuthProvider,
+  params: URLSearchParams,
+): Promise<ProviderConnection> {
+  const response = await fetch(
+    `/api/v1/connections/${provider}/callback?${params.toString()}`,
+    {
+      credentials: "include",
+      headers: { accept: "application/json" },
+    },
+  );
+  const body: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    throw new Error(
+      body && typeof body === "object" && "detail" in body
+        ? String((body as { detail: unknown }).detail)
+        : `Sign-in failed (${response.status})`,
+    );
+  }
+  return body as ProviderConnection;
+}

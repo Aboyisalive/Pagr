@@ -14,6 +14,8 @@ import { NotebookListPage } from "@/pages/NotebookListPage";
 import { ConnectPage } from "@/pages/ConnectPage";
 import { WorkspacePage } from "@/pages/WorkspacePage";
 import { LandingPage } from "@/pages/LandingPage";
+import { LaunchPage } from "@/pages/LaunchPage";
+import { OAuthReturnPage } from "@/pages/OAuthReturnPage";
 
 /** Gate for signed-in screens: resolves the session via GET /api/v1/me. */
 function Protected({ children }: { children: (user: User) => ReactNode }) {
@@ -70,6 +72,14 @@ export default function App() {
         element={
           <Protected>{(user) => <NotebookListPage user={user} />}</Protected>
         }
+      />
+      <Route
+        path="/app/start"
+        element={<Protected>{() => <LaunchPage />}</Protected>}
+      />
+      <Route
+        path="/settings/connections/:provider"
+        element={<Protected>{() => <OAuthReturnPage />}</Protected>}
       />
       <Route
         path="/app/connect"
