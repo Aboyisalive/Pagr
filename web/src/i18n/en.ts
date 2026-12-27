@@ -52,6 +52,8 @@ export const en = {
     navLabel: "Landing",
     navFeatures: "Features",
     navHow: "How it works",
+    backToTop: "PaGR — back to top",
+    sourceCode: "Source code",
     eyebrow: "",
     heroTitle: "Every answer, cited.",
     heroTitlePre: "Every answer,",

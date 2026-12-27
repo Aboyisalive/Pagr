@@ -169,7 +169,28 @@ export function LandingPage() {
 
       <header className="sticky top-3 z-30 mx-auto w-[calc(100%-2rem)] max-w-6xl sm:top-4">
         <div className="glass-strong flex items-center justify-between gap-3 rounded-full py-2 pl-4 pr-2 sm:pl-5">
-          <Logo />
+          <a
+            href="/"
+            aria-label={t("landing.backToTop")}
+            className="inline-flex min-h-11 items-center rounded-full"
+            onClick={(event) => {
+              event.preventDefault();
+              window.history.replaceState(
+                null,
+                "",
+                window.location.pathname + window.location.search,
+              );
+              const reduced =
+                typeof window.matchMedia === "function" &&
+                window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+              window.scrollTo({
+                top: 0,
+                behavior: reduced ? "auto" : "smooth",
+              });
+            }}
+          >
+            <Logo />
+          </a>
           <nav
             aria-label={t("landing.navLabel")}
             className="flex items-center gap-1.5 sm:gap-3"
@@ -196,6 +217,17 @@ export function LandingPage() {
           </nav>
         </div>
       </header>
+      <div className="relative z-20 mx-auto flex w-[calc(100%-2rem)] max-w-6xl justify-end pt-2">
+        <a
+          href="https://github.com/Aboyisalive/Pagr"
+          target="_blank"
+          rel="noreferrer"
+          className="glass inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <GitHubMark />
+          {t("landing.sourceCode")}
+        </a>
+      </div>
 
       <main className="relative z-10">
         {/* Hero: huge headline, serif accent, Ask bar replay */}
@@ -403,6 +435,17 @@ export function LandingPage() {
                 {t("landing.ctaPrimary")} <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
+            <div className="mt-4">
+              <a
+                href="https://github.com/Aboyisalive/Pagr"
+                target="_blank"
+                rel="noreferrer"
+                className="glass inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <GitHubMark />
+                {t("landing.sourceCode")}
+              </a>
+            </div>
           </div>
         </section>
       </main>
@@ -446,24 +489,30 @@ function EditorialStatement({ text }: { text: string }) {
   const words = text.split(" ");
 
   useEffect(() => {
+    // Ease toward the scroll target each frame so words light up
+    // smoothly instead of stepping with wheel ticks.
     let raf = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const el = ref.current;
-        if (!el) return;
+    let current = 0;
+    const reduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tick = () => {
+      const el = ref.current;
+      if (el) {
         const rect = el.getBoundingClientRect();
         const p =
           (window.innerHeight * 0.85 - rect.top) / (window.innerHeight * 0.7);
-        setProgress(Math.min(1, Math.max(0, p)));
-      });
+        const target = Math.min(1, Math.max(0, p));
+        current = reduced ? target : current + (target - current) * 0.09;
+        if (Math.abs(target - current) < 0.001) current = target;
+        setProgress((prev) =>
+          Math.abs(prev - current) > 0.0005 ? current : prev,
+        );
+      }
+      raf = requestAnimationFrame(tick);
     };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, []);
 
   return (
@@ -475,7 +524,7 @@ function EditorialStatement({ text }: { text: string }) {
         {words.map((word, i) => (
           <span
             key={`${word}-${i}`}
-            className="transition-opacity duration-300"
+            className="transition-opacity duration-500 ease-out"
             style={{ opacity: progress * words.length > i ? 1 : 0.16 }}
           >
             {word}{" "}
@@ -483,5 +532,18 @@ function EditorialStatement({ text }: { text: string }) {
         ))}
       </p>
     </section>
+  );
+}
+
+/* GitHub mark (lucide no longer ships brand icons). */
+function GitHubMark() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      className="size-3.5 fill-current"
+    >
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+    </svg>
   );
 }

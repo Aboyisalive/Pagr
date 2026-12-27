@@ -76,19 +76,45 @@
   --glass-bg: rgb(255 255 255 / 0.82);
   --glass-strong-bg: rgb(255 255 255 / 0.92);
   --glass-border: rgb(26 5 8 / 0.08);
-  --glass-shadow: 0 1px 2px rgb(26 5 8 / 0.04), 0 10px 30px rgb(122 6 28 / 0.06);
-  --glass-strong-shadow: 0 2px 4px rgb(26 5 8 / 0.05), 0 28px 70px rgb(122 6 28 / 0.13);
+  --glass-shadow:
+    0 1px 2px rgb(26 5 8 / 0.04), 0 10px 30px rgb(122 6 28 / 0.06);
+  --glass-strong-shadow:
+    0 2px 4px rgb(26 5 8 / 0.05), 0 28px 70px rgb(122 6 28 / 0.13);
   --spotlight-glow: rgb(200 16 46 / 0.13);
   --highlight-bg: rgb(200 16 46 / 0.18);
   --carousel-stage-bg:
-    radial-gradient(26rem 18rem at 70% 20%, rgb(200 16 46 / 0.14), transparent 65%),
-    radial-gradient(20rem 14rem at 15% 90%, rgb(250 205 190 / 0.4), transparent 60%),
+    radial-gradient(
+      26rem 18rem at 70% 20%,
+      rgb(200 16 46 / 0.14),
+      transparent 65%
+    ),
+    radial-gradient(
+      20rem 14rem at 15% 90%,
+      rgb(250 205 190 / 0.4),
+      transparent 60%
+    ),
     linear-gradient(160deg, #fff7f4, #fbeeee);
   --landing-glow-bg:
-    radial-gradient(56rem 32rem at 50% -14%, rgb(200 16 46 / 0.16), transparent 62%),
-    radial-gradient(40rem 26rem at 88% 6%, rgb(244 160 176 / 0.28), transparent 65%),
-    radial-gradient(38rem 26rem at 6% 22%, rgb(250 205 190 / 0.35), transparent 62%),
-    radial-gradient(46rem 30rem at 50% 108%, rgb(200 16 46 / 0.1), transparent 66%),
+    radial-gradient(
+      56rem 32rem at 50% -14%,
+      rgb(200 16 46 / 0.16),
+      transparent 62%
+    ),
+    radial-gradient(
+      40rem 26rem at 88% 6%,
+      rgb(244 160 176 / 0.28),
+      transparent 65%
+    ),
+    radial-gradient(
+      38rem 26rem at 6% 22%,
+      rgb(250 205 190 / 0.35),
+      transparent 62%
+    ),
+    radial-gradient(
+      46rem 30rem at 50% 108%,
+      rgb(200 16 46 / 0.1),
+      transparent 66%
+    ),
     linear-gradient(180deg, #fdfaf7 0%, #faf4f1 52%, #f7edea 100%);
   background: var(--background);
   color: var(--foreground);
@@ -124,19 +150,35 @@
   --glass-strong-bg: rgb(255 255 255 / 0.07);
   --glass-border: rgb(237 234 230 / 0.1);
   --glass-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 10px 30px rgb(0 0 0 / 0.22);
-  --glass-strong-shadow: 0 2px 4px rgb(0 0 0 / 0.3), 0 28px 70px rgb(0 0 0 / 0.38);
+  --glass-strong-shadow:
+    0 2px 4px rgb(0 0 0 / 0.3), 0 28px 70px rgb(0 0 0 / 0.38);
   --spotlight-glow: rgb(200 16 46 / 0.14);
   --highlight-bg: rgb(200 16 46 / 0.32);
   --carousel-stage-bg:
-    radial-gradient(26rem 18rem at 70% 20%, rgb(200 16 46 / 0.08), transparent 65%),
+    radial-gradient(
+      26rem 18rem at 70% 20%,
+      rgb(200 16 46 / 0.08),
+      transparent 65%
+    ),
     linear-gradient(160deg, #121214, #0d0d0f);
   --landing-glow-bg:
-    radial-gradient(56rem 32rem at 50% -14%, rgb(200 16 46 / 0.07), transparent 62%),
-    radial-gradient(40rem 26rem at 88% 6%, rgb(244 160 176 / 0.03), transparent 65%),
+    radial-gradient(
+      56rem 32rem at 50% -14%,
+      rgb(200 16 46 / 0.07),
+      transparent 62%
+    ),
+    radial-gradient(
+      40rem 26rem at 88% 6%,
+      rgb(244 160 176 / 0.03),
+      transparent 65%
+    ),
     linear-gradient(180deg, #0b0b0c 0%, #09090b 52%, #070708 100%);
 }
 .landing-glow {
-  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
   background: var(--landing-glow-bg);
 }
 .glass {
@@ -153,77 +195,210 @@
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
   box-shadow: var(--glass-strong-shadow);
 }
-.spotlight-card { position: relative; overflow: hidden; }
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+}
 .spotlight-card::before {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(320px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-    var(--spotlight-glow), transparent 65%);
-  opacity: 0; transition: opacity 240ms ease;
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    320px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    var(--spotlight-glow),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 240ms ease;
 }
-.spotlight-card:hover::before, .spotlight-card:focus-within::before { opacity: 1; }
+.spotlight-card:hover::before,
+.spotlight-card:focus-within::before {
+  opacity: 1;
+}
 .citation-chip {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 1.35rem; height: 1.35rem; padding: 0 0.3rem;
-  border-radius: 999px; background: var(--primary); color: var(--primary-foreground);
-  font-size: 0.72rem; font-weight: 700; vertical-align: super;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.72rem;
+  font-weight: 700;
+  vertical-align: super;
 }
-.highlight-mark { background: var(--highlight-bg); color: inherit; border-radius: 0.2rem; padding: 0 0.15rem; }
+.highlight-mark {
+  background: var(--highlight-bg);
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0 0.15rem;
+}
 /* Feature carousel (section-04 slot). */
 .carousel-stage {
-  display: flex; align-items: center; justify-content: center;
-  padding: 2rem 1.25rem; min-height: 22rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.25rem;
+  min-height: 22rem;
   background: var(--carousel-stage-bg);
 }
-.carousel-slide { width: 100%; animation: carousel-in 560ms cubic-bezier(0.22, 1, 0.36, 1); }
-@keyframes carousel-in {
-  from { opacity: 0; transform: perspective(1000px) rotateX(10deg) translateY(26px); }
-  to { opacity: 1; transform: perspective(1000px) rotateX(0deg) translateY(0); }
+.carousel-slide {
+  width: 100%;
+  animation: carousel-in 720ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.carousel-tab { position: relative; overflow: hidden; }
+@keyframes carousel-in {
+  from {
+    opacity: 0;
+    transform: perspective(1000px) rotateX(4deg) translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1000px) rotateX(0deg) translateY(0);
+  }
+}
+.carousel-tab {
+  position: relative;
+  overflow: hidden;
+}
 .carousel-progress {
-  position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
-  background: var(--primary); transform-origin: 0 50%;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  background: var(--primary);
+  transform-origin: 0 50%;
   animation: carousel-progress 5200ms linear forwards;
 }
-@keyframes carousel-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes carousel-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .carousel-slide, .carousel-progress { animation: none; }
+  .carousel-slide,
+  .carousel-progress {
+    animation: none;
+  }
 }
 
 /* Celer-direction landing (original implementation): light tunnel,
    Ask replay, pinned tour, ring/strip, sticky ask pill. */
 .tunnel-canvas {
-  position: fixed; inset: 0; width: 100%; height: 100%;
-  pointer-events: none; z-index: 0;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
 }
-:root[data-theme="dark"] .tunnel-canvas { opacity: 0.75; }
-:root[data-theme="light"] .tunnel-canvas { opacity: 0.4; }
+:root[data-theme="dark"] .tunnel-canvas {
+  opacity: 0.58;
+}
+:root[data-theme="light"] .tunnel-canvas {
+  opacity: 0.34;
+}
 .serif-accent {
   font-family: Georgia, "Times New Roman", serif;
-  font-style: italic; font-weight: 600; letter-spacing: -0.01em;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .ask-caret {
-  display: inline-block; width: 2px; height: 1em; margin-left: 2px;
-  vertical-align: -0.12em; background: var(--primary);
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--primary);
   animation: ask-blink 1s steps(1) infinite;
 }
-@keyframes ask-blink { 50% { opacity: 0; } }
-.tour-panel { animation: carousel-in 560ms cubic-bezier(0.22, 1, 0.36, 1); }
-.ring-spin { --ring-r: clamp(8.25rem, 38vw, 11.5rem); animation: ring-rotate 44s linear infinite; }
-.ring-tile { transform: translate(-50%, -50%); animation: ring-counter 44s linear infinite; }
-@keyframes ring-rotate { to { transform: rotate(360deg); } }
-@keyframes ring-counter { to { transform: translate(-50%, -50%) rotate(-360deg); } }
-.marquee { animation: marquee-slide 30s linear infinite; }
-@keyframes marquee-slide { to { transform: translateX(-50%); } }
-.marquee-mask {
-  mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent);
-  -webkit-mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent);
+@keyframes ask-blink {
+  50% {
+    opacity: 0;
+  }
 }
-.ask-pill { animation: ask-pill-in 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+.tour-panel {
+  animation: carousel-in 720ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ring-spin {
+  --ring-r: clamp(8.25rem, 38vw, 11.5rem);
+  animation: ring-rotate 64s linear infinite;
+}
+.ring-tile {
+  transform: translate(-50%, -50%);
+  animation: ring-counter 64s linear infinite;
+}
+@keyframes ring-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ring-counter {
+  to {
+    transform: translate(-50%, -50%) rotate(-360deg);
+  }
+}
+.marquee {
+  animation: marquee-slide 44s linear infinite;
+}
+@keyframes marquee-slide {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.marquee-mask {
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 12%,
+    black 88%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 12%,
+    black 88%,
+    transparent
+  );
+}
+.ask-pill {
+  animation: ask-pill-in 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
 @keyframes ask-pill-in {
-  from { opacity: 0; transform: translate(-50%, 16px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ask-caret, .tour-panel, .ring-spin, .ring-tile, .marquee, .ask-pill { animation: none; }
+  .ask-caret,
+  .tour-panel,
+  .ring-spin,
+  .ring-tile,
+  .marquee,
+  .ask-pill {
+    animation: none;
+  }
+}
+
+/* Anchor nav (Features / How it works) glides instead of jumping.
+   Scoped to pages with the landing, off under reduced motion, and
+   padded so sections land clear of the sticky pill header. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) {
+    scroll-behavior: smooth;
+    scroll-padding-top: 6.5rem;
+  }
 }
