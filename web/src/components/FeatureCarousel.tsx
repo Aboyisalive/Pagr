@@ -71,10 +71,7 @@ export function FeatureCarousel() {
     >
       <div className="grid md:grid-cols-[1fr_1.25fr]">
         {/* Feature list / tabs */}
-        <div className="order-2 flex flex-col justify-center gap-2 p-5 sm:p-8 md:order-1">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            {t("landing.carousel.eyebrow")}
-          </p>
+        <div className="order-2 flex flex-col justify-center gap-2 p-6 sm:p-10 md:order-1">
           <div role="tablist" aria-label={t("landing.carousel.label")} className="mt-2 flex flex-col gap-2">
             {slides.map(({ icon: Icon, key }, i) => (
               <button

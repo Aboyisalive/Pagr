@@ -73,12 +73,8 @@ export function LandingPage() {
 
       <main className="relative z-10">
         {/* Hero — Gemini Notebook base: outcome headline, product view, action */}
-        <section className="mx-auto w-full max-w-6xl px-4 pb-14 pt-10 text-center sm:px-6 sm:pt-16">
-          <p className="glass mx-auto inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-muted-foreground">
-            <Sparkles aria-hidden="true" className="size-3.5" />
-            {t("landing.eyebrow")}
-          </p>
-          <h1 className="mx-auto mt-6 max-w-3xl text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl">
+        <section className="mx-auto w-full max-w-6xl px-4 pb-20 pt-14 text-center sm:px-6 sm:pt-24">
+          <h1 className="mx-auto max-w-3xl text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl">
             {t("landing.heroTitle")}
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
@@ -95,10 +91,10 @@ export function LandingPage() {
               <a href="#how">{t("landing.ctaSecondary")}</a>
             </Button>
           </div>
-          <p className="mt-4 text-sm text-muted-foreground">{t("landing.heroNote")}</p>
+          
 
           {/* Product view: sources / chat / notes glass workspace */}
-          <div className="glass-strong mx-auto mt-12 max-w-5xl rounded-3xl p-3 text-left shadow-2xl sm:p-4" aria-label={t("landing.previewLabel")}>
+          <div className="glass-strong mx-auto mt-16 max-w-5xl rounded-3xl p-3 text-left shadow-2xl sm:p-4" aria-label={t("landing.previewLabel")}>
             <div className="grid gap-3 md:grid-cols-[1fr_1.4fr_1fr]">
               <div className="glass rounded-2xl p-4">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -129,8 +125,7 @@ export function LandingPage() {
                   <NotebookPen aria-hidden="true" className="size-4" /> {t("landing.preview.notes")}
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                  <mark className="highlight-mark">{t("landing.preview.noteHighlight")}</mark>{" "}
-                  {t("landing.preview.noteBody")}
+                  <mark className="highlight-mark">{t("landing.preview.noteHighlight")}</mark>
                 </p>
               </div>
             </div>
@@ -138,12 +133,12 @@ export function LandingPage() {
         </section>
 
         {/* Features — spotlight glow cards */}
-        <FlipSection id="features" className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
+        <FlipSection id="features" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
           <h2 className="max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.featuresTitle")}</h2>
-          <p className="mt-3 max-w-2xl text-muted-foreground">{t("landing.featuresBody")}</p>
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {features.map(({ icon: Icon, title, body }) => (
-              <SpotlightCard key={title} className="rounded-2xl p-5">
+              <SpotlightCard key={title} className="rounded-2xl p-6">
                 <Icon aria-hidden="true" className="size-6" />
                 <h3 className="mt-4 text-base font-semibold">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
@@ -153,12 +148,12 @@ export function LandingPage() {
         </FlipSection>
 
         {/* Feature carousel — section 04 from the Gemini Notebook base */}
-        <FlipSection className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
+        <FlipSection className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
           <FeatureCarousel />
         </FlipSection>
 
         {/* How it works */}
-        <FlipSection id="how" className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
+        <FlipSection id="how" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
           <div className="glass-strong rounded-3xl p-6 sm:p-10">
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.howTitle")}</h2>
             <ol className="mt-8 grid gap-6 md:grid-cols-3">
@@ -176,12 +171,12 @@ export function LandingPage() {
         </FlipSection>
 
         {/* Why PaGR */}
-        <FlipSection className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
+        <FlipSection className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
           <div className="grid items-center gap-8 md:grid-cols-2">
             <div>
               <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.whyTitle")}</h2>
               <p className="mt-4 leading-relaxed text-muted-foreground">{t("landing.whyBody")}</p>
-              <p className="mt-4 leading-relaxed text-muted-foreground">{t("landing.whyBody2")}</p>
+              
             </div>
             <SpotlightCard className="rounded-3xl p-6">
               <img src="/logo-icon.png" alt="" aria-hidden="true" width={72} height={72} className="size-[72px] rounded-2xl object-cover" />
@@ -195,7 +190,7 @@ export function LandingPage() {
         <FlipSection className="mx-auto w-full max-w-6xl px-4 pb-20 pt-6 sm:px-6">
           <div className="glass-strong rounded-3xl px-6 py-12 text-center sm:px-10">
             <h2 className="mx-auto max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.ctaTitle")}</h2>
-            <p className="mx-auto mt-3 max-w-xl text-muted-foreground">{t("landing.ctaBody")}</p>
+            
             <Button asChild size="lg" className="mt-7 min-h-12 px-8 text-base">
               <Link to="/sign-up">
                 {t("landing.ctaPrimary")} <ArrowRight aria-hidden="true" />
