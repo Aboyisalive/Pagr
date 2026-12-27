@@ -20,9 +20,12 @@ import { useOnline } from "@/lib/useOnline";
 export function AppShell({
   children,
   wide = false,
+  fill = false,
 }: {
   children: ReactNode;
   wide?: boolean;
+  /** Lock to viewport height (workspace: panels scroll internally). */
+  fill?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -51,7 +54,8 @@ export function AppShell({
       <div className="app-glow" aria-hidden="true" />
       <div
         className={cn(
-          "relative z-10 mx-auto flex min-h-dvh w-full flex-col px-3 pb-6 pt-3 sm:px-5",
+          "relative z-10 mx-auto flex w-full flex-col px-3 pt-3 sm:px-5",
+          fill ? "h-dvh overflow-hidden pb-3" : "min-h-dvh pb-6",
           wide ? "max-w-[1600px]" : "max-w-5xl",
         )}
       >
