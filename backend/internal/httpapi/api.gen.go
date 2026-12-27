@@ -673,6 +673,11 @@ type NotebookOutputKind string
 // NotebookOutputStatus defines model for NotebookOutput.Status.
 type NotebookOutputStatus string
 
+// NotebookOutputListResponse defines model for NotebookOutputListResponse.
+type NotebookOutputListResponse struct {
+	Items []NotebookOutput `json:"items"`
+}
+
 // OutputPayload defines model for OutputPayload.
 type OutputPayload struct {
 	Body      string      `json:"body"`
@@ -1102,6 +1107,12 @@ type CreateSourceParams struct {
 // CreateSourceMultipartBodyType defines model for CreateSourceMultipartBody.Type.
 type CreateSourceMultipartBodyType string
 
+// DeleteOutputParams defines parameters for DeleteOutput.
+type DeleteOutputParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // DeleteSourceParams defines parameters for DeleteSource.
 type DeleteSourceParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -1251,6 +1262,9 @@ type ServerInterface interface {
 	// GetGenerationContext Source text in sections for on-device generation (plan 6.1)
 	// (GET /api/v1/notebooks/{id}/generation-context)
 	GetGenerationContext(w http.ResponseWriter, r *http.Request, id NotebookID, params GetGenerationContextParams)
+	// ListOutputs List saved outputs in a notebook
+	// (GET /api/v1/notebooks/{id}/outputs)
+	ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID)
 	// SaveClientOutput Save an output generated in the browser (plan 6.1)
 	// (POST /api/v1/notebooks/{id}/outputs/client)
 	SaveClientOutput(w http.ResponseWriter, r *http.Request, id NotebookID, params SaveClientOutputParams)
@@ -1263,6 +1277,9 @@ type ServerInterface interface {
 	// CreateSource Add a source (PDF upload, URL, pasted text, or YouTube link)
 	// (POST /api/v1/notebooks/{id}/sources)
 	CreateSource(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateSourceParams)
+	// DeleteOutput Delete a saved output
+	// (DELETE /api/v1/outputs/{id})
+	DeleteOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteOutputParams)
 	// DeleteSource Delete a source, its chunks, blobs, and highlights
 	// (DELETE /api/v1/sources/{id})
 	DeleteSource(w http.ResponseWriter, r *http.Request, id SourceID, params DeleteSourceParams)
@@ -1457,6 +1474,12 @@ func (_ Unimplemented) GetGenerationContext(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListOutputs List saved outputs in a notebook
+// (GET /api/v1/notebooks/{id}/outputs)
+func (_ Unimplemented) ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // SaveClientOutput Save an output generated in the browser (plan 6.1)
 // (POST /api/v1/notebooks/{id}/outputs/client)
 func (_ Unimplemented) SaveClientOutput(w http.ResponseWriter, r *http.Request, id NotebookID, params SaveClientOutputParams) {
@@ -1478,6 +1501,12 @@ func (_ Unimplemented) ListSources(w http.ResponseWriter, r *http.Request, id No
 // CreateSource Add a source (PDF upload, URL, pasted text, or YouTube link)
 // (POST /api/v1/notebooks/{id}/sources)
 func (_ Unimplemented) CreateSource(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateSourceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteOutput Delete a saved output
+// (DELETE /api/v1/outputs/{id})
+func (_ Unimplemented) DeleteOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteOutputParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2639,6 +2668,32 @@ func (siw *ServerInterfaceWrapper) GetGenerationContext(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ListOutputs operation middleware
+func (siw *ServerInterfaceWrapper) ListOutputs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOutputs(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SaveClientOutput operation middleware
 func (siw *ServerInterfaceWrapper) SaveClientOutput(w http.ResponseWriter, r *http.Request) {
 
@@ -2818,6 +2873,60 @@ func (siw *ServerInterfaceWrapper) CreateSource(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateSource(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteOutput operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOutput(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteOutputParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOutput(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3370,6 +3479,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/sources/{id}/summary/client", wrapper.SaveClientSummary)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/outputs", wrapper.ListOutputs)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/outputs/{id}", wrapper.DeleteOutput)
 	})
 
 	return r

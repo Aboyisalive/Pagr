@@ -431,3 +431,54 @@ func (s *Server) SaveClientSummary(w http.ResponseWriter, r *http.Request, id So
 	}
 	writeJSON(w, http.StatusOK, toAPISource(updated))
 }
+
+// ListOutputs implements GET /api/v1/notebooks/{id}/outputs.
+func (s *Server) ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID) {
+	user, _, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	if _, ok := s.authorizeNotebook(w, r, user, id, access.ActionView); !ok {
+		return
+	}
+	rows, err := s.queries.ListOutputsByNotebook(r.Context(), pgtype.UUID{Bytes: id, Valid: true})
+	if err != nil {
+		s.internalError(w, r, "list outputs", err)
+		return
+	}
+	items := make([]NotebookOutput, 0, len(rows))
+	for _, row := range rows {
+		out, err := toAPIOutput(row)
+		if err != nil {
+			s.internalError(w, r, "encode output", err)
+			return
+		}
+		items = append(items, out)
+	}
+	writeJSON(w, http.StatusOK, NotebookOutputListResponse{Items: items})
+}
+
+// DeleteOutput implements DELETE /api/v1/outputs/{id}.
+func (s *Server) DeleteOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, _ DeleteOutputParams) {
+	user, _, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	row, err := s.queries.GetOutput(r.Context(), pgtype.UUID{Bytes: id, Valid: true})
+	if errors.Is(err, pgx.ErrNoRows) {
+		WriteNotFound(w, r)
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, "load output", err)
+		return
+	}
+	if _, ok := s.authorizeNotebook(w, r, user, NotebookID(row.NotebookID.Bytes), access.ActionGenerate); !ok {
+		return
+	}
+	if err := s.queries.DeleteOutput(r.Context(), row.ID); err != nil {
+		s.internalError(w, r, "delete output", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

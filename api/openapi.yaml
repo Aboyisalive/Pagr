@@ -1168,6 +1168,58 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /api/v1/notebooks/{id}/outputs:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    get:
+      operationId: listOutputs
+      summary: List saved outputs in a notebook
+      description: >-
+        Newest first; several versions per kind coexist. Requires the
+        view role.
+      tags:
+        - generation
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Outputs in the notebook.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotebookOutputListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/outputs/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Output ID.
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: deleteOutput
+      summary: Delete a saved output
+      description: Requires the generate role on its notebook.
+      tags:
+        - generation
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     sessionCookie:
@@ -2332,3 +2384,13 @@ components:
         model:
           type: string
           maxLength: 200
+    NotebookOutputListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotebookOutput"
