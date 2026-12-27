@@ -217,17 +217,20 @@ export function LandingPage() {
           </nav>
         </div>
       </header>
-      <div className="relative z-20 mx-auto flex w-[calc(100%-2rem)] max-w-6xl justify-end pt-2">
-        <a
-          href="https://github.com/Aboyisalive/Pagr"
-          target="_blank"
-          rel="noreferrer"
-          className="glass inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <GitHubMark />
-          {t("landing.sourceCode")}
-        </a>
-      </div>
+      {/* Spacer keeps the hero where it was; the button itself is
+          fixed below the sticky header (same right edge as the
+          max-w-6xl bar) so it stays put on scroll without ever
+          overlapping the header or the bottom ask pill. */}
+      <div aria-hidden="true" className="h-11" />
+      <a
+        href="https://github.com/Aboyisalive/Pagr"
+        target="_blank"
+        rel="noreferrer"
+        className="glass-strong fixed shadow-lg right-[max(1rem,calc((100vw-72rem)/2))] top-20 z-30 inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:top-[5.25rem]"
+      >
+        <GitHubMark />
+        {t("landing.sourceCode")}
+      </a>
 
       <main className="relative z-10">
         {/* Hero: huge headline, serif accent, Ask bar replay */}
