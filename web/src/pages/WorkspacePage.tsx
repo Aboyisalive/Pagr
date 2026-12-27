@@ -17,6 +17,7 @@ import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/features/workspace/ChatPanel";
 import { NotesPanel } from "@/features/workspace/NotesPanel";
+import { OutputsPanel } from "@/features/workspace/OutputsPanel";
 import {
   SourceViewer,
   type ViewerSelection,
@@ -35,24 +36,6 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
 
 type Tab = "sources" | "chat" | "notes" | "outputs";
-
-function Placeholder({
-  title,
-  body,
-  icon: Icon,
-}: {
-  title: string;
-  body: string;
-  icon: typeof NotebookPen;
-}) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center">
-      <Icon aria-hidden="true" className="size-7 text-muted-foreground" />
-      <h3 className="mt-2 text-sm font-semibold">{title}</h3>
-      <p className="mt-1 text-sm text-muted-foreground">{body}</p>
-    </div>
-  );
-}
 
 export function WorkspacePage() {
   const { t } = useTranslation();
@@ -237,13 +220,13 @@ export function WorkspacePage() {
                   tab === "outputs" ? "flex" : "hidden",
                 )}
               >
-                <h2 className="px-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  {t("workspace.outputs")}
-                </h2>
-                <Placeholder
-                  title={t("workspace.outputsPlaceholderTitle")}
-                  body={t("workspace.outputsPlaceholderBody")}
-                  icon={Sparkles}
+                <OutputsPanel
+                  notebookId={id}
+                  enabledSourceIds={enabledSourceIds}
+                  usable={usable}
+                  language={notebook.data?.output_language}
+                  onOpenCitation={openCitation}
+                  onSaveToNote={saveToNote}
                 />
               </section>
             </div>

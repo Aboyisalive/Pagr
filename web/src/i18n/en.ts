@@ -394,10 +394,6 @@ export const en = {
     openSource: "Show {{title}} in sources",
     you: "You",
     assistant: "PaGR",
-    notesPlaceholderTitle: "Notes arrive in F5",
-    notesPlaceholderBody: "Write beside your sources, save answers here.",
-    outputsPlaceholderTitle: "Outputs arrive in F7",
-    outputsPlaceholderBody: "Summaries, study guides, FAQs and briefings.",
     onDevice: "On this device",
     onDeviceHint:
       "Saved in this browser for now — it does not sync yet.",

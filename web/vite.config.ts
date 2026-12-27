@@ -47,9 +47,14 @@ export default defineConfig({
         // intercept API responses: they hold user data (and the OAuth
         // callbacks live under /api too).
         navigateFallback: "/index.html",
-        // The lazy three.js tunnel chunk is landing decoration;
-        // do not precache it into the installed app shell.
-        globIgnores: ["**/three.module-*.js"],
+        // The lazy three.js tunnel chunk is landing decoration and
+        // the PDF.js chunk only loads when a source is opened; do
+        // not precache either into the installed app shell.
+        globIgnores: [
+          "**/three.module-*.js",
+          "**/pdf-*.js",
+          "**/pdf.worker*.js",
+        ],
         navigateFallbackDenylist: [/^\/api\//],
         // NetworkOnly for every method, not just GET.
         runtimeCaching: (["GET", "POST", "PUT", "PATCH", "DELETE"] as const).map(
