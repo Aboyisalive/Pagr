@@ -4,19 +4,22 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 /*
- * Placeholder logo + PaGR wordmark (final assets come later).
- * Crimson fill with off-white letter, per the brand contrast rule.
+ * PaGR logo mark (assets/logo-icon.png, copied to web/public) plus
+ * wordmark text. The mark carries its own dark background, so it sits
+ * as an app-icon tile in both themes.
  */
 export function Logo({ className }: { className?: string }) {
   const { t } = useTranslation();
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <span
+      <img
+        src="/logo-icon.png"
+        alt=""
         aria-hidden="true"
-        className="flex size-9 items-center justify-center rounded-lg bg-primary text-lg font-bold text-primary-foreground"
-      >
-        P
-      </span>
+        width={36}
+        height={36}
+        className="size-9 rounded-lg object-cover"
+      />
       <span className="text-xl font-bold tracking-tight text-foreground">
         {t("app.name")}
       </span>
