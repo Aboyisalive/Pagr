@@ -189,3 +189,41 @@
 @media (prefers-reduced-motion: reduce) {
   .carousel-slide, .carousel-progress { animation: none; }
 }
+
+/* Celer-direction landing (original implementation): light tunnel,
+   Ask replay, pinned tour, ring/strip, sticky ask pill. */
+.tunnel-canvas {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 0;
+}
+:root[data-theme="dark"] .tunnel-canvas { opacity: 0.75; }
+:root[data-theme="light"] .tunnel-canvas { opacity: 0.4; }
+.serif-accent {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic; font-weight: 600; letter-spacing: -0.01em;
+}
+.ask-caret {
+  display: inline-block; width: 2px; height: 1em; margin-left: 2px;
+  vertical-align: -0.12em; background: var(--primary);
+  animation: ask-blink 1s steps(1) infinite;
+}
+@keyframes ask-blink { 50% { opacity: 0; } }
+.tour-panel { animation: carousel-in 560ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ring-spin { --ring-r: clamp(8.25rem, 38vw, 11.5rem); animation: ring-rotate 44s linear infinite; }
+.ring-tile { transform: translate(-50%, -50%); animation: ring-counter 44s linear infinite; }
+@keyframes ring-rotate { to { transform: rotate(360deg); } }
+@keyframes ring-counter { to { transform: translate(-50%, -50%) rotate(-360deg); } }
+.marquee { animation: marquee-slide 30s linear infinite; }
+@keyframes marquee-slide { to { transform: translateX(-50%); } }
+.marquee-mask {
+  mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent);
+}
+.ask-pill { animation: ask-pill-in 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes ask-pill-in {
+  from { opacity: 0; transform: translate(-50%, 16px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-caret, .tour-panel, .ring-spin, .ring-tile, .marquee, .ask-pill { animation: none; }
+}

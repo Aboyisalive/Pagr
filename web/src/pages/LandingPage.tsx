@@ -1,195 +1,404 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
   ArrowRight,
-  BookOpenText,
   BrainCircuit,
-  FileText,
+  ChevronDown,
+  GraduationCap,
   Highlighter,
-  Link2,
+  Microscope,
   NotebookPen,
   Quote,
   ShieldCheck,
   Sparkles,
-  Video,
+  Users,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 import { FeatureCarousel } from "@/components/FeatureCarousel";
+import { AskReplay } from "@/components/landing/AskReplay";
+import { PinnedTour } from "@/components/landing/PinnedTour";
+import { SourceRing } from "@/components/landing/SourceRing";
+import { TunnelCanvas } from "@/components/landing/TunnelCanvas";
 import { Logo } from "@/components/Logo";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 
 /*
- * Landing page. Follows the Gemini Notebook site Col chose as the
- * reference as-is: clean, study-friendly layout, soft colour wash,
- * clean product view and cards, crimson brand accents — light warm
- * paper and a dark variant of the same structure, via the theme
- * toggle. Spotlight glow cards where cards live. Adapted, not copied.
+ * Landing page, Celer-template direction recreated as an original
+ * implementation in PaGR's crimson scheme and study content: a
+ * three.js light tunnel warping on scroll, an Ask bar replaying a
+ * request through its stages, a pinned product tour, an editorial
+ * word reveal, spotlight cards, a sources/models ring handing into
+ * a strip, control cards, honest pricing, FAQ and a status-strip
+ * footer. Light warm paper and near-black dark variants. The
+ * previous minimal landing is snapshotted at tag
+ * landing-minimal-2026-12-27.
  */
 export function LandingPage() {
   const { t } = useTranslation();
+  const [showPill, setShowPill] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setShowPill(window.scrollY > 720);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const features = [
-    { icon: Quote, title: t("landing.features.citedTitle"), body: t("landing.features.citedBody") },
-    { icon: BrainCircuit, title: t("landing.features.modelTitle"), body: t("landing.features.modelBody") },
-    { icon: Highlighter, title: t("landing.features.highlightTitle"), body: t("landing.features.highlightBody") },
-    { icon: NotebookPen, title: t("landing.features.notesTitle"), body: t("landing.features.notesBody") },
-    { icon: Sparkles, title: t("landing.features.studyTitle"), body: t("landing.features.studyBody") },
-    { icon: ShieldCheck, title: t("landing.features.privateTitle"), body: t("landing.features.privateBody") },
+    {
+      icon: Quote,
+      title: t("landing.features.citedTitle"),
+      body: t("landing.features.citedBody"),
+    },
+    {
+      icon: BrainCircuit,
+      title: t("landing.features.modelTitle"),
+      body: t("landing.features.modelBody"),
+    },
+    {
+      icon: Highlighter,
+      title: t("landing.features.highlightTitle"),
+      body: t("landing.features.highlightBody"),
+    },
+    {
+      icon: NotebookPen,
+      title: t("landing.features.notesTitle"),
+      body: t("landing.features.notesBody"),
+    },
+    {
+      icon: Sparkles,
+      title: t("landing.features.studyTitle"),
+      body: t("landing.features.studyBody"),
+    },
+    {
+      icon: ShieldCheck,
+      title: t("landing.features.privateTitle"),
+      body: t("landing.features.privateBody"),
+    },
   ];
 
-  const steps = [
-    { icon: FileText, title: t("landing.how.step1Title"), body: t("landing.how.step1Body") },
-    { icon: BookOpenText, title: t("landing.how.step2Title"), body: t("landing.how.step2Body") },
-    { icon: Sparkles, title: t("landing.how.step3Title"), body: t("landing.how.step3Body") },
+  const stats = [
+    {
+      value: t("landing.stats.citedValue"),
+      label: t("landing.stats.citedLabel"),
+    },
+    {
+      value: t("landing.stats.meterValue"),
+      label: t("landing.stats.meterLabel"),
+    },
+    {
+      value: t("landing.stats.pathsValue"),
+      label: t("landing.stats.pathsLabel"),
+    },
+    {
+      value: t("landing.stats.openValue"),
+      label: t("landing.stats.openLabel"),
+    },
+  ];
+
+  const useCases = [
+    {
+      icon: GraduationCap,
+      title: t("landing.useCases.studentTitle"),
+      body: t("landing.useCases.studentBody"),
+    },
+    {
+      icon: Microscope,
+      title: t("landing.useCases.researcherTitle"),
+      body: t("landing.useCases.researcherBody"),
+    },
+    {
+      icon: Users,
+      title: t("landing.useCases.teamTitle"),
+      body: t("landing.useCases.teamBody"),
+    },
+  ];
+
+  const control = [
+    {
+      title: t("landing.control.modelTitle"),
+      body: t("landing.control.modelBody"),
+    },
+    {
+      title: t("landing.control.dataTitle"),
+      body: t("landing.control.dataBody"),
+    },
+    {
+      title: t("landing.control.highlightTitle"),
+      body: t("landing.control.highlightBody"),
+    },
+    {
+      title: t("landing.control.openTitle"),
+      body: t("landing.control.openBody"),
+    },
+  ];
+
+  const pricing = [
+    {
+      title: t("landing.pricing.freeTitle"),
+      price: t("landing.pricing.freePrice"),
+      body: t("landing.pricing.freeBody"),
+    },
+    {
+      title: t("landing.pricing.byoTitle"),
+      price: t("landing.pricing.byoPrice"),
+      body: t("landing.pricing.byoBody"),
+    },
+    {
+      title: t("landing.pricing.hostTitle"),
+      price: t("landing.pricing.hostPrice"),
+      body: t("landing.pricing.hostBody"),
+    },
+  ];
+
+  const faq = [
+    { q: t("landing.faq.q1"), a: t("landing.faq.a1") },
+    { q: t("landing.faq.q2"), a: t("landing.faq.a2") },
+    { q: t("landing.faq.q3"), a: t("landing.faq.a3") },
+    { q: t("landing.faq.q4"), a: t("landing.faq.a4") },
   ];
 
   return (
     <div className="landing relative min-h-dvh overflow-x-clip">
       <div className="landing-glow" aria-hidden="true" />
+      <TunnelCanvas />
 
-      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-5 sm:px-6">
-        <Logo />
-        <nav aria-label={t("landing.navLabel")} className="flex items-center gap-1.5 sm:gap-3">
-          <a href="#features" className="hidden min-h-11 items-center px-2 text-sm text-muted-foreground hover:text-foreground sm:inline-flex">
-            {t("landing.navFeatures")}
-          </a>
-          <a href="#how" className="hidden min-h-11 items-center px-2 text-sm text-muted-foreground hover:text-foreground sm:inline-flex">
-            {t("landing.navHow")}
-          </a>
-          <ThemeToggle />
-          <Button asChild variant="ghost" className="min-h-11">
-            <Link to="/sign-in">{t("auth.signIn")}</Link>
-          </Button>
-          <Button asChild className="min-h-11">
-            <Link to="/sign-up">{t("landing.ctaPrimary")}</Link>
-          </Button>
-        </nav>
+      <header className="sticky top-3 z-30 mx-auto w-[calc(100%-2rem)] max-w-6xl sm:top-4">
+        <div className="glass-strong flex items-center justify-between gap-3 rounded-full py-2 pl-4 pr-2 sm:pl-5">
+          <Logo />
+          <nav
+            aria-label={t("landing.navLabel")}
+            className="flex items-center gap-1.5 sm:gap-3"
+          >
+            <a
+              href="#features"
+              className="hidden min-h-11 items-center px-2 text-sm text-muted-foreground hover:text-foreground md:inline-flex"
+            >
+              {t("landing.navFeatures")}
+            </a>
+            <a
+              href="#how"
+              className="hidden min-h-11 items-center px-2 text-sm text-muted-foreground hover:text-foreground md:inline-flex"
+            >
+              {t("landing.navHow")}
+            </a>
+            <ThemeToggle />
+            <Button asChild variant="ghost" className="min-h-11 rounded-full">
+              <Link to="/sign-in">{t("auth.signIn")}</Link>
+            </Button>
+            <Button asChild className="min-h-11 rounded-full">
+              <Link to="/sign-up">{t("landing.ctaPrimary")}</Link>
+            </Button>
+          </nav>
+        </div>
       </header>
 
       <main className="relative z-10">
-        {/* Hero — Gemini Notebook base: outcome headline, product view, action */}
-        <section className="mx-auto w-full max-w-6xl px-4 pb-20 pt-14 text-center sm:px-6 sm:pt-24">
-          <h1 className="mx-auto max-w-3xl text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl">
-            {t("landing.heroTitle")}
+        {/* Hero: huge headline, serif accent, Ask bar replay */}
+        <section className="mx-auto w-full max-w-6xl px-4 pb-16 pt-16 text-center sm:px-6 sm:pt-24">
+          <p className="glass inline-flex rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+            {t("landing.eyebrowPill")}
+          </p>
+          <h1 className="mx-auto mt-7 max-w-4xl text-5xl font-bold leading-[0.98] tracking-tight sm:text-7xl lg:text-8xl">
+            {t("landing.heroTitlePre")}{" "}
+            <em className="serif-accent text-primary">
+              {t("landing.heroTitleAccent")}
+            </em>
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+          <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
             {t("landing.heroBody")}
           </p>
-          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Button asChild size="lg" className="min-h-12 w-full px-7 text-base sm:w-auto">
+          <AskReplay />
+          <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Button
+              asChild
+              size="lg"
+              className="min-h-12 w-full rounded-full px-7 text-base sm:w-auto"
+            >
               <Link to="/sign-up">
                 {t("landing.ctaPrimary")}
                 <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
-            <Button asChild size="lg" variant="outline" className="glass min-h-12 w-full px-7 text-base sm:w-auto">
+            <Button
+              asChild
+              size="lg"
+              variant="outline"
+              className="glass min-h-12 w-full rounded-full px-7 text-base sm:w-auto"
+            >
               <a href="#how">{t("landing.ctaSecondary")}</a>
             </Button>
           </div>
-          
 
-          {/* Product view: sources / chat / notes glass workspace */}
-          <div className="glass-strong mx-auto mt-16 max-w-5xl rounded-3xl p-3 text-left shadow-2xl sm:p-4" aria-label={t("landing.previewLabel")}>
-            <div className="grid gap-3 md:grid-cols-[1fr_1.4fr_1fr]">
-              <div className="glass rounded-2xl p-4">
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <FileText aria-hidden="true" className="size-4" /> {t("landing.preview.sources")}
-                </h2>
-                <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
-                  <li className="rounded-lg bg-secondary/60 px-3 py-2">{t("landing.preview.source1")}</li>
-                  <li className="flex items-center gap-2 rounded-lg bg-secondary/60 px-3 py-2">
-                    <Video aria-hidden="true" className="size-4 shrink-0" /> {t("landing.preview.source2")}
-                  </li>
-                  <li className="flex items-center gap-2 rounded-lg bg-secondary/60 px-3 py-2">
-                    <Link2 aria-hidden="true" className="size-4 shrink-0" /> {t("landing.preview.source3")}
-                  </li>
-                </ul>
+          <dl className="mx-auto mt-16 grid max-w-4xl grid-cols-2 gap-px overflow-hidden rounded-3xl border border-border bg-border lg:grid-cols-4">
+            {stats.map(({ value, label }) => (
+              <div key={label} className="glass flex flex-col px-4 py-6">
+                <dt className="order-2 mt-1 block text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  {label}
+                </dt>
+                <dd className="order-1 text-3xl font-bold tracking-tight">
+                  {value}
+                </dd>
               </div>
-              <div className="glass rounded-2xl p-4">
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <BookOpenText aria-hidden="true" className="size-4" /> {t("landing.preview.chat")}
-                </h2>
-                <p className="mt-3 rounded-lg bg-secondary/60 px-3 py-2 text-sm">{t("landing.preview.question")}</p>
-                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                  {t("landing.preview.answer")}{" "}
-                  <span className="citation-chip">1</span> <span className="citation-chip">2</span>
-                </p>
-              </div>
-              <div className="glass rounded-2xl p-4">
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <NotebookPen aria-hidden="true" className="size-4" /> {t("landing.preview.notes")}
-                </h2>
-                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                  <mark className="highlight-mark">{t("landing.preview.noteHighlight")}</mark>
-                </p>
-              </div>
-            </div>
-          </div>
+            ))}
+          </dl>
         </section>
 
+        {/* Pinned product tour */}
+        <PinnedTour />
+
+        {/* Editorial word reveal */}
+        <EditorialStatement text={t("landing.statement")} />
+
         {/* Features — spotlight glow cards */}
-        <section id="features" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
-          <h2 className="max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.featuresTitle")}</h2>
-          
+        <section
+          id="features"
+          className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24"
+        >
+          <h2 className="max-w-2xl text-3xl font-bold tracking-tight sm:text-5xl">
+            {t("landing.featuresTitle")}
+          </h2>
           <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {features.map(({ icon: Icon, title, body }) => (
-              <SpotlightCard key={title} className="rounded-2xl p-6">
-                <Icon aria-hidden="true" className="size-6" />
+              <SpotlightCard key={title} className="rounded-3xl p-6">
+                <Icon aria-hidden="true" className="size-6 text-primary" />
                 <h3 className="mt-4 text-base font-semibold">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  {body}
+                </p>
               </SpotlightCard>
             ))}
           </div>
         </section>
 
-        {/* Feature carousel — section 04 from the Gemini Notebook base */}
-        <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+        {/* Feature carousel */}
+        <section className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
           <FeatureCarousel />
         </section>
 
-        {/* How it works */}
-        <section id="how" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
-          <div className="glass-strong rounded-3xl p-6 sm:p-10">
-            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.howTitle")}</h2>
-            <ol className="mt-8 grid gap-6 md:grid-cols-3">
-              {steps.map(({ icon: Icon, title, body }, i) => (
-                <li key={title}>
-                  <span className="citation-chip" aria-hidden="true">{i + 1}</span>
-                  <h3 className="mt-3 flex items-center gap-2 font-semibold">
-                    <Icon aria-hidden="true" className="size-5" /> {title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
-        {/* Why PaGR */}
+        {/* Use cases */}
         <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
-          <div className="grid items-center gap-8 md:grid-cols-2">
-            <div>
-              <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.whyTitle")}</h2>
-              <p className="mt-4 leading-relaxed text-muted-foreground">{t("landing.whyBody")}</p>
-              
-            </div>
-            <SpotlightCard className="rounded-3xl p-6">
-              <img src="/logo-icon.png" alt="" aria-hidden="true" width={72} height={72} className="size-[72px] rounded-2xl object-cover" />
-              <p className="mt-5 text-lg font-semibold leading-snug">{t("landing.whyCardTitle")}</p>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t("landing.whyCardBody")}</p>
-            </SpotlightCard>
+          <h2 className="text-3xl font-bold tracking-tight sm:text-5xl">
+            {t("landing.useCasesTitle")}
+          </h2>
+          <div className="mt-10 grid gap-5 md:grid-cols-3">
+            {useCases.map(({ icon: Icon, title, body }) => (
+              <SpotlightCard key={title} className="rounded-3xl p-7">
+                <Icon aria-hidden="true" className="size-7 text-primary" />
+                <h3 className="mt-5 text-lg font-semibold">{title}</h3>
+                <p className="mt-2 leading-relaxed text-muted-foreground">
+                  {body}
+                </p>
+              </SpotlightCard>
+            ))}
           </div>
         </section>
 
-        {/* CTA */}
-        <section className="mx-auto w-full max-w-6xl px-4 pb-20 pt-6 sm:px-6">
-          <div className="glass-strong rounded-3xl px-6 py-12 text-center sm:px-10">
-            <h2 className="mx-auto max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.ctaTitle")}</h2>
-            
-            <Button asChild size="lg" className="mt-7 min-h-12 px-8 text-base">
+        {/* Sources / models ring into strip */}
+        <section className="mx-auto w-full max-w-6xl px-4 py-20 text-center sm:px-6 sm:py-24">
+          <h2 className="text-3xl font-bold tracking-tight sm:text-5xl">
+            {t("landing.ringTitle")}
+          </h2>
+          <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
+            {t("landing.ringBody")}
+          </p>
+          <div className="mt-12">
+            <SourceRing />
+          </div>
+        </section>
+
+        {/* Control cards */}
+        <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+          <h2 className="text-3xl font-bold tracking-tight sm:text-5xl">
+            {t("landing.controlTitle")}
+          </h2>
+          <div className="mt-10 grid gap-5 sm:grid-cols-2">
+            {control.map(({ title, body }) => (
+              <SpotlightCard key={title} className="rounded-3xl p-7">
+                <ShieldCheck
+                  aria-hidden="true"
+                  className="size-6 text-primary"
+                />
+                <h3 className="mt-4 font-semibold">{title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  {body}
+                </p>
+              </SpotlightCard>
+            ))}
+          </div>
+        </section>
+
+        {/* Pricing */}
+        <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+          <h2 className="text-center text-3xl font-bold tracking-tight sm:text-5xl">
+            {t("landing.pricingTitle")}
+          </h2>
+          <div className="mt-10 grid gap-5 md:grid-cols-3">
+            {pricing.map(({ title, price, body }, i) => (
+              <SpotlightCard
+                key={title}
+                className={`rounded-3xl p-7 ${i === 1 ? "ring-2 ring-primary" : ""}`}
+              >
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                  {title}
+                </h3>
+                <p className="mt-3 text-3xl font-bold tracking-tight">
+                  {price}
+                </p>
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                  {body}
+                </p>
+              </SpotlightCard>
+            ))}
+          </div>
+        </section>
+
+        {/* FAQ */}
+        <section className="mx-auto w-full max-w-3xl px-4 py-20 sm:px-6 sm:py-24">
+          <h2 className="text-center text-3xl font-bold tracking-tight sm:text-5xl">
+            {t("landing.faqTitle")}
+          </h2>
+          <div className="mt-10 space-y-3">
+            {faq.map(({ q, a }) => (
+              <details key={q} className="glass group rounded-2xl px-5 py-4">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden">
+                  {q}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="size-5 shrink-0 transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <p className="pb-2 pt-1 leading-relaxed text-muted-foreground">
+                  {a}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        {/* Final CTA */}
+        <section className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 sm:px-6">
+          <div className="glass-strong rounded-[2rem] px-6 py-16 text-center sm:px-10">
+            <img
+              src="/logo-icon.png"
+              alt=""
+              aria-hidden="true"
+              width={72}
+              height={72}
+              className="mx-auto size-[72px] rounded-2xl object-cover"
+            />
+            <h2 className="mx-auto mt-6 max-w-2xl text-3xl font-bold tracking-tight sm:text-5xl">
+              {t("landing.ctaTitle")}
+            </h2>
+            <Button
+              asChild
+              size="lg"
+              className="mt-8 min-h-12 rounded-full px-8 text-base"
+            >
               <Link to="/sign-up">
                 {t("landing.ctaPrimary")} <ArrowRight aria-hidden="true" />
               </Link>
@@ -198,12 +407,81 @@ export function LandingPage() {
         </section>
       </main>
 
-      <footer className="relative z-10 border-t border-border/60">
+      <footer className="relative z-10 border-t border-border/60 pb-24">
         <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-3 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:px-6">
           <Logo />
           <p>{t("landing.footerNote")}</p>
         </div>
+        <div className="border-t border-border/60">
+          <p className="mx-auto flex w-full max-w-6xl items-center gap-2 px-4 py-3 font-mono text-xs text-muted-foreground sm:px-6">
+            <span
+              className="size-2 rounded-full bg-primary"
+              aria-hidden="true"
+            />
+            {t("landing.statusStrip")}
+          </p>
+        </div>
       </footer>
+
+      {/* Sticky ask pill */}
+      {showPill && (
+        <Link
+          to="/sign-up"
+          className="ask-pill glass-strong fixed bottom-5 left-1/2 z-40 flex min-h-12 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full py-2 pl-5 pr-2 font-semibold shadow-2xl"
+        >
+          {t("landing.ask.pill")}
+          <span className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground">
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </span>
+        </Link>
+      )}
     </div>
+  );
+}
+
+/* Editorial statement whose words light up as it scrolls through. */
+function EditorialStatement({ text }: { text: string }) {
+  const ref = useRef<HTMLElement>(null);
+  const [progress, setProgress] = useState(0);
+  const words = text.split(" ");
+
+  useEffect(() => {
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const el = ref.current;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        const p =
+          (window.innerHeight * 0.85 - rect.top) / (window.innerHeight * 0.7);
+        setProgress(Math.min(1, Math.max(0, p)));
+      });
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  return (
+    <section
+      ref={ref}
+      className="mx-auto w-full max-w-5xl px-4 py-24 sm:px-6 sm:py-32"
+    >
+      <p className="text-3xl font-bold leading-snug tracking-tight sm:text-5xl">
+        {words.map((word, i) => (
+          <span
+            key={`${word}-${i}`}
+            className="transition-opacity duration-300"
+            style={{ opacity: progress * words.length > i ? 1 : 0.16 }}
+          >
+            {word}{" "}
+          </span>
+        ))}
+      </p>
+    </section>
   );
 }
