@@ -1,0 +1,125 @@
+# PAGR: Frontend Plan
+
+Companion to `SPEC.md`, `MVP_BUILD_PLAN.md` (Phases 6 to 11A) and `AI_INTEGRATION_PLAN.md`.
+Where this file differs from them on the items in sections 5 and 6, this file wins.
+
+## 1. Stack
+
+- Vite, React, TypeScript (strict), React Router
+- TanStack Query (server state), Zustand (UI state)
+- Tailwind, shadcn/ui
+- PDF.js (source viewer), TipTap (notes)
+- `react-i18next`: every string goes through `t()`, English only for now
+- `@mlc-ai/web-llm` in a Web Worker (on-device model)
+- `vite-plugin-pwa`
+- `openapi-typescript` + `openapi-fetch`, generated from `api/openapi.yaml`; mutating calls send `X-Pagr-CSRF`
+
+## 2. Rules
+
+- Mobile-first. Everything works at 360px.
+- Dark by default, light theme supported. No green.
+- Never cache API responses that hold user data.
+- The interface never says "local model".
+- Highlights are personal.
+- The UI shows only what the user's role allows.
+
+Brand tokens, kept in one file:
+
+| Token | Value |
+|---|---|
+| Background | `#1A0508` |
+| Crimson | `#C8102E` |
+| Off-white | `#EDEAE6` |
+| Accent | `#D9D5D2` |
+
+Contrast: crimson on the background is too faint for small text. Use crimson as a fill with off-white text, including citation chips. Status chips carry an icon and a label.
+
+The logo and "PaGR" wordmark stay as placeholders.
+
+## 3. Screens and layout
+
+1. Sign up and sign in
+2. Launch choice (first launch, and when there is no working AI connection)
+3. Notebook list
+4. Notebook workspace: Sources, Chat, Notes, Outputs
+5. Settings: connections, model defaults, language, summaries, notebook instructions
+
+- **Desktop:** Sources left, Chat center, Notes and Outputs right.
+- **Mobile:** bottom tab bar. The source viewer opens full screen, and Back returns to the same place in chat.
+
+## 4. Build order
+
+Before F1: `api/openapi.yaml` must exist. Where a backend endpoint is not ready, mock it.
+
+| Step | Build | Done when |
+|---|---|---|
+| F1 | App shell, tokens, API client, sign up, sign in, PWA base | A user can sign in on a phone |
+| F2 | Notebook list: create, rename, delete | Notebooks persist after reload |
+| F3 | Basic model connection: paste an OpenRouter key, test, pick a model | A model is connected |
+| F4 | Sources and chat: add, status, toggle, streaming, citations, stop | A question gets a cited answer |
+| F5 | Notes: TipTap, autosave, save from chat | Notes work with zero sources |
+| F6 | Source viewer highlights, Ask, Save to note | Highlights survive a reload |
+| F7 | Outputs: summary, study guide, FAQ, briefing | Several versions coexist |
+| F8 | Launch choice, ChatGPT, OpenRouter sign-in, Meta, Advanced, usage meter | Both paths are reachable |
+| F9 | On-device model: device check, download manager, short prompts | A cited answer comes from the device |
+
+Without a connection, the chat composer is disabled and shows "Connect a model".
+
+Chat streaming: read the SSE stream with `fetch`, not `EventSource`. Events: `token`, `citations`, `done`, `error`.
+
+Not in this MVP: flashcards and quizzes, voice and dictation, mind maps and diagrams, group sync, sharing UI, premium, native Android.
+
+## 5. Frontend issues and fixes
+
+### 5.1 Accounts and launch copy
+
+- PAGR has its own accounts (email and password). "Sign in with Google" is not in the MVP.
+- The on-device card reads: "Runs on your phone or computer. No AI account needed. No cost. Answers are simpler."
+- Remove "works offline": retrieval and saving still need the server. Show "You're offline" as its own state, separate from "No model connected".
+
+### 5.2 Summaries
+
+- No summary is made when a source is added.
+- Each source has a "Generate summary" button (summary and key topics).
+- An "always summarize new sources" setting may exist, off by default.
+
+### 5.3 Model before chat
+
+F3 comes before F4 (see build order). F8 later adds the full connection screens.
+
+### 5.4 PDF highlighting
+
+The problem: the server reads a PDF's text to index it, and the browser reads it again to display it. The two readings can differ in spaces, line breaks and hyphens, so "characters 120 to 180" may point at the wrong words.
+
+The fix: locate passages by their words, not their positions.
+
+1. Store each highlight as `quote`, `prefix`, `suffix`, `page`, with `start` and `end` optional.
+2. Before matching, normalize both texts: collapse whitespace, rejoin hyphenated line breaks, unify Unicode forms.
+3. Find the quote on that page, using prefix and suffix to pick between repeats.
+4. If it is not found, open the page and say the passage could not be marked.
+5. Citations use the same matching. The backend sends the full cited text plus `char_start` and `char_end`.
+
+Test this on five varied PDFs before starting F6.
+
+## 6. Backend work
+
+### 6.1 Needed before F9: saving on-device work
+
+On-device results are made in the browser, but the current endpoints only queue server jobs. Add:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /notebooks/{id}/generation-context?source_ids=&max_tokens=` | Source text in sections, with a citation map |
+| `POST /notebooks/{id}/outputs/client` | Save an output: kind, title, language, payload, source_ids, model |
+| `POST /sources/{id}/summary/client` | Save a summary: summary, key_topics, model |
+
+Each needs the usual permission and CSRF checks, and none calls a provider. Chat already has `/retrieve` and `/messages/client`.
+
+### 6.2 After the frontend
+
+- [ ] **OAuth callbacks:** the env file points to frontend routes, the API defines server routes. Use the server routes, then redirect to the app. The service worker must not intercept `/api`.
+- [ ] **Feature flags:** add `GET /config` so the UI can show "Coming soon" and "Preview". Use one name for the ChatGPT flag.
+- [ ] **Regenerate:** add an endpoint that replaces the answer without duplicating the question. Hide the button until then.
+- [ ] **On-device context:** cap chunks near 500 tokens (3 to 4 chunks) and history at about 2 turns, to stay within 4,096 tokens.
+
+The first two affect F8, so until they are done, F8 runs against mocks.
