@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/*
+ * PaGR brand tokens — the single source of truth for colour.
+ * Brand anchors (docs/FRONTEND_PLAN.md): background #1A0508,
+ * crimson #C8102E, off-white #EDEAE6, accent #D9D5D2. No green.
+ *
+ * Contrast rule: crimson on the dark background is too faint for small
+ * text, so crimson is only ever a fill with off-white text on it
+ * (--primary / --primary-foreground). Error text uses a lighter red
+ * token on dark and a darker red on light, never crimson-on-background.
+ * Dark is the default; [data-theme="light"] opts into the light theme.
+ */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background: #1a0508;
+  --foreground: #edeae6;
+  --card: #260a10;
+  --card-foreground: #edeae6;
+  --popover: #260a10;
+  --popover-foreground: #edeae6;
+
+  /* Crimson fill, off-white text. Never crimson text on --background. */
+  --primary: #c8102e;
+  --primary-hover: #a50d26;
+  --primary-foreground: #edeae6;
+
+  --secondary: #38121a;
+  --secondary-foreground: #edeae6;
+  --muted: #2c0d13;
+  --muted-foreground: #d9d5d2;
+  --accent: #d9d5d2;
+  --accent-foreground: #1a0508;
+
+  --destructive: #c8102e;
+  --destructive-foreground: #edeae6;
+  /* Legible error text on the dark background (crimson itself is not). */
+  --destructive-text: #ff97a8;
+
+  --border: #4a1e27;
+  --input: #4a1e27;
+  --ring: #d9d5d2;
+
+  --radius: 0.75rem;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --background: #edeae6;
+  --foreground: #1a0508;
+  --card: #f8f5f1;
+  --card-foreground: #1a0508;
+  --popover: #f8f5f1;
+  --popover-foreground: #1a0508;
+
+  --primary: #c8102e;
+  --primary-hover: #a50d26;
+  --primary-foreground: #edeae6;
+
+  --secondary: #e2ddd8;
+  --secondary-foreground: #1a0508;
+  --muted: #e2ddd8;
+  --muted-foreground: #4d3a3f;
+  --accent: #d9d5d2;
+  --accent-foreground: #1a0508;
+
+  --destructive: #c8102e;
+  --destructive-foreground: #edeae6;
+  --destructive-text: #a50d26;
+
+  --border: #c9c0bb;
+  --input: #a89a94;
+  --ring: #a50d26;
+}
