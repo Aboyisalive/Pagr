@@ -2,16 +2,20 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  FileText,
+  Camera,
   Loader2,
-  MessageSquare,
+  Mic,
   NotebookPen,
-  Sparkles,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Plus,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
@@ -23,6 +27,7 @@ import {
   type ViewerSelection,
 } from "@/features/workspace/SourceViewer";
 import { SourcesPanel } from "@/features/workspace/SourcesPanel";
+import { AddSourceModal } from "@/features/workspace/AddSourceModal";
 import {
   connectionsQueryKey,
   listConnections,
@@ -36,15 +41,51 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
 
 type Tab = "sources" | "chat" | "notes" | "outputs";
+type RightView = "studio" | "notes";
+
+const PANELS_KEY = "pagr.workspace.panels";
+
+function initialPanels(): { left: boolean; right: boolean } {
+  try {
+    const raw = localStorage.getItem(PANELS_KEY);
+    if (raw) return { left: false, right: false, ...JSON.parse(raw) };
+  } catch {
+    // Fall through to both open.
+  }
+  return { left: false, right: false };
+}
 
 export function WorkspacePage() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
-  const [tab, setTab] = useState<Tab>("chat");
+  const [searchParams] = useSearchParams();
+  const initialTab: Tab =
+    searchParams.get("tab") === "notes"
+      ? "notes"
+      : searchParams.get("tab") === "sources"
+        ? "sources"
+        : "chat";
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [rightView, setRightView] = useState<RightView>(
+    initialTab === "notes" ? "notes" : "studio",
+  );
+  const [addSourceOpen, setAddSourceOpen] = useState(false);
+  const [soonMessage, setSoonMessage] = useState<string | undefined>();
+  const [collapsed, setCollapsed] = useState(initialPanels);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PANELS_KEY, JSON.stringify(collapsed));
+    } catch {
+      // Preference just won't persist.
+    }
+  }, [collapsed]);
   const [highlightedSourceId, setHighlightedSourceId] = useState<
     string | undefined
   >();
-  const [focusNoteId, setFocusNoteId] = useState<string | undefined>();
+  const [focusNoteId, setFocusNoteId] = useState<string | undefined>(
+    searchParams.get("note") ?? undefined,
+  );
   const [viewer, setViewer] = useState<
     { sourceId: string; citation?: Citation } | undefined
   >();
@@ -113,21 +154,42 @@ export function WorkspacePage() {
     });
     await queryClient.invalidateQueries({ queryKey: notesQueryKey(id) });
     setFocusNoteId(note.id);
+    setRightView("notes");
     setTab("notes");
   }
 
-  const tabs: { value: Tab; label: string; icon: typeof FileText }[] = [
-    { value: "sources", label: t("workspace.sources"), icon: FileText },
-    { value: "chat", label: t("workspace.chat"), icon: MessageSquare },
-    { value: "notes", label: t("workspace.notes"), icon: NotebookPen },
-    { value: "outputs", label: t("workspace.outputs"), icon: Sparkles },
-  ];
+  async function createNoteFromSources() {
+    const note = await createNote(id);
+    await queryClient.invalidateQueries({ queryKey: notesQueryKey(id) });
+    setFocusNoteId(note.id);
+    setCollapsed((c) => ({ ...c, right: false }));
+    setRightView("notes");
+    setTab("notes");
+  }
+
 
   const panelClass = (value: Tab) =>
     cn(
-      "glass app-panel min-h-0 flex-1 flex-col p-3 lg:flex",
+      "glass app-panel min-h-0 min-w-0 flex-1 flex-col p-3 lg:flex",
       tab === value ? "flex" : "hidden",
     );
+
+  const gridClass = cn(
+    "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-3",
+    collapsed.left && collapsed.right
+      ? "lg:grid-cols-[3.25rem_minmax(0,1fr)_3.25rem]"
+      : collapsed.left
+        ? "lg:grid-cols-[3.25rem_minmax(0,1fr)_21rem]"
+        : collapsed.right
+          ? "lg:grid-cols-[19rem_minmax(0,1fr)_3.25rem]"
+          : "lg:grid-cols-[19rem_minmax(0,1fr)_21rem]",
+  );
+
+  function selectTab(value: Tab) {
+    setTab(value);
+    if (value === "notes") setRightView("notes");
+    if (value === "outputs") setRightView("studio");
+  }
 
   return (
     <AppShell wide fill>
@@ -145,6 +207,40 @@ export function WorkspacePage() {
         <h1 className="min-w-0 truncate text-lg font-bold tracking-tight sm:text-xl">
           {notebook.data?.title ?? t("shell.loading")}
         </h1>
+      </div>
+
+      <div
+        role="tablist"
+        aria-label={t("workspace.chat")}
+        className="glass mb-3 flex rounded-full p-1 lg:hidden"
+      >
+        {(
+          [
+            ["sources", t("workspace.sources")],
+            ["chat", t("workspace.chat")],
+            ["outputs", t("workspace.studio")],
+          ] as [Tab, string][]
+        ).map(([value, label]) => {
+          const active =
+            tab === value || (value === "outputs" && tab === "notes");
+          return (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => selectTab(value)}
+              className={cn(
+                "min-h-11 flex-1 rounded-full text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                active
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
 
       {notebook.isPending ? (
@@ -175,16 +271,46 @@ export function WorkspacePage() {
         </div>
       ) : (
         <>
-          <main className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[19rem_minmax(0,1fr)_19rem]">
+          <main className={gridClass}>
             <div className={panelClass("sources")}>
-              <SourcesPanel
-                notebookId={id}
-                usable={usable}
-                highlightedSourceId={highlightedSourceId}
-                onOpenSource={(source) =>
-                  setViewer({ sourceId: source.id })
-                }
-              />
+              {collapsed.left ? (
+                <button
+                  type="button"
+                  aria-label={t("workspace.expandSources")}
+                  title={t("workspace.expandSources")}
+                  onClick={() => setCollapsed((c) => ({ ...c, left: false }))}
+                  className="hidden size-11 items-center justify-center self-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex"
+                >
+                  <PanelLeftOpen aria-hidden="true" className="size-5" />
+                </button>
+              ) : null}
+              <div
+                className={cn(
+                  "flex min-h-0 flex-1 flex-col",
+                  collapsed.left && "lg:hidden",
+                )}
+              >
+                <div className="flex justify-end pb-1 lg:flex">
+                  <button
+                    type="button"
+                    aria-label={t("workspace.collapseSources")}
+                    title={t("workspace.collapseSources")}
+                    onClick={() => setCollapsed((c) => ({ ...c, left: true }))}
+                    className="hidden size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex"
+                  >
+                    <PanelLeftClose aria-hidden="true" className="size-4" />
+                  </button>
+                </div>
+                <SourcesPanel
+                  notebookId={id}
+                  usable={usable}
+                  highlightedSourceId={highlightedSourceId}
+                  onOpenSource={(source) =>
+                    setViewer({ sourceId: source.id })
+                  }
+                  onCreateNote={() => void createNoteFromSources()}
+                />
+              </div>
             </div>
 
             <div className={cn(panelClass("chat"), "p-2 sm:p-3")}>
@@ -201,62 +327,145 @@ export function WorkspacePage() {
 
             <div
               className={cn(
-                "min-h-0 flex-1 flex-col gap-3 lg:flex",
+                "glass app-panel min-h-0 min-w-0 flex-1 flex-col p-3 lg:flex",
                 tab === "notes" || tab === "outputs" ? "flex" : "hidden",
               )}
             >
-              <section
-                aria-label={t("workspace.notes")}
+              {collapsed.right ? (
+                <button
+                  type="button"
+                  aria-label={t("workspace.expandStudio")}
+                  title={t("workspace.expandStudio")}
+                  onClick={() => setCollapsed((c) => ({ ...c, right: false }))}
+                  className="hidden size-11 items-center justify-center self-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex"
+                >
+                  <PanelRightOpen aria-hidden="true" className="size-5" />
+                </button>
+              ) : null}
+              <div
                 className={cn(
-                  "glass app-panel min-h-0 flex-1 flex-col p-3 lg:flex",
-                  tab === "notes" ? "flex" : "hidden",
+                  "flex min-h-0 flex-1 flex-col",
+                  collapsed.right && "lg:hidden",
                 )}
               >
-                <NotesPanel notebookId={id} focusNoteId={focusNoteId} />
-              </section>
-              <section
-                aria-label={t("workspace.outputs")}
-                className={cn(
-                  "glass app-panel min-h-0 flex-1 flex-col p-3 lg:flex",
-                  tab === "outputs" ? "flex" : "hidden",
+                <div className="flex items-center gap-1 pb-2">
+                  <div
+                    role="tablist"
+                    aria-label={t("workspace.studio")}
+                    className="glass flex rounded-full p-1"
+                  >
+                    {(
+                      [
+                        ["studio", t("workspace.studio")],
+                        ["notes", t("workspace.notes")],
+                      ] as [RightView, string][]
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="tab"
+                        aria-selected={rightView === value}
+                        onClick={() => {
+                          setRightView(value);
+                          setTab(value === "notes" ? "notes" : "outputs");
+                        }}
+                        className={cn(
+                          "min-h-10 rounded-full px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          rightView === value
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={t("workspace.collapseStudio")}
+                    title={t("workspace.collapseStudio")}
+                    onClick={() => setCollapsed((c) => ({ ...c, right: true }))}
+                    className="ml-auto hidden size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex"
+                  >
+                    <PanelRightClose aria-hidden="true" className="size-4" />
+                  </button>
+                </div>
+                {rightView === "notes" ? (
+                  <NotesPanel notebookId={id} focusNoteId={focusNoteId} />
+                ) : (
+                  <OutputsPanel
+                    notebookId={id}
+                    enabledSourceIds={enabledSourceIds}
+                    usable={usable}
+                    language={notebook.data?.output_language}
+                    onOpenCitation={openCitation}
+                    onSaveToNote={saveToNote}
+                  />
                 )}
-              >
-                <OutputsPanel
-                  notebookId={id}
-                  enabledSourceIds={enabledSourceIds}
-                  usable={usable}
-                  language={notebook.data?.output_language}
-                  onOpenCitation={openCitation}
-                  onSaveToNote={saveToNote}
-                />
-              </section>
+              </div>
             </div>
           </main>
 
+          {soonMessage ? (
+            <p
+              role="status"
+              className="glass-strong app-panel mt-3 px-4 py-3 text-sm font-medium lg:hidden"
+            >
+              {soonMessage}
+            </p>
+          ) : null}
           <nav
-            aria-label={t("workspace.chat")}
-            className="glass pill-nav mx-auto mt-3 flex w-full max-w-md shrink-0 items-stretch gap-1 p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden"
+            aria-label={t("workspace.addSources")}
+            className="mt-3 flex shrink-0 items-center gap-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
           >
-            {tabs.map(({ value, label, icon: Icon }) => (
+            {(
+              [
+                [Camera, t("notebooks.camera"), t("notebooks.cameraSoon")],
+                [Mic, t("notebooks.microphone"), t("notebooks.micSoon")],
+              ] as const
+            ).map(([Icon, label, message]) => (
               <button
-                key={value}
+                key={label}
                 type="button"
-                aria-pressed={tab === value}
-                onClick={() => setTab(value)}
-                className={cn(
-                  "flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-2 text-xs font-medium transition-colors",
-                  tab === value
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground",
-                )}
+                aria-label={`${label} — ${t("notebooks.comingSoon")}`}
+                onClick={() =>
+                  setSoonMessage(soonMessage === message ? undefined : message)
+                }
+                className="relative flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Icon aria-hidden="true" className="size-5" />
-                {label}
+                <span className="absolute -right-0.5 -top-0.5 rounded-full bg-primary px-1.5 py-px text-[9px] font-bold uppercase text-primary-foreground">
+                  {t("notebooks.comingSoon")}
+                </span>
               </button>
             ))}
+            <button
+              type="button"
+              aria-label={t("workspace.createNote")}
+              onClick={() => void createNoteFromSources()}
+              className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <NotebookPen aria-hidden="true" className="size-5" />
+            </button>
+            <Button
+              type="button"
+              className="min-h-12 flex-1 rounded-full"
+              onClick={() => setAddSourceOpen(true)}
+            >
+              <Plus aria-hidden="true" />
+              {t("workspace.addSources")}
+            </Button>
           </nav>
         </>
       )}
+
+      {addSourceOpen ? (
+        <AddSourceModal
+          notebookId={id}
+          sourceCount={sources.data?.length ?? 0}
+          onClose={() => setAddSourceOpen(false)}
+        />
+      ) : null}
 
       {viewer && viewerSource ? (
         <SourceViewer

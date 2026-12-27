@@ -317,7 +317,7 @@ export function OutputsPanel({
       className="chat-scroll flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5"
     >
       <h2 className="flex items-center gap-2 px-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-        {t("workspace.outputs")}
+        {t("workspace.studio")}
       </h2>
 
       {!active ? (
@@ -345,14 +345,14 @@ export function OutputsPanel({
         </p>
       ) : null}
 
-      <div className="mt-3 grid grid-cols-2 gap-2 lg:flex lg:flex-col lg:gap-1.5">
+      <div className="mt-3 grid grid-cols-2 gap-2">
         {KINDS.map(({ kind, icon: Icon, labelKey, bodyKey }) => {
           const busy = generatingKind === kind;
           return (
-            <div key={kind} className="glass app-panel flex flex-col p-2.5 lg:flex-row lg:items-center lg:gap-2.5 lg:py-2">
+            <div key={kind} className="glass app-panel flex min-w-0 flex-col p-3">
               <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-              <h3 className="mt-1.5 text-sm font-semibold lg:mt-0 lg:flex-1">{t(labelKey)}</h3>
-              <p className="mt-0.5 line-clamp-2 flex-1 text-xs leading-relaxed text-muted-foreground lg:hidden">
+              <h3 className="mt-1.5 text-sm font-semibold">{t(labelKey)}</h3>
+              <p className="mt-0.5 line-clamp-2 flex-1 text-xs leading-relaxed text-muted-foreground">
                 {t(bodyKey)}
               </p>
               {busy ? (
@@ -360,7 +360,7 @@ export function OutputsPanel({
                   type="button"
                   size="sm"
                   variant="secondary"
-                  className="mt-2.5 lg:mt-0"
+                  className="mt-2.5 self-start"
                   aria-label={t("workspace.stop")}
                   onClick={() => abortRef.current?.abort()}
                 >
@@ -371,7 +371,7 @@ export function OutputsPanel({
                 <Button
                   type="button"
                   size="sm"
-                  className="mt-2.5 lg:mt-0"
+                  className="mt-2.5 self-start"
                   disabled={!canGenerate || Boolean(generatingKind)}
                   aria-label={t("workspace.generateOutput", {
                     kind: t(labelKey),
@@ -404,7 +404,10 @@ export function OutputsPanel({
         </div>
       ) : null}
 
-      <div className="chat-scroll mt-3 min-h-0 flex-1 overflow-y-auto pr-0.5">
+      <h3 className="mt-5 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {t("workspace.savedOutputs")}
+      </h3>
+      <div className="chat-scroll mt-2 min-h-0 flex-1 overflow-y-auto pr-0.5">
         {outputs.isPending ? (
           <p
             aria-busy="true"

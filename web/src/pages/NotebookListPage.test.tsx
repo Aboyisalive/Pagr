@@ -49,7 +49,10 @@ function renderPage() {
   );
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 describe("notebook list (F2)", () => {
   it("lists notebooks and renames one through the API", async () => {
@@ -79,8 +82,9 @@ describe("notebook list (F2)", () => {
 
     expect(await screen.findByText("Biology")).toBeInTheDocument();
     await actor.click(
-      screen.getByRole("button", { name: "Rename Biology" }),
+      screen.getByRole("button", { name: "Actions for Biology" }),
     );
+    await actor.click(screen.getByRole("menuitem", { name: "Rename Biology" }));
     const input = screen.getByLabelText("Notebook name");
     await actor.clear(input);
     await actor.type(input, "Biology, week 6");
@@ -121,17 +125,64 @@ describe("notebook list (F2)", () => {
     renderPage();
     expect(await screen.findByText("Biology")).toBeInTheDocument();
 
-    await actor.click(screen.getByRole("button", { name: "Delete Biology" }));
+    await actor.click(
+      screen.getByRole("button", { name: "Actions for Biology" }),
+    );
+    await actor.click(screen.getByRole("menuitem", { name: "Delete Biology" }));
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(methods).not.toContain("DELETE");
     await actor.click(screen.getByRole("button", { name: "Cancel" }));
     expect(methods).not.toContain("DELETE");
 
-    await actor.click(screen.getByRole("button", { name: "Delete Biology" }));
+    await actor.click(
+      screen.getByRole("button", { name: "Actions for Biology" }),
+    );
+    await actor.click(screen.getByRole("menuitem", { name: "Delete Biology" }));
     const dialog = screen.getByRole("alertdialog");
     await actor.click(
       dialog.querySelector("button") as HTMLButtonElement,
     );
     expect(methods).toContain("DELETE");
+  });
+
+  it("searches, switches view (persisted) and shows honest collections", async () => {
+    const history = {
+      ...notebook,
+      id: "00000000-0000-4000-8000-000000000004",
+      title: "History",
+      updated_at: "2026-12-26T00:00:00Z",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ items: [notebook, history] })),
+    );
+    const actor = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText("Biology")).toBeInTheDocument();
+    expect(screen.getByText("History")).toBeInTheDocument();
+
+    await actor.type(screen.getByLabelText("Search notebooks"), "hist");
+    expect(screen.queryByText("Biology")).not.toBeInTheDocument();
+    expect(screen.getByText("History")).toBeInTheDocument();
+    await actor.clear(screen.getByLabelText("Search notebooks"));
+
+    await actor.click(screen.getByRole("button", { name: "List view" }));
+    expect(localStorage.getItem("pagr.notebooks.view")).toBe("list");
+    expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await actor.click(screen.getByRole("tab", { name: "Collections" }));
+    expect(screen.getByText("No collections yet")).toBeInTheDocument();
+    expect(screen.queryByText("Biology")).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("tab", { name: "Downloaded" }));
+    expect(screen.getByText("No downloaded notebooks")).toBeInTheDocument();
+
+    await actor.click(screen.getByRole("tab", { name: "Shared" }));
+    expect(
+      screen.getByText("Nothing shared with you yet"),
+    ).toBeInTheDocument();
   });
 });

@@ -16,29 +16,27 @@ import {
   Type,
   MonitorPlay,
   BookOpen,
+  NotebookPen,
   Sparkles,
 } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { AddSourceModal } from "./AddSourceModal";
 import {
-  addSource,
   deleteSource,
   listSources,
   setSourceEnabled,
   sourcesQueryKey,
   summarizeSource,
   type Source,
-  type SourceType,
 } from "@/lib/api/sources";
 import { summariseSourceOnDevice } from "@/features/ondevice/generate";
 import { useModelPaths } from "@/features/ondevice/useModelPath";
 import { mockSummaryFor } from "@/lib/api/clientGeneration";
 import type { ProviderConnection } from "@/lib/api/connections";
-import { cachePdf, forgetPdf } from "@/lib/pdfCache";
+import { forgetPdf } from "@/lib/pdfCache";
 import { cn } from "@/lib/utils";
 
 const TYPE_ICONS = {
@@ -84,16 +82,17 @@ export function SourcesPanel({
   notebookId,
   highlightedSourceId,
   onOpenSource,
+  onCreateNote,
   usable,
 }: {
   notebookId: string;
   highlightedSourceId?: string;
   onOpenSource?: (source: Source) => void;
+  onCreateNote?: () => void;
   usable?: { connection: ProviderConnection; model: string };
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const ids = useId();
 
   // Sources with a summary job in flight (plan 5.2: only ever from
   // the button, never automatically on add). Poll until the summary
@@ -125,34 +124,10 @@ export function SourcesPanel({
   });
 
   const [adding, setAdding] = useState(false);
-  const [type, setType] = useState<SourceType>("pdf");
-  const [title, setTitle] = useState("");
-  const [url, setUrl] = useState("");
-  const [text, setText] = useState("");
-  const [file, setFile] = useState<File | undefined>();
-  const [formError, setFormError] = useState<string | undefined>();
   const [actionError, setActionError] = useState<string | undefined>();
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: sourcesQueryKey(notebookId) });
-
-  const addMutation = useMutation({
-    mutationFn: () =>
-      addSource(notebookId, { type, title, url, text, file }),
-    onSuccess: async (source) => {
-      // Keep the uploaded PDF on this device for the PDF.js viewer
-      // until the server can serve the original file (lib/pdfCache).
-      if (file && type === "pdf") void cachePdf(source.id, file);
-      setAdding(false);
-      setTitle("");
-      setUrl("");
-      setText("");
-      setFile(undefined);
-      setFormError(undefined);
-      await invalidate();
-    },
-    onError: () => setFormError(t("workspace.addFailed")),
-  });
 
   const toggleMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
@@ -230,23 +205,16 @@ export function SourcesPanel({
     },
   });
 
-  function onAdd(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (type === "pdf" && !file) return setFormError(t("workspace.fileRequired"));
-    if ((type === "url" || type === "youtube") && !url.trim())
-      return setFormError(t("workspace.urlRequired"));
-    if (type === "text" && !text.trim())
-      return setFormError(t("workspace.textRequired"));
-    setFormError(undefined);
-    addMutation.mutate();
-  }
-
-  const typeOptions: { value: SourceType; label: string }[] = [
-    { value: "pdf", label: t("workspace.typePdf") },
-    { value: "url", label: t("workspace.typeUrl") },
-    { value: "text", label: t("workspace.typeText") },
-    { value: "youtube", label: t("workspace.typeYoutube") },
-  ];
+  const allSources = sources.data ?? [];
+  const selectedCount = allSources.filter((s) => s.enabled).length;
+  const bulkMutation = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      const targets = allSources.filter((s) => s.enabled !== enabled);
+      await Promise.all(targets.map((s) => setSourceEnabled(s.id, enabled)));
+    },
+    onSuccess: invalidate,
+    onError: () => setActionError(t("workspace.toggleFailed")),
+  });
 
   return (
     <section aria-label={t("workspace.sources")} className="flex min-h-0 flex-1 flex-col">
@@ -254,125 +222,74 @@ export function SourcesPanel({
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           {t("workspace.sources")}
         </h2>
-        {!adding ? (
-          <Button type="button" size="sm" onClick={() => setAdding(true)}>
-            <Plus aria-hidden="true" />
-            {t("workspace.addSource")}
-          </Button>
-        ) : null}
+        <span className="text-xs text-muted-foreground" aria-live="polite">
+          {allSources.length > 0
+            ? t("workspace.sourcesSelected", {
+                count: selectedCount,
+                total: allSources.length,
+              })
+            : ""}
+        </span>
       </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Button type="button" size="sm" onClick={() => setAdding(true)}>
+          <Plus aria-hidden="true" />
+          {t("workspace.addSources")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={onCreateNote}
+          disabled={!onCreateNote}
+        >
+          <NotebookPen aria-hidden="true" />
+          {t("workspace.createNote")}
+        </Button>
+      </div>
+
+      {allSources.length > 0 ? (
+        <div className="mt-2 flex items-center gap-1 px-1">
+          <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              aria-label={t("workspace.selectAllSources")}
+              checked={selectedCount === allSources.length}
+              ref={(el) => {
+                if (el) {
+                  el.indeterminate =
+                    selectedCount > 0 && selectedCount < allSources.length;
+                }
+              }}
+              disabled={bulkMutation.isPending}
+              onChange={(e) => {
+                setActionError(undefined);
+                bulkMutation.mutate(e.target.checked);
+              }}
+              className="size-5 shrink-0 accent-[var(--primary)]"
+            />
+            {t("workspace.selectAllSources")}
+          </label>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={bulkMutation.isPending || selectedCount === 0}
+            onClick={() => {
+              setActionError(undefined);
+              bulkMutation.mutate(false);
+            }}
+          >
+            {t("workspace.selectNoneSources")}
+          </Button>
+        </div>
+      ) : null}
 
       {actionError ? (
         <p role="alert" className="mt-3 rounded-xl bg-destructive px-3 py-2 text-sm font-medium text-destructive-foreground">
           {actionError}
         </p>
-      ) : null}
-
-      {adding ? (
-        <form onSubmit={onAdd} className="glass-strong app-panel mt-3 space-y-4 p-4">
-          <h3 className="font-semibold">{t("workspace.addSourceTitle")}</h3>
-          <div role="group" aria-label={t("workspace.addSourceTitle")} className="flex flex-wrap gap-1">
-            {typeOptions.map((option) => {
-              const Icon = TYPE_ICONS[option.value];
-              const active = type === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setType(option.value)}
-                  className={cn(
-                    "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors",
-                    active
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-secondary text-secondary-foreground hover:text-foreground",
-                  )}
-                >
-                  <Icon aria-hidden="true" className="size-4" />
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {type === "pdf" ? (
-            <div className="space-y-2">
-              <Label htmlFor={`${ids}-file`}>{t("workspace.fileLabel")}</Label>
-              <Input
-                id={`${ids}-file`}
-                type="file"
-                accept="application/pdf,.pdf"
-                onChange={(e) => setFile(e.target.files?.[0])}
-                className="py-2 file:mr-3 file:rounded-full file:border-0 file:bg-primary file:px-3 file:py-1 file:text-sm file:font-semibold file:text-primary-foreground"
-              />
-            </div>
-          ) : null}
-          {type === "url" || type === "youtube" ? (
-            <div className="space-y-2">
-              <Label htmlFor={`${ids}-url`}>
-                {type === "youtube"
-                  ? t("workspace.youtubeLabel")
-                  : t("workspace.urlLabel")}
-              </Label>
-              <Input
-                id={`${ids}-url`}
-                type="url"
-                inputMode="url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder={t("workspace.urlPlaceholder")}
-              />
-            </div>
-          ) : null}
-          {type === "text" ? (
-            <div className="space-y-2">
-              <Label htmlFor={`${ids}-text`}>{t("workspace.textLabel")}</Label>
-              <textarea
-                id={`${ids}-text`}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder={t("workspace.textPlaceholder")}
-                rows={6}
-                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
-              />
-            </div>
-          ) : null}
-
-          <div className="space-y-2">
-            <Label htmlFor={`${ids}-title`}>
-              {t("workspace.sourceTitleLabel")}
-            </Label>
-            <Input
-              id={`${ids}-title`}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={t("workspace.sourceTitlePlaceholder")}
-              maxLength={200}
-            />
-          </div>
-
-          {formError ? (
-            <p role="alert" className="text-sm text-destructive-text">
-              {formError}
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="submit"
-              disabled={addMutation.isPending}
-              aria-busy={addMutation.isPending}
-            >
-              {addMutation.isPending ? (
-                <Loader2 aria-hidden="true" className="animate-spin" />
-              ) : null}
-              {addMutation.isPending ? t("workspace.adding") : t("workspace.add")}
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
-              {t("workspace.cancel")}
-            </Button>
-          </div>
-        </form>
       ) : null}
 
       <div className="chat-scroll mt-3 min-h-0 flex-1 overflow-y-auto pr-0.5">
@@ -470,29 +387,19 @@ export function SourcesPanel({
                     </div>
                   </div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-1">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={source.enabled}
-                      aria-label={t("workspace.toggleSource", { title: source.title })}
-                      disabled={toggleMutation.isPending}
-                      onClick={() => {
-                        setActionError(undefined);
-                        toggleMutation.mutate({ id: source.id, enabled: !source.enabled });
-                      }}
-                      className={cn(
-                        "relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60",
-                        source.enabled ? "bg-primary" : "bg-secondary",
-                      )}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "absolute top-1 size-5 rounded-full bg-[var(--primary-foreground)] shadow transition-all",
-                          source.enabled ? "left-6" : "left-1",
-                        )}
+                    <label className="flex min-h-11 cursor-pointer items-center">
+                      <input
+                        type="checkbox"
+                        aria-label={t("workspace.toggleSource", { title: source.title })}
+                        checked={source.enabled}
+                        disabled={toggleMutation.isPending}
+                        onChange={() => {
+                          setActionError(undefined);
+                          toggleMutation.mutate({ id: source.id, enabled: !source.enabled });
+                        }}
+                        className="size-5 shrink-0 accent-[var(--primary)]"
                       />
-                    </button>
+                    </label>
                     {source.status === "ready" && onOpenSource ? (
                       <Button
                         type="button"
@@ -564,6 +471,14 @@ export function SourcesPanel({
           </ul>
         )}
       </div>
+
+      {adding ? (
+        <AddSourceModal
+          notebookId={notebookId}
+          sourceCount={allSources.length}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
     </section>
   );
 }

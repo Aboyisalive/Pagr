@@ -278,7 +278,7 @@ function NoteEditor({
       <div
         role="toolbar"
         aria-label={t("workspace.notes")}
-        className="flex items-center gap-0.5 overflow-x-auto border-y border-[var(--glass-border)] py-1"
+        className="glass sticky top-0 z-10 flex items-center gap-0.5 overflow-x-auto rounded-full px-1.5 py-1"
       >
         <ToolbarButton
           label={t("workspace.formatBold")}

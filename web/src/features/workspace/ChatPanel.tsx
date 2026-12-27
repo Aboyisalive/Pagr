@@ -525,14 +525,16 @@ export function ChatPanel({
             </button>
           </div>
         ) : null}
-        <p className="px-2 pb-1.5 text-xs text-muted-foreground" aria-live="polite">
-          {enabledSourceIds.length > 0
-            ? t("workspace.selectedSources", {
-                count: enabledSourceIds.length,
-              })
-            : t("workspace.noSourcesOn")}
+        <p className="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 text-xs text-muted-foreground" aria-live="polite">
+          <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 font-semibold text-secondary-foreground">
+            {enabledSourceIds.length > 0
+              ? t("workspace.selectedSources", {
+                  count: enabledSourceIds.length,
+                })
+              : t("workspace.noSourcesOn")}
+          </span>
           {activeModelLabel
-            ? ` · ${t("workspace.answeringWith", { model: activeModelLabel })}`
+            ? t("workspace.answeringWith", { model: activeModelLabel })
             : ""}
         </p>
         {available.length > 1 ? (
