@@ -3,17 +3,18 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes } from "react-router-dom";
+import type { ReactNode } from "react";
 
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { AuthForm } from "@/features/auth/AuthForm";
 import { fetchMe, meQueryKey } from "@/lib/api/auth";
-import { ApiProblemError } from "@/lib/api/client";
-import { HomePage } from "@/pages/HomePage";
+import { ApiProblemError, type User } from "@/lib/api/client";
+import { NotebookListPage } from "@/pages/NotebookListPage";
 import { LandingPage } from "@/pages/LandingPage";
 
 /** Gate for signed-in screens: resolves the session via GET /api/v1/me. */
-function ProtectedHome() {
+function Protected({ children }: { children: (user: User) => ReactNode }) {
   const { t } = useTranslation();
   const me = useQuery({
     queryKey: meQueryKey,
@@ -26,7 +27,7 @@ function ProtectedHome() {
   if (me.isPending) {
     return (
       <main
-        className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4"
+        className="app-shell flex min-h-dvh flex-col items-center justify-center gap-4 px-4"
         aria-busy="true"
       >
         <Logo />
@@ -43,7 +44,7 @@ function ProtectedHome() {
       return <Navigate to="/sign-in" replace />;
     }
     return (
-      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4 text-center">
+      <main className="app-shell flex min-h-dvh flex-col items-center justify-center gap-4 px-4 text-center">
         <Logo />
         <p role="alert" className="text-sm text-muted-foreground">
           {t("shell.loadFailed")}
@@ -55,14 +56,19 @@ function ProtectedHome() {
     );
   }
 
-  return <HomePage user={me.data} />;
+  return <>{children(me.data)}</>;
 }
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
-      <Route path="/app" element={<ProtectedHome />} />
+      <Route
+        path="/app"
+        element={
+          <Protected>{(user) => <NotebookListPage user={user} />}</Protected>
+        }
+      />
       <Route path="/sign-in" element={<AuthForm mode="sign-in" />} />
       <Route path="/sign-up" element={<AuthForm mode="sign-up" />} />
       <Route path="*" element={<Navigate to="/" replace />} />

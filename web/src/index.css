@@ -72,7 +72,8 @@
    with only a minimal crimson wash, as restrained as the light one
    (not the earlier Raycast frosted-glass treatment). The landing
    follows the app theme toggle; dark is the default. */
-.landing {
+.landing,
+.app-shell {
   --glass-bg: rgb(255 255 255 / 0.82);
   --glass-strong-bg: rgb(255 255 255 / 0.92);
   --glass-border: rgb(26 5 8 / 0.08);
@@ -119,7 +120,8 @@
   background: var(--background);
   color: var(--foreground);
 }
-:root[data-theme="light"] .landing {
+:root[data-theme="light"] .landing,
+:root[data-theme="light"] .app-shell {
   color-scheme: light;
   --background: #fbf8f5;
   --foreground: #1a0508;
@@ -133,7 +135,8 @@
   --input: #d8c4c0;
   --ring: #a50d26;
 }
-:root[data-theme="dark"] .landing {
+:root[data-theme="dark"] .landing,
+:root[data-theme="dark"] .app-shell {
   color-scheme: dark;
   --background: #09090b;
   --foreground: #edeae6;
@@ -401,4 +404,34 @@
     scroll-behavior: smooth;
     scroll-padding-top: 6.5rem;
   }
+}
+
+/* App pages share the landing design language (near-black /
+   warm-paper, glass panels, pill nav, spotlight cards, serif italic
+   accent) with a calmer glow. The particle tunnel stays
+   landing-only and is never mounted in the app. */
+.app-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: var(--landing-glow-bg);
+  opacity: 0.55;
+}
+.app-panel {
+  border-radius: 1.25rem;
+}
+.pill-nav {
+  border-radius: 999px;
+}
+.chat-scroll {
+  scrollbar-width: thin;
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rise-in { animation: rise-in 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .rise-in { animation: none; }
 }
