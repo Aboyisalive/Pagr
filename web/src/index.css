@@ -66,20 +66,29 @@
 }
 
 /* Landing / glass direction: Raycast-style refracted frosted glass
-   over a dark crimson glow; spotlight cards; vertical page-flip. */
+   over a deep crimson-dark gradient; spotlight cards. */
 .landing { background: var(--background); color: var(--foreground); }
 .landing-glow {
   position: fixed; inset: 0; pointer-events: none; z-index: 0;
   background:
-    radial-gradient(60rem 34rem at 50% -10%, rgb(200 16 46 / 0.34), transparent 62%),
-    radial-gradient(42rem 26rem at 88% 32%, rgb(200 16 46 / 0.16), transparent 65%),
-    radial-gradient(38rem 24rem at 6% 72%, rgb(237 234 230 / 0.07), transparent 60%),
-    linear-gradient(180deg, #1a0508 0%, #120307 55%, #1a0508 100%);
+    /* hot crimson core above the hero, Raycast-style */
+    radial-gradient(46rem 26rem at 50% -12%, rgb(200 16 46 / 0.55), transparent 60%),
+    radial-gradient(80rem 44rem at 50% -18%, rgb(122 6 28 / 0.5), transparent 68%),
+    /* side pools so glass panels refract colour as they pass */
+    radial-gradient(44rem 30rem at 92% 30%, rgb(200 16 46 / 0.26), transparent 65%),
+    radial-gradient(40rem 28rem at 4% 68%, rgb(146 10 36 / 0.3), transparent 62%),
+    radial-gradient(52rem 30rem at 50% 112%, rgb(200 16 46 / 0.22), transparent 66%),
+    radial-gradient(30rem 20rem at 18% 18%, rgb(237 234 230 / 0.06), transparent 60%),
+    /* deep vignette: edges fall to near-black */
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgb(0 0 0 / 0.55) 100%),
+    linear-gradient(180deg, #1c0509 0%, #0d0204 48%, #140308 78%, #0a0103 100%);
 }
 :root[data-theme="light"] .landing-glow {
   background:
-    radial-gradient(60rem 34rem at 50% -10%, rgb(200 16 46 / 0.18), transparent 62%),
-    linear-gradient(180deg, #edeae6, #e4ded9);
+    radial-gradient(50rem 28rem at 50% -12%, rgb(200 16 46 / 0.28), transparent 62%),
+    radial-gradient(42rem 28rem at 92% 34%, rgb(200 16 46 / 0.14), transparent 65%),
+    radial-gradient(40rem 26rem at 4% 72%, rgb(146 10 36 / 0.12), transparent 62%),
+    linear-gradient(180deg, #f2ede8 0%, #e7dfd8 55%, #ddd2ca 100%);
 }
 .glass {
   background: rgb(237 234 230 / 0.055);
@@ -115,20 +124,6 @@
   font-size: 0.72rem; font-weight: 700; vertical-align: super;
 }
 .highlight-mark { background: rgb(200 16 46 / 0.4); color: inherit; border-radius: 0.2rem; padding: 0 0.15rem; }
-/* Vertical page-flip, scrubbed by scroll in FlipSection: the inner
-   page rotates around its top edge entering, bottom edge leaving,
-   with a shade that deepens with the angle. */
-.flip-section { perspective: 1200px; }
-.flip-inner { position: relative; will-change: transform; backface-visibility: hidden; }
-.flip-inner::after {
-  content: ""; position: absolute; inset: -0.5rem; pointer-events: none;
-  border-radius: 1.5rem; background: rgb(0 0 0 / var(--flip-shade, 0));
-}
-@media (prefers-reduced-motion: reduce) {
-  .flip-inner { transform: none !important; }
-  .flip-inner::after { display: none; }
-  .spotlight-card::before { transition: none; }
-}
 /* Feature carousel (section-04 slot). */
 .carousel-stage {
   display: flex; align-items: center; justify-content: center;

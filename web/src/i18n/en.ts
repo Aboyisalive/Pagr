@@ -53,7 +53,7 @@ export const en = {
     navFeatures: "Features",
     navHow: "How it works",
     eyebrow: "",
-    heroTitle: "Turn your sources into answers you can trust",
+    heroTitle: "Every answer, cited.",
     heroBody: "Add your sources. Ask. Get answers cited to your own material.",
     ctaPrimary: "Start free",
     ctaSecondary: "How it works",

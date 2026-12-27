@@ -16,7 +16,6 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 import { FeatureCarousel } from "@/components/FeatureCarousel";
-import { FlipSection } from "@/components/FlipSection";
 import { Logo } from "@/components/Logo";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -27,8 +26,7 @@ import { Button } from "@/components/ui/button";
  * as the base (hero → product view → feature sections → how it works
  * → why → CTA), with the Raycast vibe he asked for: near-black crimson
  * background, refracted frosted glass panels over a crimson glow,
- * spotlight glow cards where cards live, and vertical page-flip
- * scroll reveals between sections. Adapted, not copied.
+ * spotlight glow cards where cards live. Adapted, not copied.
  */
 export function LandingPage() {
   const { t } = useTranslation();
@@ -133,7 +131,7 @@ export function LandingPage() {
         </section>
 
         {/* Features — spotlight glow cards */}
-        <FlipSection id="features" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+        <section id="features" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
           <h2 className="max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.featuresTitle")}</h2>
           
           <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -145,15 +143,15 @@ export function LandingPage() {
               </SpotlightCard>
             ))}
           </div>
-        </FlipSection>
+        </section>
 
         {/* Feature carousel — section 04 from the Gemini Notebook base */}
-        <FlipSection className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+        <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
           <FeatureCarousel />
-        </FlipSection>
+        </section>
 
         {/* How it works */}
-        <FlipSection id="how" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+        <section id="how" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
           <div className="glass-strong rounded-3xl p-6 sm:p-10">
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.howTitle")}</h2>
             <ol className="mt-8 grid gap-6 md:grid-cols-3">
@@ -168,10 +166,10 @@ export function LandingPage() {
               ))}
             </ol>
           </div>
-        </FlipSection>
+        </section>
 
         {/* Why PaGR */}
-        <FlipSection className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+        <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
           <div className="grid items-center gap-8 md:grid-cols-2">
             <div>
               <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.whyTitle")}</h2>
@@ -184,10 +182,10 @@ export function LandingPage() {
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t("landing.whyCardBody")}</p>
             </SpotlightCard>
           </div>
-        </FlipSection>
+        </section>
 
         {/* CTA */}
-        <FlipSection className="mx-auto w-full max-w-6xl px-4 pb-20 pt-6 sm:px-6">
+        <section className="mx-auto w-full max-w-6xl px-4 pb-20 pt-6 sm:px-6">
           <div className="glass-strong rounded-3xl px-6 py-12 text-center sm:px-10">
             <h2 className="mx-auto max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.ctaTitle")}</h2>
             
@@ -197,7 +195,7 @@ export function LandingPage() {
               </Link>
             </Button>
           </div>
-        </FlipSection>
+        </section>
       </main>
 
       <footer className="relative z-10 border-t border-border/60">
