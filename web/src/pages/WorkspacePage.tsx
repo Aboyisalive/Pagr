@@ -9,19 +9,23 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/features/workspace/ChatPanel";
+import { NotesPanel } from "@/features/workspace/NotesPanel";
 import { SourcesPanel } from "@/features/workspace/SourcesPanel";
 import {
   connectionsQueryKey,
   listConnections,
   usableConnection,
 } from "@/lib/api/connections";
+import type { Citation } from "@/lib/api/chat";
 import { getNotebook, notebookQueryKey } from "@/lib/api/notebooks";
+import { createNote, notesQueryKey, textToDoc } from "@/lib/api/notes";
 import { listSources, sourcesQueryKey } from "@/lib/api/sources";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
@@ -53,6 +57,8 @@ export function WorkspacePage() {
   const [highlightedSourceId, setHighlightedSourceId] = useState<
     string | undefined
   >();
+  const [focusNoteId, setFocusNoteId] = useState<string | undefined>();
+  const queryClient = useQueryClient();
   const selectedConnectionId = useUiStore((s) => s.selectedConnectionId);
   const selectedModel = useUiStore((s) => s.selectedModel);
 
@@ -86,6 +92,31 @@ export function WorkspacePage() {
   function showSource(sourceId: string) {
     setHighlightedSourceId(sourceId);
     setTab("sources");
+  }
+
+  async function saveToNote(input: {
+    content: string;
+    citations: Citation[];
+    messageId?: string;
+    title?: string;
+  }) {
+    const citationLines = input.citations.map(
+      (c) =>
+        `[${c.n}] ${c.source_title}${c.page ? ` · ${t("workspace.page", { page: c.page })}` : ""} — ${c.quote}`,
+    );
+    const body =
+      citationLines.length > 0
+        ? `${input.content}\n\n${t("workspace.citationsHeading")}\n${citationLines.join("\n")}`
+        : input.content;
+    const note = await createNote(id, {
+      title: input.title ?? t("workspace.savedAnswerTitle"),
+      content: textToDoc(body),
+      plain_text: body,
+      from_message_id: input.messageId,
+    });
+    await queryClient.invalidateQueries({ queryKey: notesQueryKey(id) });
+    setFocusNoteId(note.id);
+    setTab("notes");
   }
 
   const tabs: { value: Tab; label: string; icon: typeof FileText }[] = [
@@ -161,6 +192,7 @@ export function WorkspacePage() {
                 enabledSourceIds={enabledSourceIds}
                 usable={usable}
                 onShowSource={showSource}
+                onSaveToNote={saveToNote}
               />
             </div>
 
@@ -177,14 +209,7 @@ export function WorkspacePage() {
                   tab === "notes" ? "flex" : "hidden",
                 )}
               >
-                <h2 className="px-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  {t("workspace.notes")}
-                </h2>
-                <Placeholder
-                  title={t("workspace.notesPlaceholderTitle")}
-                  body={t("workspace.notesPlaceholderBody")}
-                  icon={NotebookPen}
-                />
+                <NotesPanel notebookId={id} focusNoteId={focusNoteId} />
               </section>
               <section
                 aria-label={t("workspace.outputs")}

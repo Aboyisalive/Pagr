@@ -441,3 +441,95 @@
 .github-pin {
   background: color-mix(in srgb, var(--background) 80%, transparent);
 }
+
+/* F5 notes editor (TipTap) + F6 source viewer highlights.
+   Crimson is a fill, never small text on the background; highlight
+   marks are translucent crimson washes that stay legible in both
+   themes. No green anywhere. */
+.note-editor {
+  outline: none;
+  min-height: 10rem;
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.note-editor p { margin: 0 0 0.6em; }
+.note-editor h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0.9em 0 0.4em;
+}
+.note-editor h3 { font-size: 1rem; font-weight: 700; margin: 0.8em 0 0.35em; }
+.note-editor ul, .note-editor ol { margin: 0 0 0.6em; padding-left: 1.35em; }
+.note-editor ul { list-style: disc; }
+.note-editor ol { list-style: decimal; }
+.note-editor blockquote {
+  border-left: 3px solid var(--primary);
+  padding-left: 0.8em;
+  margin: 0 0 0.6em;
+  color: var(--muted-foreground);
+}
+.note-editor code {
+  font-size: 0.88em;
+  background: var(--muted);
+  border-radius: 0.35rem;
+  padding: 0.1em 0.35em;
+}
+.note-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+mark.pagr-highlight {
+  background: rgb(200 16 46 / 0.32);
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0 0.08em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+:root[data-theme="light"] mark.pagr-highlight {
+  background: rgb(200 16 46 / 0.22);
+}
+mark.pagr-highlight-citation {
+  background: rgb(200 16 46 / 0.5);
+  outline: 1px solid var(--primary);
+}
+.pdf-page {
+  background: #fff;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.35);
+}
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+}
+.pdf-text-layer span, .pdf-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.pdf-text-layer ::selection { background: rgb(200 16 46 / 0.4); }
+.pdf-highlight-rect {
+  position: absolute;
+  background: rgb(200 16 46 / 0.32);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 1;
+}
+.pdf-highlight-rect-citation {
+  background: rgb(200 16 46 / 0.5);
+  outline: 1px solid var(--primary);
+}
+.viewer-text { overflow-wrap: anywhere; }
+.viewer-text ::selection { background: rgb(200 16 46 / 0.4); }

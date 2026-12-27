@@ -8,6 +8,7 @@ import {
   AlertCircle,
   ArrowUp,
   Loader2,
+  NotebookPen,
   Square,
 } from "lucide-react";
 import {
@@ -80,7 +81,9 @@ function MessageView({
   note,
   error,
   pending,
+  messageId,
   onShowSource,
+  onSaveToNote,
 }: {
   role: "user" | "assistant";
   content: string;
@@ -88,8 +91,17 @@ function MessageView({
   note?: string;
   error?: string;
   pending?: boolean;
+  messageId?: string;
   onShowSource: (sourceId: string) => void;
+  onSaveToNote?: (input: {
+    content: string;
+    citations: Citation[];
+    messageId?: string;
+  }) => Promise<void>;
 }) {
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">(
+    "idle",
+  );
   const { t } = useTranslation();
   if (role === "user") {
     return (
@@ -127,6 +139,35 @@ function MessageView({
           <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           {error}
         </p>
+      ) : null}
+      {content && !pending && onSaveToNote ? (
+        <div className="mt-2.5 flex items-center gap-2">
+          <button
+            type="button"
+            disabled={saveState === "saving" || saveState === "saved"}
+            onClick={() => {
+              setSaveState("saving");
+              onSaveToNote({ content, citations, messageId })
+                .then(() => setSaveState("saved"))
+                .catch(() => setSaveState("failed"));
+            }}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:text-foreground disabled:opacity-70"
+          >
+            {saveState === "saving" ? (
+              <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+            ) : (
+              <NotebookPen aria-hidden="true" className="size-3.5" />
+            )}
+            {saveState === "saved"
+              ? t("workspace.savedToNote")
+              : t("workspace.saveToNote")}
+          </button>
+          {saveState === "failed" ? (
+            <span role="alert" className="text-xs text-destructive-text">
+              {t("workspace.saveToNoteFailed")}
+            </span>
+          ) : null}
+        </div>
       ) : null}
       {citations.length > 0 ? (
         <div className="mt-3 border-t border-[var(--glass-border)] pt-3">
@@ -173,11 +214,17 @@ export function ChatPanel({
   enabledSourceIds,
   usable,
   onShowSource,
+  onSaveToNote,
 }: {
   notebookId: string;
   enabledSourceIds: string[];
   usable?: { connection: ProviderConnection; model: string };
   onShowSource: (sourceId: string) => void;
+  onSaveToNote?: (input: {
+    content: string;
+    citations: Citation[];
+    messageId?: string;
+  }) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -352,7 +399,9 @@ export function ChatPanel({
                 role={message.role}
                 content={message.content}
                 citations={message.citations.items}
+                messageId={message.id}
                 onShowSource={onShowSource}
+                onSaveToNote={onSaveToNote}
               />
             ))}
             {local.map((message) => (
@@ -365,6 +414,7 @@ export function ChatPanel({
                 error={message.error}
                 pending={message.pending}
                 onShowSource={onShowSource}
+                onSaveToNote={onSaveToNote}
               />
             ))}
             <div ref={endRef} />
