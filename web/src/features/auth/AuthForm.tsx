@@ -59,7 +59,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         : signIn(email.trim(), password),
     onSuccess: (user) => {
       queryClient.setQueryData(meQueryKey, user);
-      navigate("/", { replace: true });
+      navigate("/app", { replace: true });
     },
   });
 
@@ -101,7 +101,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const passwordHintId = `${ids}-password-hint`;
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-6 sm:justify-center sm:py-10">
+    <div className="landing relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-6 sm:justify-center sm:py-10">
       <header className="flex items-center justify-between">
         <Logo />
         <ThemeToggle />

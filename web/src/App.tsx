@@ -10,6 +10,7 @@ import { AuthForm } from "@/features/auth/AuthForm";
 import { fetchMe, meQueryKey } from "@/lib/api/auth";
 import { ApiProblemError } from "@/lib/api/client";
 import { HomePage } from "@/pages/HomePage";
+import { LandingPage } from "@/pages/LandingPage";
 
 /** Gate for signed-in screens: resolves the session via GET /api/v1/me. */
 function ProtectedHome() {
@@ -60,7 +61,8 @@ function ProtectedHome() {
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<ProtectedHome />} />
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/app" element={<ProtectedHome />} />
       <Route path="/sign-in" element={<AuthForm mode="sign-in" />} />
       <Route path="/sign-up" element={<AuthForm mode="sign-up" />} />
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+
+import "@/i18n";
+import { LandingPage } from "./LandingPage";
+
+describe("LandingPage", () => {
+  it("renders hero, features and CTA links", () => {
+    render(
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole("heading", { name: /answers you can trust/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cited answers" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /start free/i })[0]).toHaveAttribute("href", "/sign-up");
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+  });
+});
