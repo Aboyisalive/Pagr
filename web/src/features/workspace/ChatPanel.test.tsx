@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
+import type { TextAnchor } from "@/lib/highlight/match";
 import { ChatPanel } from "./ChatPanel";
 
 function json(body: unknown, status = 200): Response {
@@ -26,10 +27,18 @@ const connection = {
   updated_at: "2026-12-27T00:00:00Z",
 };
 
-function renderPanel(usable?: {
-  connection: typeof connection;
-  model: string;
-}) {
+function renderPanel(
+  usable?: {
+    connection: typeof connection;
+    model: string;
+  },
+  pendingSelection?: {
+    text: string;
+    sourceId: string;
+    sourceTitle: string;
+    anchor?: TextAnchor;
+  },
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -41,6 +50,8 @@ function renderPanel(usable?: {
           enabledSourceIds={["s1"]}
           usable={usable}
           onShowSource={() => {}}
+          pendingSelection={pendingSelection}
+          onClearSelection={() => {}}
         />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -361,5 +372,80 @@ describe("chat panel (F4)", () => {
     // Server copy is authoritative after streaming, so the mock
     // refetch replaces the local "Again" answer; the resend is the proof.
     await waitFor(() => expect(posts).toBe(1));
+  });
+
+  it("sends the pending selection anchor with the question (Phase 9)", async () => {
+    let sentBody: Record<string, unknown> | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const method =
+          init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/chats") && method === "GET") {
+          return json({
+            items: [
+              {
+                id: "chat-1",
+                notebook_id: "nb-1",
+                title: "Chat",
+                created_at: "2026-12-27T00:00:00Z",
+                updated_at: "2026-12-27T00:00:00Z",
+              },
+            ],
+          });
+        }
+        if (url.endsWith("/messages") && method === "POST") {
+          sentBody = JSON.parse(String(init?.body ?? "{}")) as Record<
+            string,
+            unknown
+          >;
+          return new Response(
+            'event: token\ndata: {"text":"About that passage [1]."}\n\n' +
+              'event: done\ndata: {"message_id":"m2","user_message_id":"m1"}\n\n',
+            { status: 200, headers: { "content-type": "text/event-stream" } },
+          );
+        }
+        return json({ items: [] });
+      }),
+    );
+    const actor = userEvent.setup();
+    const anchor: TextAnchor = {
+      quote: "Cells divide",
+      prefix: "cramming. ",
+      suffix: ".",
+      page: 2,
+      start: 10,
+      end: 22,
+    };
+    renderPanel(
+      { connection, model: "free/model:free" },
+      {
+        text: "Cells divide",
+        sourceId: "s1",
+        sourceTitle: "Biology notes",
+        anchor,
+      },
+    );
+
+    const composer = await screen.findByPlaceholderText(
+      "Ask about your sources…",
+    );
+    // Chip shows source title + page.
+    expect(screen.getByText(/Biology notes · p\. 2/)).toBeInTheDocument();
+
+    await actor.type(composer, "What happens next?");
+    await actor.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(sentBody).toBeDefined());
+    const selection = sentBody?.selection as Record<string, unknown>;
+    expect(selection.text).toBe("Cells divide");
+    expect(selection.source_id).toBe("s1");
+    expect(selection.anchor).toEqual(anchor);
   });
 });

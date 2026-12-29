@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  Check,
   ChevronLeft,
   ChevronRight,
   Highlighter,
@@ -20,6 +21,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -33,12 +35,22 @@ import {
   deleteHighlight,
   highlightsQueryKey,
   listHighlights,
+  notebookHighlightsQueryKey,
+  updateHighlight,
+  type Highlight,
 } from "@/lib/api/highlights";
 import {
   fetchSourcePdf,
   getSourceContent,
   type Source,
 } from "@/lib/api/sources";
+import {
+  HIGHLIGHT_COLORS,
+  HIGHLIGHT_COLOR_STORAGE_KEY,
+  highlightColorDef,
+  normalizeHighlightColor,
+  type HighlightColorId,
+} from "@/lib/highlight/colors";
 import {
   buildAnchor,
   findAnchor,
@@ -52,6 +64,8 @@ export interface ViewerSelection {
   text: string;
   sourceId: string;
   sourceTitle: string;
+  /** The exact passage anchor, carried into chat as priority context. */
+  anchor: TextAnchor;
 }
 
 interface PageText {
@@ -62,6 +76,20 @@ interface PageText {
 interface Mark extends MatchRange {
   kind: "highlight" | "citation";
   id: string;
+  /** Present when the mark renders a stored highlight (clickable). */
+  highlightId?: string;
+  color?: string;
+  quote?: string;
+}
+
+function initialHighlightColor(): HighlightColorId {
+  try {
+    return normalizeHighlightColor(
+      window.localStorage.getItem(HIGHLIGHT_COLOR_STORAGE_KEY),
+    );
+  } catch {
+    return "crimson";
+  }
 }
 
 /** Merge overlapping marks for text rendering (citation wins). */
@@ -74,6 +102,11 @@ function mergeMarks(marks: Mark[]): Mark[] {
     const last = merged[merged.length - 1];
     if (last && mark.start < last.end) {
       if (mark.kind === "citation") last.kind = "citation";
+      if (mark.highlightId && !last.highlightId) {
+        last.highlightId = mark.highlightId;
+        last.color = mark.color;
+        last.quote = mark.quote;
+      }
       last.end = Math.max(last.end, mark.end);
     } else {
       merged.push({ ...mark });
@@ -86,22 +119,57 @@ function TextPage({
   text,
   marks,
   citationRef,
+  onOpenHighlight,
 }: {
   text: string;
   marks: Mark[];
   citationRef: React.RefObject<HTMLElement | null>;
+  onOpenHighlight?: (highlightId: string) => void;
 }) {
+  const { t } = useTranslation();
   const merged = mergeMarks(marks);
   const parts: React.ReactNode[] = [];
   let cursor = 0;
   merged.forEach((mark, i) => {
     if (mark.start > cursor) parts.push(text.slice(cursor, mark.start));
+    const highlightId =
+      mark.highlightId ?? (mark.kind === "highlight" ? mark.id : undefined);
+    const snippet = (mark.quote ?? text.slice(mark.start, mark.end)).slice(
+      0,
+      80,
+    );
     parts.push(
       <mark
         key={`${mark.id}-${i}`}
         ref={
           mark.kind === "citation"
             ? (citationRef as React.Ref<HTMLElement>)
+            : undefined
+        }
+        data-color={
+          highlightId ? normalizeHighlightColor(mark.color) : undefined
+        }
+        data-highlight-id={highlightId}
+        role={highlightId ? "button" : undefined}
+        tabIndex={highlightId ? 0 : undefined}
+        aria-label={
+          highlightId
+            ? t("workspace.openHighlight", { quote: snippet })
+            : undefined
+        }
+        onClick={
+          highlightId
+            ? () => onOpenHighlight?.(highlightId)
+            : undefined
+        }
+        onKeyDown={
+          highlightId
+            ? (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onOpenHighlight?.(highlightId);
+                }
+              }
             : undefined
         }
         className={cn(
@@ -118,6 +186,86 @@ function TextPage({
   return (
     <div className="viewer-text whitespace-pre-wrap text-[15px] leading-[1.75]">
       {parts}
+    </div>
+  );
+}
+
+/**
+ * Five-colour radiogroup. Selected is shown with a ring AND a check
+ * icon (never colour alone); each swatch is a 40px touch target with
+ * a visible focus ring. Arrow keys move within the group (APG radio).
+ */
+function ColorSwatches({
+  value,
+  onChange,
+  label,
+}: {
+  value: HighlightColorId;
+  onChange: (color: HighlightColorId) => void;
+  label: string;
+}) {
+  const { t } = useTranslation();
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  function onKeyDown(e: React.KeyboardEvent, index: number) {
+    const count = HIGHLIGHT_COLORS.length;
+    let next: number | undefined;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      next = (index + 1) % count;
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      next = (index - 1 + count) % count;
+    } else if (e.key === "Home") {
+      next = 0;
+    } else if (e.key === "End") {
+      next = count - 1;
+    } else {
+      return;
+    }
+    e.preventDefault();
+    onChange(HIGHLIGHT_COLORS[next].id);
+    buttonRefs.current[next]?.focus();
+  }
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="flex flex-wrap items-center gap-1.5"
+    >
+      {HIGHLIGHT_COLORS.map((color, i) => {
+        const selected = value === color.id;
+        const name = t(color.labelKey);
+        return (
+          <button
+            key={color.id}
+            ref={(el) => {
+              buttonRefs.current[i] = el;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={name}
+            title={name}
+            onClick={() => onChange(color.id)}
+            onKeyDown={(e) => onKeyDown(e, i)}
+            className={cn(
+              "flex min-h-10 min-w-10 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+              selected &&
+                "ring-2 ring-ring ring-offset-2 ring-offset-background",
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className="flex size-6 items-center justify-center rounded-full text-white shadow-[0_0_0_1px_rgb(0_0_0/0.3)]"
+              style={{ backgroundColor: color.swatch }}
+            >
+              {selected ? (
+                <Check aria-hidden="true" className="size-4" strokeWidth={3} />
+              ) : null}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -142,19 +290,24 @@ interface PdfState {
 export function SourceViewer({
   source,
   citation,
+  focusHighlight,
   onClose,
   onAsk,
   onSaveToNote,
 }: {
   source: Source;
   citation?: Citation;
+  /** Opened from the notebook highlights panel: land on this highlight. */
+  focusHighlight?: { id: string; anchor: TextAnchor };
   onClose: () => void;
   onAsk: (selection: ViewerSelection) => void;
   onSaveToNote: (input: { content: string; title: string }) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [page, setPage] = useState(citation?.page ?? 1);
+  const [page, setPage] = useState(
+    focusHighlight?.anchor.page ?? citation?.page ?? 1,
+  );
   const [mode, setMode] = useState<"loading" | "pdf" | "text" | "error">(
     "loading",
   );
@@ -166,10 +319,24 @@ export function SourceViewer({
   const [notice, setNotice] = useState<string | undefined>();
   const [actionError, setActionError] = useState<string | undefined>();
   const [reloadKey, setReloadKey] = useState(0);
+  const [highlightColor, setHighlightColor] =
+    useState<HighlightColorId>(initialHighlightColor);
+  const [activeHighlightId, setActiveHighlightId] = useState<
+    string | undefined
+  >();
+  const [noteDraft, setNoteDraft] = useState("");
+  const [noteSaved, setNoteSaved] = useState(false);
+  const [cardError, setCardError] = useState<string | undefined>();
+  const [scrollHighlightId, setScrollHighlightId] = useState<
+    string | undefined
+  >();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const cardCloseRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const citationRef = useRef<HTMLElement>(null);
   const pdfHostRef = useRef<HTMLDivElement>(null);
+  const focusOpenedRef = useRef<string | undefined>(undefined);
+  const noteFieldId = `${useId().replace(/:/g, "")}-highlight-note`;
 
   const highlights = useQuery({
     queryKey: highlightsQueryKey(source.id),
@@ -185,14 +352,98 @@ export function SourceViewer({
         pages[page - 1]?.text ??
         "");
 
+  // Escape closes the highlight card first; a second Escape closes
+  // the viewer itself.
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (activeHighlightId) {
+        setActiveHighlightId(undefined);
+        setCardError(undefined);
+      } else {
+        onClose();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, activeHighlightId]);
+
+  // Focus moves into the card when it opens.
+  useEffect(() => {
+    if (activeHighlightId) cardCloseRef.current?.focus();
+  }, [activeHighlightId]);
+
+  const chooseHighlightColor = useCallback((color: HighlightColorId) => {
+    setHighlightColor(color);
+    try {
+      window.localStorage.setItem(HIGHLIGHT_COLOR_STORAGE_KEY, color);
+    } catch {
+      // Preference just won't persist.
+    }
+  }, []);
+
+  const invalidateHighlights = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: highlightsQueryKey(source.id),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: notebookHighlightsQueryKey(source.notebook_id),
+      }),
+    ]);
+  }, [queryClient, source.id, source.notebook_id]);
+
+  const activeHighlight = highlights.data?.find(
+    (h) => h.id === activeHighlightId,
+  );
+
+  const openHighlight = useCallback(
+    (highlight: Highlight, options?: { scroll?: boolean }) => {
+      setActiveHighlightId(highlight.id);
+      setNoteDraft(highlight.note ?? "");
+      setNoteSaved(false);
+      setCardError(undefined);
+      if (options?.scroll) setScrollHighlightId(highlight.id);
+    },
+    [],
+  );
+
+  const openHighlightById = useCallback(
+    (id: string, options?: { scroll?: boolean }) => {
+      const highlight = highlights.data?.find((h) => h.id === id);
+      if (highlight) openHighlight(highlight, options);
+    },
+    [highlights.data, openHighlight],
+  );
+
+  // Notebook-panel deep link: once the source highlights load, open
+  // the card for the focused highlight and scroll its mark into view.
+  useEffect(() => {
+    if (!focusHighlight) return;
+    if (focusOpenedRef.current === focusHighlight.id) return;
+    const highlight = highlights.data?.find(
+      (h) => h.id === focusHighlight.id,
+    );
+    if (highlight) {
+      focusOpenedRef.current = highlight.id;
+      openHighlight(highlight, { scroll: true });
+    }
+  }, [focusHighlight, highlights.data, openHighlight]);
+
+  useEffect(() => {
+    if (!scrollHighlightId) return;
+    if (mode === "loading" || mode === "error") return;
+    const container = scrollRef.current;
+    if (!container) return;
+    const el = Array.from(
+      container.querySelectorAll<HTMLElement>("[data-highlight-id]"),
+    ).find((node) => node.dataset.highlightId === scrollHighlightId);
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "center" });
+      setScrollHighlightId(undefined);
+    }
+  }, [scrollHighlightId, mode, page, currentText]);
 
   // Load: real PDF bytes if we can get them (server file endpoint is
   // missing — see fetchSourcePdf — then the on-device upload cache),
@@ -239,7 +490,15 @@ export function SourceViewer({
     for (const highlight of highlights.data ?? []) {
       if (highlight.anchor.page !== page) continue;
       const range = findAnchor(currentText, highlight.anchor);
-      if (range) found.push({ ...range, kind: "highlight", id: highlight.id });
+      if (range)
+        found.push({
+          ...range,
+          kind: "highlight",
+          id: highlight.id,
+          highlightId: highlight.id,
+          color: highlight.color,
+          quote: highlight.anchor.quote,
+        });
     }
     if (citation && (citation.page ?? page) === page) {
       const range = findAnchor(currentText, {
@@ -348,7 +607,15 @@ export function SourceViewer({
     for (const highlight of highlights.data ?? []) {
       if (highlight.anchor.page !== page) continue;
       const range = findAnchor(text, highlight.anchor);
-      if (range) pageMarks.push({ ...range, kind: "highlight", id: highlight.id });
+      if (range)
+        pageMarks.push({
+          ...range,
+          kind: "highlight",
+          id: highlight.id,
+          highlightId: highlight.id,
+          color: highlight.color,
+          quote: highlight.anchor.quote,
+        });
     }
     if (citation && (citation.page ?? page) === page) {
       const range = findAnchor(text, {
@@ -381,6 +648,10 @@ export function SourceViewer({
           "pdf-highlight-rect",
           mark.kind === "citation" && "pdf-highlight-rect-citation",
         );
+        if (mark.highlightId) {
+          div.dataset.highlightId = mark.highlightId;
+          div.dataset.color = normalizeHighlightColor(mark.color);
+        }
         div.style.left = `${Math.min(rect[0], rect[2])}px`;
         div.style.top = `${Math.min(rect[1], rect[3])}px`;
         div.style.width = `${Math.abs(rect[2] - rect[0])}px`;
@@ -412,39 +683,153 @@ export function SourceViewer({
     };
   }, [mode, renderPdfPage]);
 
-  function captureSelection() {
-    const selected = window.getSelection()?.toString().trim() ?? "";
-    if (selected.length < 2) return;
-    const range = currentText
-      ? findAnchor(currentText, { quote: selected, prefix: "", suffix: "" })
-      : null;
-    setSelection(
-      range
-        ? buildAnchor(currentText, range.start, range.end, page)
-        : { quote: selected, prefix: "", suffix: "", page },
-    );
-    setActionError(undefined);
+  // Capture the current text selection as an anchor. Only selections
+  // anchored inside the viewer scroll container count, and never ones
+  // inside the highlight card, the selection toolbar, or a form field
+  // (long-press inside the note textarea must not spring the toolbar).
+  // Clearing the selection deliberately does NOT dismiss the toolbar:
+  // on touch the user still needs to tap its buttons, so only the
+  // explicit close button (or a successful action) dismisses it.
+  const captureSelection = useCallback(
+    (options?: { requireAnchor?: boolean }) => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) return;
+      const selected = sel.toString().trim();
+      if (selected.length < 2) return;
+      // The document-level long-press path must prove the selection
+      // started inside the viewer. The pointer path (mouseup/touchend
+      // on the scroll container) is already inside by construction
+      // and validates its target in captureFromPointer instead.
+      if (options?.requireAnchor !== false) {
+        const anchorNode = sel.anchorNode;
+        const anchorEl =
+          anchorNode instanceof Element
+            ? anchorNode
+            : anchorNode?.parentElement;
+        if (!anchorEl || !scrollRef.current?.contains(anchorEl)) return;
+        if (
+          anchorEl.closest(
+            "[data-highlight-card], [data-selection-toolbar], textarea, input, select, button",
+          )
+        ) {
+          return;
+        }
+      }
+      const range = currentText
+        ? findAnchor(currentText, { quote: selected, prefix: "", suffix: "" })
+        : null;
+      setSelection(
+        range
+          ? buildAnchor(currentText, range.start, range.end, page)
+          : { quote: selected, prefix: "", suffix: "", page },
+      );
+      setActionError(undefined);
+    },
+    [currentText, page],
+  );
+
+  // Mobile long-press: selectionchange (debounced ~250ms) alongside
+  // the mouseup/touchend paths below.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onChange = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => captureSelection(), 250);
+    };
+    document.addEventListener("selectionchange", onChange);
+    return () => {
+      document.removeEventListener("selectionchange", onChange);
+      if (timer) clearTimeout(timer);
+    };
+  }, [captureSelection]);
+
+  // Pointer path: a press that lands on an existing highlight mark is
+  // for opening its card, not for starting a new selection toolbar.
+  function captureFromPointer(e: React.SyntheticEvent) {
+    const target = e.target;
+    if (target instanceof Element) {
+      if (target.closest("mark.pagr-highlight[data-highlight-id]")) return;
+      if (
+        target.closest(
+          "[data-highlight-card], [data-selection-toolbar], textarea, input, select, button",
+        )
+      ) {
+        return;
+      }
+    }
+    captureSelection({ requireAnchor: false });
+  }
+
+  // PDF: clicking the page where a highlight rect sits (and no text is
+  // selected) opens that highlight's card.
+  function handlePdfClick(e: React.MouseEvent<HTMLDivElement>) {
+    if (window.getSelection()?.toString().trim()) return;
+    let hitId: string | undefined;
+    try {
+      const hit = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .find((el) => Boolean((el as HTMLElement).dataset?.highlightId));
+      hitId = (hit as HTMLElement | undefined)?.dataset?.highlightId;
+    } catch {
+      // elementsFromPoint unavailable (e.g. some test DOMs): fall
+      // through to the direct-target check below.
+    }
+    if (!hitId && e.target instanceof HTMLElement) {
+      hitId = e.target.dataset.highlightId;
+    }
+    if (hitId) openHighlightById(hitId);
   }
 
   const highlightMutation = useMutation({
-    mutationFn: (anchor: TextAnchor) => createHighlight(source.id, anchor),
+    mutationFn: (input: { anchor: TextAnchor; color: HighlightColorId }) =>
+      createHighlight(source.id, input.anchor, input.color),
     onSuccess: async () => {
       setSelection(undefined);
       setNotice(t("workspace.highlightSaved"));
-      window.getSelection()?.removeAllRanges();
-      await queryClient.invalidateQueries({
-        queryKey: highlightsQueryKey(source.id),
-      });
+      const sel = window.getSelection();
+      if (typeof sel?.removeAllRanges === "function") sel.removeAllRanges();
+      await invalidateHighlights();
     },
     onError: () => setActionError(t("workspace.highlightFailed")),
   });
 
+  const patchHighlightMutation = useMutation({
+    mutationFn: (input: { id: string; color?: string; note?: string }) =>
+      updateHighlight(
+        input.id,
+        input.color !== undefined
+          ? { color: input.color }
+          : { note: input.note },
+      ),
+    onSuccess: async (_data, input) => {
+      if (input.note !== undefined) setNoteSaved(true);
+      setCardError(undefined);
+      await invalidateHighlights();
+    },
+    onError: (_error, input) =>
+      setCardError(
+        input.note !== undefined
+          ? t("workspace.highlightNoteFailed")
+          : t("workspace.highlightFailed"),
+      ),
+  });
+
   const deleteHighlightMutation = useMutation({
     mutationFn: (id: string) => deleteHighlight(id),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: highlightsQueryKey(source.id),
-      }),
+    onSuccess: async (_data, id) => {
+      setActiveHighlightId((current) =>
+        current === id ? undefined : current,
+      );
+      if (id === activeHighlightId) setCardError(undefined);
+      await invalidateHighlights();
+    },
+    onError: () => {
+      if (activeHighlightId) {
+        setCardError(t("workspace.highlightFailed"));
+      } else {
+        setActionError(t("workspace.highlightFailed"));
+      }
+    },
   });
 
   const saveMutation = useMutation({
@@ -453,9 +838,19 @@ export function SourceViewer({
         title: source.title,
         content: `${anchor.quote}\n\n— ${source.title} · ${t("workspace.page", { page: anchor.page })}`,
       }),
-    onSuccess: () => setSelection(undefined),
+    onSuccess: () => {
+      // The viewer stays open; WorkspacePage updates notes behind it.
+      setSelection(undefined);
+      setNotice(t("workspace.savedToNote"));
+    },
     onError: () => setActionError(t("workspace.saveToNoteFailed")),
   });
+
+  function closeCard() {
+    setActiveHighlightId(undefined);
+    setCardError(undefined);
+    setNoteSaved(false);
+  }
 
   return (
     <div
@@ -527,8 +922,8 @@ export function SourceViewer({
         <div
           ref={scrollRef}
           className="chat-scroll min-h-0 flex-1 overflow-auto px-3 py-3 sm:px-5"
-          onMouseUp={captureSelection}
-          onTouchEnd={captureSelection}
+          onMouseUp={captureFromPointer}
+          onTouchEnd={captureFromPointer}
         >
           {mode === "loading" ? (
             <p
@@ -555,13 +950,18 @@ export function SourceViewer({
               </Button>
             </div>
           ) : mode === "pdf" ? (
-            <div ref={pdfHostRef} className="relative mx-auto shrink-0" />
+            <div
+              ref={pdfHostRef}
+              className="relative mx-auto shrink-0"
+              onClick={handlePdfClick}
+            />
           ) : (
             <article className="glass app-panel mx-auto max-w-prose p-4 sm:p-6">
               <TextPage
                 text={currentText}
                 marks={marks}
                 citationRef={citationRef}
+                onOpenHighlight={(id) => openHighlightById(id)}
               />
             </article>
           )}
@@ -582,16 +982,34 @@ export function SourceViewer({
                   >
                     <button
                       type="button"
-                      className="min-w-0 flex-1 text-left"
-                      onClick={() => setPage(highlight.anchor.page)}
+                      className="flex min-w-0 flex-1 items-start gap-2 text-left"
+                      onClick={() => {
+                        setPage(highlight.anchor.page);
+                        openHighlight(highlight, { scroll: true });
+                      }}
                     >
-                      <span className="line-clamp-2 block text-xs leading-relaxed">
-                        {highlight.anchor.quote}
-                      </span>
-                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                        {t("workspace.highlightOnPage", {
-                          page: highlight.anchor.page,
-                        })}
+                      <span
+                        aria-hidden="true"
+                        className="mt-1 size-3 shrink-0 rounded-full shadow-[0_0_0_1px_rgb(0_0_0/0.25)]"
+                        style={{
+                          backgroundColor: highlightColorDef(highlight.color)
+                            .swatch,
+                        }}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-2 block text-xs leading-relaxed">
+                          {highlight.anchor.quote}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                          {t("workspace.highlightOnPage", {
+                            page: highlight.anchor.page,
+                          })}
+                        </span>
+                        {highlight.note ? (
+                          <span className="mt-0.5 line-clamp-2 block text-[11px] italic leading-relaxed text-muted-foreground">
+                            {highlight.note}
+                          </span>
+                        ) : null}
                       </span>
                     </button>
                     <Button
@@ -619,54 +1037,210 @@ export function SourceViewer({
           ) : null}
         </div>
 
+        {activeHighlight ? (
+          <section
+            data-highlight-card="true"
+            aria-label={t("workspace.highlightsLabel")}
+            className="glass-strong shrink-0 border-t border-[var(--glass-border)] px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:mx-3 sm:mb-3 sm:rounded-[1.25rem] sm:border"
+          >
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="line-clamp-3 text-sm leading-relaxed">
+                  {activeHighlight.anchor.quote}
+                </p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  {t("workspace.highlightOnPage", {
+                    page: activeHighlight.anchor.page,
+                  })}
+                </p>
+              </div>
+              <Button
+                ref={cardCloseRef}
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t("workspace.closeHighlightCard")}
+                onClick={closeCard}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-muted-foreground">
+                {t("workspace.highlightColorLabel")}
+              </span>
+              <ColorSwatches
+                label={t("workspace.highlightColorLabel")}
+                value={normalizeHighlightColor(activeHighlight.color)}
+                onChange={(color) => {
+                  chooseHighlightColor(color);
+                  setCardError(undefined);
+                  patchHighlightMutation.mutate({
+                    id: activeHighlight.id,
+                    color,
+                  });
+                }}
+              />
+            </div>
+
+            <div className="mt-3">
+              <label
+                htmlFor={noteFieldId}
+                className="text-xs font-semibold text-muted-foreground"
+              >
+                {t("workspace.highlightNoteLabel")}
+              </label>
+              <textarea
+                id={noteFieldId}
+                value={noteDraft}
+                rows={3}
+                placeholder={t("workspace.highlightNotePlaceholder")}
+                onChange={(e) => {
+                  setNoteDraft(e.target.value);
+                  setNoteSaved(false);
+                }}
+                className="mt-1 min-h-11 w-full resize-y rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              {noteSaved ? (
+                <p role="status" className="mt-1 text-xs text-muted-foreground">
+                  {t("workspace.highlightNoteSaved")}
+                </p>
+              ) : null}
+            </div>
+
+            {cardError ? (
+              <p
+                role="alert"
+                className="mt-2 text-xs font-medium text-destructive-text"
+              >
+                {cardError}
+              </p>
+            ) : null}
+
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                disabled={
+                  patchHighlightMutation.isPending ||
+                  noteDraft === (activeHighlight.note ?? "")
+                }
+                onClick={() =>
+                  patchHighlightMutation.mutate({
+                    id: activeHighlight.id,
+                    note: noteDraft,
+                  })
+                }
+              >
+                {t("workspace.saveHighlightNote")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  onAsk({
+                    text: activeHighlight.anchor.quote,
+                    sourceId: source.id,
+                    sourceTitle: source.title,
+                    anchor: activeHighlight.anchor,
+                  })
+                }
+              >
+                <MessageSquare aria-hidden="true" />
+                {t("workspace.ask")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={saveMutation.isPending}
+                onClick={() => saveMutation.mutate(activeHighlight.anchor)}
+              >
+                <NotebookPen aria-hidden="true" />
+                {t("workspace.saveToNote")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={deleteHighlightMutation.isPending}
+                onClick={() =>
+                  deleteHighlightMutation.mutate(activeHighlight.id)
+                }
+              >
+                <Trash2 aria-hidden="true" />
+                {t("workspace.deleteHighlightAction")}
+              </Button>
+            </div>
+          </section>
+        ) : null}
+
         {selection ? (
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--glass-border)] px-3 py-2.5">
-            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+          <div
+            data-selection-toolbar="true"
+            className="flex flex-col gap-2 border-t border-[var(--glass-border)] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+          >
+            <span className="min-w-0 truncate text-xs text-muted-foreground">
               {selection.quote}
             </span>
-            <Button
-              type="button"
-              size="sm"
-              disabled={highlightMutation.isPending}
-              onClick={() => highlightMutation.mutate(selection)}
-            >
-              <Highlighter aria-hidden="true" />
-              {t("workspace.highlight")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                onAsk({
-                  text: selection.quote,
-                  sourceId: source.id,
-                  sourceTitle: source.title,
-                })
-              }
-            >
-              <MessageSquare aria-hidden="true" />
-              {t("workspace.ask")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={saveMutation.isPending}
-              onClick={() => saveMutation.mutate(selection)}
-            >
-              <NotebookPen aria-hidden="true" />
-              {t("workspace.saveToNote")}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t("workspace.clearSelection")}
-              onClick={() => setSelection(undefined)}
-            >
-              <X aria-hidden="true" />
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <ColorSwatches
+                label={t("workspace.highlightColorLabel")}
+                value={highlightColor}
+                onChange={chooseHighlightColor}
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={highlightMutation.isPending}
+                onClick={() =>
+                  highlightMutation.mutate({
+                    anchor: selection,
+                    color: highlightColor,
+                  })
+                }
+              >
+                <Highlighter aria-hidden="true" />
+                {t("workspace.highlight")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  onAsk({
+                    text: selection.quote,
+                    sourceId: source.id,
+                    sourceTitle: source.title,
+                    anchor: selection,
+                  })
+                }
+              >
+                <MessageSquare aria-hidden="true" />
+                {t("workspace.ask")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={saveMutation.isPending}
+                onClick={() => saveMutation.mutate(selection)}
+              >
+                <NotebookPen aria-hidden="true" />
+                {t("workspace.saveToNote")}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t("workspace.clearSelection")}
+                onClick={() => setSelection(undefined)}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </div>
           </div>
         ) : null}
 

@@ -20,6 +20,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/features/workspace/ChatPanel";
+import { HighlightsPanel } from "@/features/workspace/HighlightsPanel";
 import { NotesPanel } from "@/features/workspace/NotesPanel";
 import { OutputsPanel } from "@/features/workspace/OutputsPanel";
 import {
@@ -41,12 +42,13 @@ import {
   saveMessageAsNote,
   textToDoc,
 } from "@/lib/api/notes";
+import type { Highlight } from "@/lib/api/highlights";
 import { listSources, sourcesQueryKey } from "@/lib/api/sources";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
 
 type Tab = "sources" | "chat" | "notes" | "outputs";
-type RightView = "studio" | "notes";
+type RightView = "studio" | "notes" | "highlights";
 
 const PANELS_KEY = "pagr.workspace.panels";
 
@@ -92,7 +94,12 @@ export function WorkspacePage() {
     searchParams.get("note") ?? undefined,
   );
   const [viewer, setViewer] = useState<
-    { sourceId: string; citation?: Citation } | undefined
+    | {
+        sourceId: string;
+        citation?: Citation;
+        focusHighlight?: { id: string; anchor: Highlight["anchor"] };
+      }
+    | undefined
   >();
   const [pendingSelection, setPendingSelection] = useState<
     ViewerSelection | undefined
@@ -388,6 +395,7 @@ export function WorkspacePage() {
                       [
                         ["studio", t("workspace.studio")],
                         ["notes", t("workspace.notes")],
+                        ["highlights", t("workspace.highlightsTab")],
                       ] as [RightView, string][]
                     ).map(([value, label]) => (
                       <button
@@ -422,6 +430,20 @@ export function WorkspacePage() {
                 </div>
                 {rightView === "notes" ? (
                   <NotesPanel notebookId={id} focusNoteId={focusNoteId} />
+                ) : rightView === "highlights" ? (
+                  <HighlightsPanel
+                    notebookId={id}
+                    onOpenHighlight={(highlight) => {
+                      setHighlightedSourceId(highlight.source_id);
+                      setViewer({
+                        sourceId: highlight.source_id,
+                        focusHighlight: {
+                          id: highlight.id,
+                          anchor: highlight.anchor,
+                        },
+                      });
+                    }}
+                  />
                 ) : (
                   <OutputsPanel
                     notebookId={id}
@@ -501,6 +523,7 @@ export function WorkspacePage() {
         <SourceViewer
           source={viewerSource}
           citation={viewer.citation}
+          focusHighlight={viewer.focusHighlight}
           onClose={() => setViewer(undefined)}
           onAsk={(selection) => {
             setPendingSelection(selection);
@@ -508,7 +531,9 @@ export function WorkspacePage() {
             setTab("chat");
           }}
           onSaveToNote={async ({ content, title }) => {
-            setViewer(undefined);
+            // Keep the viewer open: the note lands in the notes view
+            // behind it (saveToNote updates tab/right view + cache),
+            // and the viewer itself shows the saved notice.
             await saveToNote({ content, title, citations: [] });
           }}
         />

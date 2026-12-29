@@ -8,6 +8,7 @@ import {
   saveClientSummary,
 } from "@/lib/api/clientGeneration";
 import type { NotebookOutput, OutputKind } from "@/lib/api/outputs";
+import type { TextAnchor } from "@/lib/highlight/match";
 import type { LocalEndpointConfig } from "@/store/ui";
 
 import { streamOnDevice, type LoadProgress } from "./engine";
@@ -127,7 +128,7 @@ export async function questionContext(input: {
   notebookId: string;
   question: string;
   sourceIds: string[];
-  selection?: { text: string; source_id?: string };
+  selection?: { text: string; source_id?: string; anchor?: TextAnchor };
 }): Promise<ContextResult> {
   try {
     const retrieved = await retrieveForDevice({
@@ -179,7 +180,7 @@ export async function answerOnDevice(input: {
   question: string;
   sourceIds: string[];
   history: ChatTurn[];
-  selection?: { text: string; source_id?: string };
+  selection?: { text: string; source_id?: string; anchor?: TextAnchor };
   language?: string;
   signal: AbortSignal;
   onToken: (text: string) => void;

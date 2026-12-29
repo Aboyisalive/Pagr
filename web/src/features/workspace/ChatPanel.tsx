@@ -42,6 +42,7 @@ import { ApiProblemError } from "@/lib/api/client";
 import type { ProviderConnection } from "@/lib/api/connections";
 import { answerOnDevice } from "@/features/ondevice/generate";
 import { useModelPaths } from "@/features/ondevice/useModelPath";
+import type { TextAnchor } from "@/lib/highlight/match";
 import { useOnline } from "@/lib/useOnline";
 import { useUiStore, type ModelPath } from "@/store/ui";
 import { cn } from "@/lib/utils";
@@ -382,7 +383,12 @@ export function ChatPanel({
   enabledSourceIds: string[];
   usable?: { connection: ProviderConnection; model: string };
   onShowSource: (citation: Citation) => void;
-  pendingSelection?: { text: string; sourceId: string; sourceTitle: string };
+  pendingSelection?: {
+    text: string;
+    sourceId: string;
+    sourceTitle: string;
+    anchor?: TextAnchor;
+  };
   onClearSelection?: () => void;
   onSaveToNote?: (input: {
     content: string;
@@ -501,6 +507,7 @@ export function ChatPanel({
             ? {
                 text: pendingSelection.text,
                 source_id: pendingSelection.sourceId,
+                anchor: pendingSelection.anchor,
               }
             : undefined,
           signal: controller.signal,
@@ -535,6 +542,7 @@ export function ChatPanel({
             ? {
                 text: pendingSelection.text,
                 source_id: pendingSelection.sourceId,
+                anchor: pendingSelection.anchor,
               }
             : undefined,
         },
@@ -705,6 +713,9 @@ export function ChatPanel({
               <span className="font-semibold">
                 {t("workspace.askAboutSelection")} ·{" "}
                 {pendingSelection.sourceTitle}
+                {pendingSelection.anchor
+                  ? ` · ${t("workspace.page", { page: pendingSelection.anchor.page })}`
+                  : ""}
               </span>
               <span className="mt-0.5 line-clamp-2 block">
                 {pendingSelection.text}
