@@ -483,7 +483,7 @@ export interface paths {
         put?: never;
         /**
          * Ask a question; stream the cited answer over SSE (Phase 5B)
-         * @description Server-side cited chat on the caller's own provider connection (explicit connection_id, else their most-recently-used active connection; explicit model, else the connection's default_model). Retrieval runs over the selected enabled sources (source_ids omit/empty = all enabled), the Appendix A grounded prompt is assembled, and the answer streams as text/event-stream: `token` events ({"text": ...}), then a `citations` event (Appendix C items for the [n] markers actually cited; invalid markers are dropped), then `done` ({"message_id", "user_message_id", "model", "connection_id", "tokens_in", "tokens_out", "grounded", "not_from_sources"}). Provider failures after streaming starts arrive as an `error` event ({"code", "message"} with code one of auth_failed, no_credits, rate_limited, region_blocked, model_unavailable, unsupported_request, upstream_error); the user message is persisted, the assistant message is not. With zero enabled/ready selected sources the model answers from general knowledge and done carries not_from_sources=true with empty citations. When retrieval finds nothing relevant (best cosine similarity below PAGR_RETRIEVAL_MIN_SCORE and no full-text hit) the assistant deterministically says the sources don't cover it, without a provider call (done.grounded=false). No usable connection/model is a 422 problem before streaming (type urn:pagr:chat-error:no_connection or urn:pagr:chat-error:no_model) and nothing is persisted. Only the chat owner may post, and notebook use access is rechecked; anyone else gets 404.
+         * @description Server-side cited chat on the caller's own provider connection (explicit connection_id, else their most-recently-used active connection; explicit model, else the connection's default_model). Retrieval runs over the selected enabled sources (source_ids omit/empty = all enabled) and the answer streams as text/event-stream: `token` events ({"text": ...}), then a `citations` event ({"items": Appendix C items for the [n] markers actually cited, "web_items": WebCitation items for the [Wn] markers actually cited; invalid markers are dropped}), then `done` ({"message_id", "user_message_id", "model", "connection_id", "tokens_in", "tokens_out", "grounded", "not_from_sources", "answer_basis", "web_checked", "from_web", "web_unavailable"}). Sources come first: when relevant source chunks exist the answer is grounded in them with [n] citations and, unless PAGR_WEB_CROSS_REFERENCE=false, cross-checked against web search (only the question text is sent to the search provider); web claims cite [Wn], conflicts with the sources are flagged explicitly, and done.answer_basis is "sources_web_checked" ("sources" when the web check is off or unavailable, with web_unavailable=true in the latter case). When no relevant source info exists (zero enabled/ready selected sources, or best cosine similarity below PAGR_RETRIEVAL_MIN_SCORE with no full-text hit) the model answers from web search instead, citing [Wn], with answer_basis="from_web" and not_from_sources=true; if web search fails or returns nothing it answers from general knowledge with answer_basis="general" and web_unavailable=true, never fabricating web citations. With PAGR_WEB_CROSS_REFERENCE=false, below-threshold questions keep the deterministic "sources don't cover this" refusal without a provider call (answer_basis="sources_dont_cover"). Provider failures after streaming starts arrive as an `error` event ({"code", "message"} with code one of auth_failed, no_credits, rate_limited, region_blocked, model_unavailable, unsupported_request, upstream_error); the user message is persisted, the assistant message is not. No usable connection/model is a 422 problem before streaming (type urn:pagr:chat-error:no_connection or urn:pagr:chat-error:no_model) and nothing is persisted. Only the chat owner may post, and notebook use access is rechecked; anyone else gets 404.
          */
         post: operations["sendMessage"];
         delete?: never;
@@ -1102,6 +1102,30 @@ export interface components {
         CitationMap: {
             items: components["schemas"]["Citation"][];
         };
+        WebCitation: {
+            /**
+             * Format: int32
+             * @description The [Wn] marker number in the answer text.
+             */
+            n: number;
+            /** @description Web result title. */
+            title: string;
+            /**
+             * Format: uri
+             * @description Web result URL (link out; never fetched by Pagr).
+             */
+            url: string;
+            /** @description Web result snippet shown to the model. */
+            snippet?: string;
+        };
+        WebCitationMap: {
+            items: components["schemas"]["WebCitation"][];
+        };
+        /**
+         * @description What an assistant answer is based on: the user's sources (optionally web-checked), the web (sources did not cover it), general knowledge (web unavailable or disabled), or the deterministic sources-don't-cover refusal (web cross-reference disabled).
+         * @enum {string}
+         */
+        AnswerBasis: "sources" | "sources_web_checked" | "from_web" | "general" | "sources_dont_cover";
         RetrieveResponse: {
             query: string;
             chunks: components["schemas"]["RetrievedChunk"][];
@@ -1136,6 +1160,12 @@ export interface components {
             role: "user" | "assistant";
             content: string;
             citations: components["schemas"]["CitationMap"];
+            /** @description [Wn] web citations for assistant answers that were web-checked or answered from the web; absent/empty otherwise. */
+            web_citations?: components["schemas"]["WebCitationMap"];
+            /** @description Basis label for assistant answers; absent on user messages and on answers persisted before web cross-reference existed. */
+            answer_basis?: components["schemas"]["AnswerBasis"];
+            /** @description True when web cross-reference was enabled but search failed or returned nothing for this answer, so it was not web-checked (or is general/unverified). */
+            web_unavailable?: boolean;
             selection?: components["schemas"]["RetrieveSelection"];
             model?: string | null;
             /** Format: uuid */

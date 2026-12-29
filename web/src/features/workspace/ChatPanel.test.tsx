@@ -160,4 +160,127 @@ describe("chat panel (F4)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Spread revision out.")).toBeInTheDocument();
   });
+
+  it("labels web-checked and from-web answers with clickable web citations", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        if (url.endsWith("/chats")) {
+          return json({
+            items: [
+              {
+                id: "chat-1",
+                notebook_id: "nb-1",
+                title: "Chat",
+                created_at: "2026-12-27T00:00:00Z",
+                updated_at: "2026-12-27T00:00:00Z",
+              },
+            ],
+          });
+        }
+        if (url.endsWith("/messages")) {
+          return json({
+            items: [
+              {
+                id: "m1",
+                chat_id: "chat-1",
+                role: "assistant",
+                content: "Mitochondria produce ATP [1], confirmed [W1].",
+                citations: {
+                  items: [
+                    {
+                      n: 1,
+                      chunk_id: "c1",
+                      source_id: "s1",
+                      source_title: "Cells paper",
+                      quote: "Mitochondria produce ATP.",
+                      page: 4,
+                    },
+                  ],
+                },
+                web_citations: {
+                  items: [
+                    {
+                      n: 1,
+                      title: "Mitochondrion - Wikipedia",
+                      url: "https://en.wikipedia.org/wiki/Mitochondrion",
+                      snippet: "Produces most of the cell's ATP.",
+                    },
+                  ],
+                },
+                answer_basis: "sources_web_checked",
+                tokens_in: 0,
+                tokens_out: 0,
+                created_at: "2026-12-27T00:00:00Z",
+              },
+              {
+                id: "m2",
+                chat_id: "chat-1",
+                role: "assistant",
+                content: "Zebras are striped equines [W1].",
+                citations: { items: [] },
+                web_citations: {
+                  items: [
+                    {
+                      n: 1,
+                      title: "Zebra - Wikipedia",
+                      url: "https://en.wikipedia.org/wiki/Zebra",
+                      snippet: "Zebras are striped.",
+                    },
+                  ],
+                },
+                answer_basis: "from_web",
+                tokens_in: 0,
+                tokens_out: 0,
+                created_at: "2026-12-27T00:00:00Z",
+              },
+              {
+                id: "m3",
+                chat_id: "chat-1",
+                role: "assistant",
+                content: "Gravity pulls masses together.",
+                citations: { items: [] },
+                answer_basis: "general",
+                web_unavailable: true,
+                tokens_in: 0,
+                tokens_out: 0,
+                created_at: "2026-12-27T00:00:00Z",
+              },
+            ],
+          });
+        }
+        return json({ items: [] });
+      }),
+    );
+    renderPanel({ connection, model: "free/model:free" });
+
+    expect(
+      await screen.findByText(/Web-checked — answered from your sources/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("From the web — your sources don't cover this."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/general knowledge, unverified/),
+    ).toBeInTheDocument();
+    // [W1] chips and web-source entries link out.
+    const webLinks = screen.getAllByRole("link", {
+      name: "Web source W1: Mitochondrion - Wikipedia",
+    });
+    expect(webLinks.length).toBeGreaterThanOrEqual(2);
+    for (const link of webLinks) {
+      expect(link).toHaveAttribute(
+        "href",
+        "https://en.wikipedia.org/wiki/Mitochondrion",
+      );
+      expect(link).toHaveAttribute("target", "_blank");
+    }
+    expect(screen.getAllByText("Web sources")).toHaveLength(2);
+  });
 });

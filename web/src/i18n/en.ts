@@ -440,6 +440,15 @@ export const en = {
     chatFailed: "The model could not answer. Try again.",
     noConnection: "No model is connected yet.",
     notFromSources: "Not from your sources — general knowledge.",
+    webChecked:
+      "Web-checked — answered from your sources, cross-checked against the web.",
+    fromWeb: "From the web — your sources don't cover this.",
+    generalUnverified:
+      "Not from your sources — general knowledge, unverified (web search unavailable).",
+    webCheckUnavailable:
+      "Answered from your sources — web check unavailable.",
+    webCitationsLabel: "Web sources",
+    webCitationLabel: "Web source W{{n}}: {{title}}",
     sourcesDontCover: "Your sources don't cover this.",
     citationsLabel: "Citations",
     citationLabel: "Citation {{n}}: {{title}}",

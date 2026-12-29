@@ -12,6 +12,8 @@ import type { components } from "./schema";
 export type Chat = components["schemas"]["Chat"];
 export type Message = components["schemas"]["Message"];
 export type Citation = components["schemas"]["Citation"];
+export type WebCitation = components["schemas"]["WebCitation"];
+export type AnswerBasis = components["schemas"]["AnswerBasis"];
 
 const csrf = { header: { [CSRF_HEADER]: CSRF_VALUE } };
 
@@ -73,11 +75,15 @@ export interface ChatDone {
   tokens_out?: number;
   grounded?: boolean;
   not_from_sources?: boolean;
+  answer_basis?: AnswerBasis;
+  web_checked?: boolean;
+  from_web?: boolean;
+  web_unavailable?: boolean;
 }
 
 export interface ChatStreamHandlers {
   onToken: (text: string) => void;
-  onCitations: (citations: Citation[]) => void;
+  onCitations: (citations: Citation[], webCitations: WebCitation[]) => void;
   onDone: (done: ChatDone) => void;
 }
 
@@ -143,7 +149,8 @@ function dispatch(event: SseEvent, handlers: ChatStreamHandlers): void {
         : Array.isArray(payload)
           ? payload
           : [];
-      handlers.onCitations(items as Citation[]);
+      const webItems = Array.isArray(record.web_items) ? record.web_items : [];
+      handlers.onCitations(items as Citation[], webItems as WebCitation[]);
       break;
     }
     case "done":
@@ -192,9 +199,7 @@ export async function streamChatMessage(
         ...(input.sourceIds && input.sourceIds.length > 0
           ? { source_ids: input.sourceIds }
           : {}),
-        ...(input.connectionId
-          ? { connection_id: input.connectionId }
-          : {}),
+        ...(input.connectionId ? { connection_id: input.connectionId } : {}),
         ...(input.model ? { model: input.model } : {}),
         ...(input.selection ? { selection: input.selection } : {}),
       }),
@@ -203,9 +208,9 @@ export async function streamChatMessage(
   );
 
   if (!response.ok || !response.body) {
-    const problem = (await response
-      .json()
-      .catch(() => undefined)) as Problem | undefined;
+    const problem = (await response.json().catch(() => undefined)) as
+      | Problem
+      | undefined;
     throw new ApiProblemError(response.status, problem);
   }
 

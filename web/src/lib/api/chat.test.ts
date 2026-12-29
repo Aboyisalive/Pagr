@@ -33,8 +33,8 @@ describe("streamChatMessage", () => {
   it("streams token, citations and done with CSRF + cookie", async () => {
     const body =
       'event: token\ndata: {"text":"Spread it out [1]."}\n\n' +
-      'event: citations\ndata: {"items":[{"n":1,"chunk_id":"c1","source_id":"s1","source_title":"Notes","quote":"Spread revision out.","page":12}]}\n\n' +
-      'event: done\ndata: {"message_id":"m1","user_message_id":"m0","grounded":true}\n\n';
+      'event: citations\ndata: {"items":[{"n":1,"chunk_id":"c1","source_id":"s1","source_title":"Notes","quote":"Spread revision out.","page":12}],"web_items":[{"n":1,"title":"Spacing effect","url":"https://example.com/spacing","snippet":"Spaced practice works."}]}\n\n' +
+      'event: done\ndata: {"message_id":"m1","user_message_id":"m0","grounded":true,"answer_basis":"sources_web_checked","web_checked":true}\n\n';
     let seen: { url: string; init?: RequestInit } | undefined;
     vi.stubGlobal(
       "fetch",
@@ -49,13 +49,17 @@ describe("streamChatMessage", () => {
 
     const tokens: string[] = [];
     const citations: unknown[] = [];
-    const dones: unknown[] = [];
+    const webCitations: unknown[] = [];
+    const dones: { answer_basis?: string }[] = [];
     await streamChatMessage(
       "chat-1",
       { content: "How?", sourceIds: ["s1"], model: "free/model" },
       {
         onToken: (text) => tokens.push(text),
-        onCitations: (items) => citations.push(items),
+        onCitations: (items, webItems) => {
+          citations.push(items);
+          webCitations.push(webItems);
+        },
         onDone: (done) => dones.push(done),
       },
       new AbortController().signal,
@@ -63,12 +67,23 @@ describe("streamChatMessage", () => {
 
     expect(tokens).toEqual(["Spread it out [1]."]);
     expect(citations).toHaveLength(1);
+    expect(webCitations).toEqual([
+      [
+        {
+          n: 1,
+          title: "Spacing effect",
+          url: "https://example.com/spacing",
+          snippet: "Spaced practice works.",
+        },
+      ],
+    ]);
     expect(dones).toHaveLength(1);
+    expect(dones[0].answer_basis).toBe("sources_web_checked");
     expect(seen?.url).toBe("/api/v1/chats/chat-1/messages");
     expect(seen?.init?.credentials).toBe("include");
-    expect(
-      (seen?.init?.headers as Record<string, string>)["X-Pagr-CSRF"],
-    ).toBe("1");
+    expect((seen?.init?.headers as Record<string, string>)["X-Pagr-CSRF"]).toBe(
+      "1",
+    );
     expect(JSON.parse(seen?.init?.body as string)).toEqual({
       content: "How?",
       source_ids: ["s1"],
