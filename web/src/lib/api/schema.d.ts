@@ -736,6 +736,30 @@ export interface paths {
         patch: operations["updateNote"];
         trace?: never;
     };
+    "/api/v1/messages/{id}/save-as-note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Assistant message ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save an assistant answer as a note (Phase 8)
+         * @description Creates a note in the message's notebook containing the answer's formatted text plus its citations as footnote links (source citations link back to the notebook's sources, web citations link out). Stores from_message_id. Only the chat owner may save, and edit_notes is required; a foreign or missing message is a 404, a non-assistant message a 400.
+         *
+         */
+        post: operations["saveMessageAsNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sources/{id}/highlights": {
         parameters: {
             query?: never;
@@ -1335,6 +1359,9 @@ export interface components {
         };
         NoteListResponse: {
             items: components["schemas"]["Note"][];
+        };
+        SaveMessageAsNoteRequest: {
+            title?: string;
         };
         HighlightAnchor: {
             quote: string;
@@ -2899,6 +2926,40 @@ export interface operations {
         responses: {
             /** @description The updated note. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveMessageAsNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Assistant message ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SaveMessageAsNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Note created from the answer. */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -6,6 +6,7 @@ import {
   deleteNote,
   docPlainText,
   listNotes,
+  saveMessageAsNote,
   textToDoc,
   updateNote,
   type Note,
@@ -45,6 +46,27 @@ describe("notes API (server-backed)", () => {
             content: body.content ?? {},
             plain_text: body.plain_text ?? "",
             from_message_id: body.from_message_id,
+            created_at: now,
+            updated_at: now,
+          };
+          notes.unshift(note);
+          return json(note, 201);
+        }
+        if (
+          request.method === "POST" &&
+          url.pathname.endsWith("/save-as-note")
+        ) {
+          const messageId = url.pathname.split("/")[4];
+          const body = (await request.json()) as Partial<Note>;
+          const now = new Date().toISOString();
+          const note: Note = {
+            id: "note-saved",
+            notebook_id: "nb-1",
+            author_id: "user-1",
+            title: body.title ?? "Saved answer",
+            content: textToDoc("Answer [1]"),
+            plain_text: "Answer [1]\n\nCitations\n[1] Cells paper",
+            from_message_id: messageId,
             created_at: now,
             updated_at: now,
           };
@@ -99,6 +121,13 @@ describe("notes API (server-backed)", () => {
     expect(note.from_message_id).toBe("msg-1");
     await deleteNote(note.id);
     expect(await listNotes("nb-1")).toHaveLength(0);
+  });
+
+  it("saves a chat answer via the Phase 8 endpoint", async () => {
+    const note = await saveMessageAsNote("msg-9", "Saved answer");
+    expect(note.from_message_id).toBe("msg-9");
+    expect(note.plain_text).toContain("Citations");
+    expect(await listNotes("nb-1")).toHaveLength(1);
   });
 
   it("round-trips plain text through a TipTap doc", () => {

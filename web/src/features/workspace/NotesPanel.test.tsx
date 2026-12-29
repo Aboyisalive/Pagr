@@ -5,8 +5,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
+import { MemoryRouter } from "react-router-dom";
+
 import { listNotes } from "@/lib/api/notes";
-import { NotesPanel } from "./NotesPanel";
+import { NotesPanel, noteDraftKey } from "./NotesPanel";
 
 function renderPanel() {
   const queryClient = new QueryClient({
@@ -14,13 +16,17 @@ function renderPanel() {
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <NotesPanel notebookId="nb-1" />
+      <MemoryRouter>
+        <NotesPanel notebookId="nb-1" />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
 describe("notes panel (server-backed)", () => {
+  let failPatch = false;
   beforeEach(() => {
+    failPatch = false;
     const notes: Record<string, unknown>[] = [];
     vi.stubGlobal(
       "fetch",
@@ -50,6 +56,7 @@ describe("notes panel (server-backed)", () => {
           return json(note, 201);
         }
         if (request.method === "PATCH") {
+          if (failPatch) return json({ title: "Unavailable" }, 503);
           const body = (await request.json()) as Record<string, unknown>;
           Object.assign(notes[0] as object, body);
           return json(notes[0]);
@@ -59,7 +66,10 @@ describe("notes panel (server-backed)", () => {
       }),
     );
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
 
   it("works with zero sources: create, title autosaves, survives remount", async () => {
     const user = userEvent.setup();
@@ -79,6 +89,66 @@ describe("notes panel (server-backed)", () => {
 
     first.unmount();
     renderPanel();
+    expect(
+      await screen.findByRole("button", { name: "Open Biology" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps an offline draft and restores it on remount (Phase 8)", async () => {
+    const user = userEvent.setup();
+    const first = renderPanel();
+    await user.click(await screen.findByRole("button", { name: "New note" }));
+    const title = await screen.findByLabelText("Note title");
+    failPatch = true; // offline: autosave cannot land
+    await user.type(title, "Draft title");
+    // Draft is persisted immediately, before the 1s debounce lands.
+    await waitFor(() => {
+      expect(localStorage.getItem(noteDraftKey("note-1"))).toContain(
+        "Draft title",
+      );
+    });
+    first.unmount();
+    renderPanel();
+    // List shows the unsaved draft title, not the server copy.
+    const open = await screen.findByRole("button", {
+      name: "Open Draft title",
+    });
+    // Back online: opening restores + flushes the draft.
+    failPatch = false;
+    await user.click(open);
+    expect(await screen.findByLabelText("Note title")).toHaveValue(
+      "Draft title",
+    );
+    await waitFor(async () => {
+      const notes = await listNotes("nb-1");
+      expect(notes[0]?.title).toBe("Draft title");
+      expect(localStorage.getItem(noteDraftKey("note-1"))).toBeNull();
+    });
+  });
+
+  it("searches notes by text and shows formatting toolbar (Phase 8)", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(await screen.findByRole("button", { name: "New note" }));
+    const title = await screen.findByLabelText("Note title");
+    await user.type(title, "Biology");
+    // Toolbar: headings, code, link all labelled.
+    for (const name of ["Bold", "Italic", "Heading", "Code", "Link", "Quote"]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
+    expect(
+      screen.getByRole("toolbar", { name: "Note formatting" }),
+    ).toBeInTheDocument();
+    await waitFor(async () => {
+      const notes = await listNotes("nb-1");
+      expect(notes[0]?.title).toBe("Biology");
+    });
+    await user.click(screen.getByRole("button", { name: "Back to notes" }));
+    const search = await screen.findByLabelText("Search notes");
+    await user.type(search, "zzz-no-match");
+    expect(await screen.findByText("No notes match.")).toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, "bio");
     expect(
       await screen.findByRole("button", { name: "Open Biology" }),
     ).toBeInTheDocument();

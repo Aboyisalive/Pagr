@@ -327,15 +327,17 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
 
 ### Phase 8: Notes (M)
 
-- [ ] TipTap editor (headings, bold, italic, lists, links, code, quote). Content stored as ProseMirror JSON plus a `plain_text` copy.
-- [ ] Notes list per notebook, create from scratch with **no source required**, rename, delete, search by text.
-- [ ] Autosave with debounce (1s) and a clear "Saved" indicator; handle offline errors without data loss (keep local draft until saved).
-- [ ] **Save chat response as a note:** `POST /messages/{id}/save-as-note` creates a note containing the answer's formatted text plus its citations as footnote links; store `from_message_id`.
-- [ ] Keyboard shortcuts for formatting. Accessible labels.
-- [ ] Events: `note_created`, `note_edited` (debounced, not per keystroke).
-- [ ] Tests: create, edit, reload persistence, save-from-chat.
+- [x] TipTap editor (headings, bold, italic, lists, links, code, quote). Content stored as ProseMirror JSON plus a `plain_text` copy.
+- [x] Notes list per notebook, create from scratch with **no source required**, rename, delete, search by text.
+- [x] Autosave with debounce (1s) and a clear "Saved" indicator; handle offline errors without data loss (keep local draft until saved).
+- [x] **Save chat response as a note:** `POST /messages/{id}/save-as-note` creates a note containing the answer's formatted text plus its citations as footnote links; store `from_message_id`.
+- [x] Keyboard shortcuts for formatting. Accessible labels.
+- [x] Events: `note_created`, `note_edited` (debounced, not per keystroke).
+- [x] Tests: create, edit, reload persistence, save-from-chat.
 
 **Acceptance:** notes work in a notebook with zero sources; saved chat answers appear as notes with working citation links.
+
+> Status (2026-12-29, `feat/phase-8-notes`, not merged): done — TipTap toolbar (headings/bold/italic/lists/quote/code/code-block/link, Mod-K), 1s autosave with Saved indicator, offline draft in localStorage restored + retried on reconnect (list shows draft), `POST /api/v1/messages/{id}/save-as-note` with formatted answer + source/web citation footnote links and `from_message_id`, `note_created`/`note_edited` events (edited per debounced autosave). Tests: Go unit + Phase 8 integration (zero-source CRUD, save-from-chat, events, 400/404 edges) and Vitest (create/edit/reload, offline draft, search, toolbar, save-as-note client). Citation footnote links open the source viewer via `?tab=sources&source=<id>`. Not yet verified with a real provider key (mock/stored-message shape only).
 
 ### Phase 9: Highlighting and specific replying (L)
 

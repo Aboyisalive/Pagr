@@ -56,8 +56,12 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
   Highlight, Ask, or Save to note. Highlights anchor by
   quote/prefix/suffix/page with whitespace/hyphen/Unicode-normalized
   matching, and survive reload.
-- **Notes** — TipTap editor with autosave, save-from-chat (citations
-  included), and text highlighting in notes. Notes work with zero sources.
+- **Notes** — TipTap editor (headings, lists, quote, code, links;
+  keyboard shortcuts) with 1s autosave, a Saved indicator, and an
+  offline draft that survives reload and retries on reconnect.
+  Save-from-chat keeps the answer's formatting and adds source/web
+  citations as footnote links. Notes work with zero sources, and
+  search covers title + text.
 - **Studio outputs** — generate summaries, study guides, FAQs, and
   briefings; versions coexist, citations are clickable.
 - **Adaptive study** (planned, prominent in the spec) — right-time revision
@@ -222,7 +226,7 @@ Built and tested is not the same as proven end-to-end. Current known gaps:
   responses can make the web check unavailable (answers then degrade
   honestly: sources-only, or general/unverified). Only the question
   text is sent to DuckDuckGo. The on-device model path does not
-  web-check yet, and save-to-note does not carry web citations.
+  web-check yet. Save-to-note (Phase 8) carries source and web citations as footnote links.
 - Full `docker compose up` has not been verified on every dev machine
   (some run podman without a compose provider and smoke-test services
   individually). The production Caddy image builds and its config
