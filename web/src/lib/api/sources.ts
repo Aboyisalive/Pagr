@@ -119,13 +119,10 @@ export async function summarizeSource(id: string): Promise<Source> {
 }
 
 /**
- * Original PDF bytes for the PDF.js viewer.
- *
- * GAP (flagged): `GET /sources/{id}/file` is not in
- * api/openapi.yaml yet. This probes it and returns undefined on any
- * failure, so the viewer falls back to the on-device upload cache
- * (lib/pdfCache) and then the extracted-text reader. When the
- * endpoint lands, this starts working with no UI change.
+ * Original PDF bytes for the PDF.js viewer, from the
+ * permission-checked GET /sources/{id}/file (Phase 7). Returns
+ * undefined on failure so the viewer can fall back to the
+ * on-device upload cache (lib/pdfCache), then extracted text.
  */
 export async function fetchSourcePdf(
   id: string,

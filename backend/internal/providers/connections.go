@@ -42,6 +42,7 @@ type ConnectionQuerier interface {
 	TouchProviderConnection(ctx context.Context, id pgtype.UUID) (db.ProviderConnection, error)
 	UpdateProviderConnection(ctx context.Context, arg db.UpdateProviderConnectionParams) (db.ProviderConnection, error)
 	UpdateProviderConnectionStatus(ctx context.Context, arg db.UpdateProviderConnectionStatusParams) (db.ProviderConnection, error)
+	SetProviderConnectionDefaultModel(ctx context.Context, arg db.SetProviderConnectionDefaultModelParams) (db.ProviderConnection, error)
 	CountProviderCallsToday(ctx context.Context, userID pgtype.UUID) (db.CountProviderCallsTodayRow, error)
 	CreateEvent(ctx context.Context, arg db.CreateEventParams) (db.Event, error)
 	// Phase 3B OAuth pending-flow storage (see oauth.go).
@@ -383,6 +384,27 @@ func (s *ConnectionService) ownedRow(ctx context.Context, userID, id pgtype.UUID
 		return db.ProviderConnection{}, ErrConnectionNotFound
 	}
 	return row, nil
+}
+
+// UpdateDefaultModel sets or clears (empty) a connection's
+// default_model. Ownership failures are ErrConnectionNotFound.
+func (s *ConnectionService) UpdateDefaultModel(ctx context.Context, userID, id pgtype.UUID, model string) (ConnectionView, error) {
+	row, err := s.ownedRow(ctx, userID, id)
+	if err != nil {
+		return ConnectionView{}, err
+	}
+	model = strings.TrimSpace(model)
+	if len([]rune(model)) > 200 {
+		return ConnectionView{}, ErrInvalidConnectionInput
+	}
+	updated, err := s.q.SetProviderConnectionDefaultModel(ctx, db.SetProviderConnectionDefaultModelParams{
+		ID:           row.ID,
+		DefaultModel: pgtype.Text{String: model, Valid: model != ""},
+	})
+	if err != nil {
+		return ConnectionView{}, fmt.Errorf("providers: update default model: %w", err)
+	}
+	return viewOf(updated, s.last4For(updated)), nil
 }
 
 // Delete removes a connection the user owns.

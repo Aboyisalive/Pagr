@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -436,4 +437,51 @@ func (s *Server) SummarizeSource(w http.ResponseWriter, r *http.Request, id Sour
 		return
 	}
 	writeJSON(w, http.StatusAccepted, toAPISource(src))
+}
+
+// GetSourceFile implements GET /api/v1/sources/{id}/file: the
+// original uploaded bytes, permission-checked (view role).
+// URL/YouTube sources have no original file (409). The filename is
+// derived from the title but always sanitised into a safe
+// Content-Disposition; nosniff comes from securityHeaders.
+func (s *Server) GetSourceFile(w http.ResponseWriter, r *http.Request, id SourceID) {
+	user, _, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	src, ok := s.loadSource(w, r, user, id, access.ActionView)
+	if !ok {
+		return
+	}
+	if !src.BlobKey.Valid || src.BlobKey.String == "" || s.blobs == nil {
+		WriteProblem(w, r, ProblemDetails{Status: http.StatusConflict,
+			Detail: "this source has no original file"})
+		return
+	}
+	rc, err := s.blobs.Get(r.Context(), src.BlobKey.String)
+	if err != nil {
+		s.internalError(w, r, "read source file", err)
+		return
+	}
+	defer func() { _ = rc.Close() }()
+	contentType, ext := "application/octet-stream", ""
+	switch src.Type {
+	case "pdf":
+		contentType, ext = "application/pdf", ".pdf"
+	case "text":
+		contentType, ext = "text/plain; charset=utf-8", ".txt"
+	}
+	name := strings.TrimSpace(src.Title)
+	if name == "" {
+		name = "source"
+	}
+	if ext != "" && !strings.HasSuffix(strings.ToLower(name), ext) {
+		name += ext
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition",
+		mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, rc)
 }

@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Pagr production Caddy: automatic HTTPS for $PAGR_DOMAIN, static
+# SPA from /srv, /api + probes proxied to the Go api. Set
+# PAGR_ACME_EMAIL for expiry notices. For a local smoke test without
+# a public domain, set PAGR_DOMAIN=localhost (Caddy uses its
+# internal CA; browsers will warn).
+# For ACME expiry notices, add a global block above the site:
+#   { email you@example.com }
+# (An empty {$PAGR_ACME_EMAIL} would break config parsing, so the
+# email is not templated here.)
+
+{$PAGR_DOMAIN} {
+	encode zstd gzip
+
+	# Security headers for the SPA. connect-src https: is required
+	# for user-configured local/provider endpoints and on-device
+	# model downloads from the browser; everything else is locked
+	# to self. wasm-unsafe-eval + blob workers: PDF.js / WebLLM.
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# API + probes: same-origin so session cookies just work.
+	# flush_interval -1 keeps SSE chat streaming unbuffered.
+	handle /api/* {
+		reverse_proxy api:8080 {
+			flush_interval -1
+		}
+	}
+	handle /healthz {
+		reverse_proxy api:8080
+	}
+	handle /readyz {
+		reverse_proxy api:8080
+	}
+
+	# SPA fallback; hashed assets cache hard, index never does.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@index path /index.html /
+		header @index Cache-Control "no-cache"
+		file_server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

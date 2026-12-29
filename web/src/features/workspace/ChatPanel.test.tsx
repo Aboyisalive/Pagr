@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -159,5 +159,207 @@ describe("chat panel (F4)", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByText("Spread revision out.")).toBeInTheDocument();
+  });
+
+  it("labels web-checked and from-web answers with clickable web citations", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        if (url.endsWith("/chats")) {
+          return json({
+            items: [
+              {
+                id: "chat-1",
+                notebook_id: "nb-1",
+                title: "Chat",
+                created_at: "2026-12-27T00:00:00Z",
+                updated_at: "2026-12-27T00:00:00Z",
+              },
+            ],
+          });
+        }
+        if (url.endsWith("/messages")) {
+          return json({
+            items: [
+              {
+                id: "m1",
+                chat_id: "chat-1",
+                role: "assistant",
+                content: "Mitochondria produce ATP [1], confirmed [W1].",
+                citations: {
+                  items: [
+                    {
+                      n: 1,
+                      chunk_id: "c1",
+                      source_id: "s1",
+                      source_title: "Cells paper",
+                      quote: "Mitochondria produce ATP.",
+                      page: 4,
+                    },
+                  ],
+                },
+                web_citations: {
+                  items: [
+                    {
+                      n: 1,
+                      title: "Mitochondrion - Wikipedia",
+                      url: "https://en.wikipedia.org/wiki/Mitochondrion",
+                      snippet: "Produces most of the cell's ATP.",
+                    },
+                  ],
+                },
+                answer_basis: "sources_web_checked",
+                tokens_in: 0,
+                tokens_out: 0,
+                created_at: "2026-12-27T00:00:00Z",
+              },
+              {
+                id: "m2",
+                chat_id: "chat-1",
+                role: "assistant",
+                content: "Zebras are striped equines [W1].",
+                citations: { items: [] },
+                web_citations: {
+                  items: [
+                    {
+                      n: 1,
+                      title: "Zebra - Wikipedia",
+                      url: "https://en.wikipedia.org/wiki/Zebra",
+                      snippet: "Zebras are striped.",
+                    },
+                  ],
+                },
+                answer_basis: "from_web",
+                tokens_in: 0,
+                tokens_out: 0,
+                created_at: "2026-12-27T00:00:00Z",
+              },
+              {
+                id: "m3",
+                chat_id: "chat-1",
+                role: "assistant",
+                content: "Gravity pulls masses together.",
+                citations: { items: [] },
+                answer_basis: "general",
+                web_unavailable: true,
+                tokens_in: 0,
+                tokens_out: 0,
+                created_at: "2026-12-27T00:00:00Z",
+              },
+            ],
+          });
+        }
+        return json({ items: [] });
+      }),
+    );
+    renderPanel({ connection, model: "free/model:free" });
+
+    expect(
+      await screen.findByText(/Web-checked — answered from your sources/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("From the web — your sources don't cover this."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/general knowledge, unverified/),
+    ).toBeInTheDocument();
+    // [W1] chips and web-source entries link out.
+    const webLinks = screen.getAllByRole("link", {
+      name: "Web source W1: Mitochondrion - Wikipedia",
+    });
+    expect(webLinks.length).toBeGreaterThanOrEqual(2);
+    for (const link of webLinks) {
+      expect(link).toHaveAttribute(
+        "href",
+        "https://en.wikipedia.org/wiki/Mitochondrion",
+      );
+      expect(link).toHaveAttribute("target", "_blank");
+    }
+    expect(screen.getAllByText("Web sources")).toHaveLength(2);
+  });
+
+  it("copies an answer and regenerates the last question (Phase 7)", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    let posts = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const method =
+          init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/chats")) {
+          return json({
+            items: [
+              {
+                id: "chat-1",
+                notebook_id: "nb-1",
+                title: "Chat",
+                created_at: "2026-12-27T00:00:00Z",
+                updated_at: "2026-12-27T00:00:00Z",
+              },
+            ],
+          });
+        }
+        if (url.endsWith("/messages") && method === "POST") {
+          posts += 1;
+          expect(String(init?.body)).toContain("How should I revise?");
+          return new Response(
+            'event: token\ndata: {"text":"Again [1]."}\n\n' +
+              'event: done\ndata: {"message_id":"m4","user_message_id":"m3"}\n\n',
+            { status: 200, headers: { "content-type": "text/event-stream" } },
+          );
+        }
+        if (url.endsWith("/messages")) {
+          return json({
+            items: [
+              {
+                id: "m1", chat_id: "chat-1", role: "user",
+                content: "How should I revise?", citations: { items: [] },
+                tokens_in: 0, tokens_out: 0,
+                created_at: "2026-12-27T00:00:00Z",
+              },
+              {
+                id: "m2", chat_id: "chat-1", role: "assistant",
+                content: "Spread it out [1].", citations: { items: [] },
+                tokens_in: 0, tokens_out: 0,
+                created_at: "2026-12-27T00:00:00Z",
+              },
+            ],
+          });
+        }
+        return json({ items: [] });
+      }),
+    );
+    const actor = userEvent.setup();
+    // userEvent installs its own clipboard; override after setup.
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    renderPanel({ connection, model: "free/model:free" });
+    await actor.click(await screen.findByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("Spread it out [1].");
+    expect(
+      await screen.findByRole("button", { name: "Copied" }),
+    ).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Regenerate" }));
+    // Server copy is authoritative after streaming, so the mock
+    // refetch replaces the local "Again" answer; the resend is the proof.
+    await waitFor(() => expect(posts).toBe(1));
   });
 });

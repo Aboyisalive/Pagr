@@ -27,6 +27,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/ingest"
 	"github.com/Aboyisalive/Pagr/backend/internal/migrations"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
+	"github.com/Aboyisalive/Pagr/backend/internal/websearch"
 )
 
 // fakeChatProvider is the deterministic provider behind ProviderFactory:
@@ -101,6 +102,42 @@ func (f *fakeChatProvider) snapshot() (int, providers.ChatRequest, bool) {
 	return f.calls, f.lastReq, f.cancelled
 }
 
+// fakeWebSearcher is the deterministic websearch.Searcher behind
+// Options.WebSearcher: canned results or error, records queries so
+// tests can prove only the question text is sent to search.
+type fakeWebSearcher struct {
+	mu      sync.Mutex
+	results []websearch.Result
+	err     error
+	queries []string
+}
+
+func (f *fakeWebSearcher) Search(_ context.Context, query string, _ int) ([]websearch.Result, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.queries = append(f.queries, query)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return append([]websearch.Result(nil), f.results...), nil
+}
+
+func (f *fakeWebSearcher) set(results []websearch.Result, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.results, f.err = results, err
+}
+
+func (f *fakeWebSearcher) snapshotQueries() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.queries...)
+}
+
+var mitoWebResults = []websearch.Result{
+	{N: 1, Title: "Mitochondrion - Wikipedia", URL: "https://en.wikipedia.org/wiki/Mitochondrion", Snippet: "Produces most of the cell's ATP."},
+}
+
 type sseFrame struct {
 	Event string
 	Data  map[string]any
@@ -145,10 +182,12 @@ func lastFrame(t *testing.T, frames []sseFrame, event string) map[string]any {
 }
 
 // TestIntegrationCitedChat covers Phase 5B end to end on real pgvector
-// Postgres with a fake provider + basis embedder: grounded SSE with
-// citations, permissions, no-connection/no-model 422s, provider error
-// mapping, zero-sources labelling, below-threshold refusal, the
-// on-device client endpoint, and cancellation.
+// Postgres with a fake provider + basis embedder + fake web searcher:
+// grounded web-checked SSE with citations, permissions,
+// no-connection/no-model 422s, provider error mapping, from-web
+// answers (zero sources and below threshold), search-failure
+// degradation, the disabled-web refusal, the on-device client
+// endpoint, and cancellation.
 func TestIntegrationCitedChat(t *testing.T) {
 	dsn := testDSN(t)
 	lockIntegrationDB(t, dsn)
@@ -167,11 +206,12 @@ func TestIntegrationCitedChat(t *testing.T) {
 	q := db.New(pool)
 
 	fake := &fakeChatProvider{response: "Mitochondria produce ATP [1]. Bogus claim [7]."}
+	searcher := &fakeWebSearcher{results: mitoWebResults}
 	masterKey := make([]byte, 32)
 	for i := range masterKey {
 		masterKey[i] = byte(i + 3)
 	}
-	router := httpapi.NewRouter(httpapi.Options{
+	opts := httpapi.Options{
 		Logger:        slog.New(slog.NewTextHandler(io.Discard, nil)),
 		DB:            pool,
 		Pool:          pool,
@@ -185,7 +225,10 @@ func TestIntegrationCitedChat(t *testing.T) {
 		ProviderFactory: func(providers.Config) (providers.Provider, error) {
 			return fake, nil
 		},
-	})
+		WebCrossReference: true,
+		WebSearcher:       searcher,
+	}
+	router := httpapi.NewRouter(opts)
 	alice := &client{t: t, router: router}
 	bob := &client{t: t, router: router}
 	carol := &client{t: t, router: router}
@@ -281,6 +324,12 @@ func TestIntegrationCitedChat(t *testing.T) {
 	done := lastFrame(t, frames, "done")
 	assert.Equal(t, true, done["grounded"])
 	assert.Equal(t, false, done["not_from_sources"])
+	assert.Equal(t, "sources_web_checked", done["answer_basis"])
+	assert.Equal(t, true, done["web_checked"])
+	assert.Equal(t, false, done["from_web"])
+	assert.Equal(t, false, done["web_unavailable"])
+	assert.Empty(t, lastFrame(t, frames, "citations")["web_items"].([]any),
+		"provider cited no [Wn], so no web citations are emitted")
 	assert.Equal(t, "fake-1", done["model"])
 	assert.Equal(t, aliceConn, done["connection_id"])
 	assert.EqualValues(t, 11, done["tokens_in"])
@@ -288,7 +337,12 @@ func TestIntegrationCitedChat(t *testing.T) {
 	assert.NotEmpty(t, done["message_id"])
 
 	_, lastReq, _ := fake.snapshot()
-	assert.Contains(t, lastReq.System, "Answer using ONLY the numbered sources")
+	assert.Contains(t, lastReq.System, "Answer primarily using the numbered sources")
+	assert.Contains(t, lastReq.System, "cross-check correctness")
+	assert.Contains(t, lastReq.System, "flag the conflict explicitly")
+	assert.Contains(t, lastReq.System, "[W1] (Mitochondrion - Wikipedia)")
+	assert.Equal(t, []string{"What do mitochondria do?"}, searcher.snapshotQueries(),
+		"only the question text is sent to web search")
 	assert.Contains(t, lastReq.System, "Explain like a tutor.")
 	assert.Contains(t, lastReq.System, "Write in French")
 	assert.Contains(t, lastReq.System, "Cells paper")
@@ -412,7 +466,7 @@ func TestIntegrationCitedChat(t *testing.T) {
 	code, _ = carol.do(http.MethodDelete, "/api/v1/chats/"+chatID, "")
 	assert.Equal(t, http.StatusNotFound, code)
 
-	// --- Zero sources: labelled not-from-sources answer. ---
+	// --- Zero sources: labelled from-web answer. ---
 	code, body = alice.do(http.MethodPost, "/api/v1/notebooks", `{"title":"Empty"}`)
 	require.Equal(t, http.StatusCreated, code, string(body))
 	var emptyNB struct {
@@ -420,7 +474,10 @@ func TestIntegrationCitedChat(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(body, &emptyNB))
 	emptyChat := createChat(alice, emptyNB.ID)
-	fake.set("Gravity pulls masses together.", nil, false)
+	searcher.set([]websearch.Result{
+		{N: 1, Title: "Gravity - Wikipedia", URL: "https://en.wikipedia.org/wiki/Gravity", Snippet: "Gravity attracts masses."},
+	}, nil)
+	fake.set("Gravity pulls masses together [W1].", nil, false)
 	code, body = alice.do(http.MethodPost, "/api/v1/chats/"+emptyChat+"/messages",
 		`{"content":"What is gravity?"}`)
 	require.Equal(t, http.StatusOK, code, string(body))
@@ -428,12 +485,24 @@ func TestIntegrationCitedChat(t *testing.T) {
 	done = lastFrame(t, frames, "done")
 	assert.Equal(t, true, done["not_from_sources"])
 	assert.Equal(t, false, done["grounded"])
+	assert.Equal(t, "from_web", done["answer_basis"])
+	assert.Equal(t, true, done["from_web"])
 	assert.Empty(t, lastFrame(t, frames, "citations")["items"].([]any))
+	webItems := lastFrame(t, frames, "citations")["web_items"].([]any)
+	require.Len(t, webItems, 1)
+	assert.Equal(t, "Gravity - Wikipedia", webItems[0].(map[string]any)["title"])
+	assert.Equal(t, "https://en.wikipedia.org/wiki/Gravity", webItems[0].(map[string]any)["url"])
 	_, lastReq, _ = fake.snapshot()
-	assert.Contains(t, lastReq.System, "not from your sources")
+	assert.Contains(t, lastReq.System, "from the web — not from your sources")
+	// Basis + web citations persist for reload labelling.
+	code, body = alice.do(http.MethodGet, "/api/v1/chats/"+emptyChat+"/messages", "")
+	require.Equal(t, http.StatusOK, code, string(body))
+	assert.Contains(t, string(body), `"answer_basis":"from_web"`)
+	assert.Contains(t, string(body), "Gravity - Wikipedia")
 
 	// Selection-only grounding: a selected passage grounds the answer
-	// even in a notebook with zero sources.
+	// even in a notebook with zero sources, and skips web search.
+	queriesBefore := len(searcher.snapshotQueries())
 	fake.set("That passage is about ATP.", nil, false)
 	code, body = alice.do(http.MethodPost, "/api/v1/chats/"+emptyChat+"/messages",
 		`{"content":"Explain this passage","selection":{"text":"Mitochondria produce ATP."}}`)
@@ -441,14 +510,16 @@ func TestIntegrationCitedChat(t *testing.T) {
 	done = lastFrame(t, parseSSE(t, body), "done")
 	assert.Equal(t, true, done["grounded"])
 	assert.Equal(t, false, done["not_from_sources"])
+	assert.Equal(t, "sources", done["answer_basis"])
+	assert.Len(t, searcher.snapshotQueries(), queriesBefore,
+		"selection-only turns do not web-search")
 	_, lastReq, _ = fake.snapshot()
 	assert.Contains(t, lastReq.System, "Mitochondria produce ATP.")
 
-	// --- Below threshold: deterministic refusal, no provider call. ---
+	// --- Below threshold: answered from the web, not flat-refused. ---
 	// The only selected source is Plants (basis 1); the basis-0 query
 	// embedding is orthogonal (cosine sim 0 < 0.02) and the query terms
 	// match nothing full-text.
-	callsBefore, _, _ := fake.snapshot()
 	plantsChat := createChat(alice, nb.ID)
 	plantsSrc, err := q.ListSourcesByNotebook(ctx, notebookID)
 	require.NoError(t, err)
@@ -459,7 +530,72 @@ func TestIntegrationCitedChat(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, plantsID)
+	searcher.set([]websearch.Result{
+		{N: 1, Title: "Zebra - Wikipedia", URL: "https://en.wikipedia.org/wiki/Zebra", Snippet: "Zebras are striped equines."},
+	}, nil)
+	fake.set("Zebras are striped equines [W1].", nil, false)
 	code, body = alice.do(http.MethodPost, "/api/v1/chats/"+plantsChat+"/messages",
+		fmt.Sprintf(`{"content":"zebra xylophone quantum","source_ids":[%q]}`, plantsID))
+	require.Equal(t, http.StatusOK, code, string(body))
+	frames = parseSSE(t, body)
+	assert.Contains(t, sseText(frames), "Zebras are striped")
+	assert.NotContains(t, sseText(frames), "don't cover this")
+	done = lastFrame(t, frames, "done")
+	assert.Equal(t, false, done["grounded"])
+	assert.Equal(t, true, done["not_from_sources"])
+	assert.Equal(t, "from_web", done["answer_basis"])
+	assert.Empty(t, lastFrame(t, frames, "citations")["items"].([]any))
+	require.Len(t, lastFrame(t, frames, "citations")["web_items"].([]any), 1)
+	_, lastReq, _ = fake.snapshot()
+	assert.Contains(t, lastReq.System, "selected sources do not cover this question")
+
+	// --- Web-checked grounded answer cites both [n] and [Wn]. ---
+	searcher.set(mitoWebResults, nil)
+	fake.set("Mitochondria produce ATP [1], confirmed by the web [W1].", nil, false)
+	code, body = alice.do(http.MethodPost, messagesPath, `{"content":"mitochondria ATP?"}`)
+	require.Equal(t, http.StatusOK, code, string(body))
+	frames = parseSSE(t, body)
+	done = lastFrame(t, frames, "done")
+	assert.Equal(t, "sources_web_checked", done["answer_basis"])
+	require.Len(t, lastFrame(t, frames, "citations")["items"].([]any), 1)
+	webItems = lastFrame(t, frames, "citations")["web_items"].([]any)
+	require.Len(t, webItems, 1)
+	assert.Equal(t, "Mitochondrion - Wikipedia", webItems[0].(map[string]any)["title"])
+
+	// --- Search failure degrades honestly, never fabricates. ---
+	// Grounded: sources-only answer still works, web_unavailable set.
+	searcher.set(nil, fmt.Errorf("search down"))
+	fake.set("Mitochondria produce ATP [1].", nil, false)
+	code, body = alice.do(http.MethodPost, messagesPath, `{"content":"mitochondria ATP?"}`)
+	require.Equal(t, http.StatusOK, code, string(body))
+	frames = parseSSE(t, body)
+	done = lastFrame(t, frames, "done")
+	assert.Equal(t, "sources", done["answer_basis"])
+	assert.Equal(t, true, done["web_unavailable"])
+	assert.Empty(t, lastFrame(t, frames, "citations")["web_items"].([]any))
+	_, lastReq, _ = fake.snapshot()
+	assert.Contains(t, lastReq.System, "Answer using ONLY the numbered sources")
+	// No-source: general knowledge, labelled unverified, no [Wn].
+	fake.set("Zebras are striped equines.", nil, false)
+	code, body = alice.do(http.MethodPost, "/api/v1/chats/"+plantsChat+"/messages",
+		fmt.Sprintf(`{"content":"zebra xylophone quantum","source_ids":[%q]}`, plantsID))
+	require.Equal(t, http.StatusOK, code, string(body))
+	frames = parseSSE(t, body)
+	done = lastFrame(t, frames, "done")
+	assert.Equal(t, "general", done["answer_basis"])
+	assert.Equal(t, true, done["web_unavailable"])
+	assert.Equal(t, true, done["not_from_sources"])
+	assert.Empty(t, lastFrame(t, frames, "citations")["web_items"].([]any))
+	_, lastReq, _ = fake.snapshot()
+	assert.Contains(t, lastReq.System, "general knowledge, unverified")
+
+	// --- Web cross-reference disabled: deterministic refusal returns. ---
+	disabledOpts := opts
+	disabledOpts.WebCrossReference = false
+	disabledOpts.WebSearcher = nil
+	aliceNoWeb := &client{t: t, router: httpapi.NewRouter(disabledOpts), cookie: alice.cookie}
+	callsBefore, _, _ := fake.snapshot()
+	code, body = aliceNoWeb.do(http.MethodPost, "/api/v1/chats/"+plantsChat+"/messages",
 		fmt.Sprintf(`{"content":"zebra xylophone quantum","source_ids":[%q]}`, plantsID))
 	require.Equal(t, http.StatusOK, code, string(body))
 	frames = parseSSE(t, body)
@@ -467,9 +603,11 @@ func TestIntegrationCitedChat(t *testing.T) {
 	done = lastFrame(t, frames, "done")
 	assert.Equal(t, false, done["grounded"])
 	assert.Equal(t, false, done["not_from_sources"])
+	assert.Equal(t, "sources_dont_cover", done["answer_basis"])
 	assert.Empty(t, lastFrame(t, frames, "citations")["items"].([]any))
 	callsAfter, _, _ := fake.snapshot()
 	assert.Equal(t, callsBefore, callsAfter, "refusal must not call the provider")
+	searcher.set(mitoWebResults, nil)
 
 	// --- On-device client endpoint. ---
 	clientChat := createChat(alice, nb.ID)

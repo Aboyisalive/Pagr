@@ -146,6 +146,42 @@ func (q *Queries) ListProviderConnectionsByUser(ctx context.Context, userID pgty
 	return items, nil
 }
 
+const setProviderConnectionDefaultModel = `-- name: SetProviderConnectionDefaultModel :one
+UPDATE provider_connections
+SET default_model = $2,
+    updated_at    = now()
+WHERE id = $1
+RETURNING id, user_id, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at, adapter, default_model, key_id, meta, status
+`
+
+type SetProviderConnectionDefaultModelParams struct {
+	ID           pgtype.UUID `json:"id"`
+	DefaultModel pgtype.Text `json:"default_model"`
+}
+
+func (q *Queries) SetProviderConnectionDefaultModel(ctx context.Context, arg SetProviderConnectionDefaultModelParams) (ProviderConnection, error) {
+	row := q.db.QueryRow(ctx, setProviderConnectionDefaultModel, arg.ID, arg.DefaultModel)
+	var i ProviderConnection
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Kind,
+		&i.BaseUrl,
+		&i.CredentialEnc,
+		&i.Nonce,
+		&i.Label,
+		&i.LastUsedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Adapter,
+		&i.DefaultModel,
+		&i.KeyID,
+		&i.Meta,
+		&i.Status,
+	)
+	return i, err
+}
+
 const touchProviderConnection = `-- name: TouchProviderConnection :one
 UPDATE provider_connections
 SET last_used_at = now(),

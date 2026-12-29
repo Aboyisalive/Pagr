@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowUp,
+  Check,
+  Copy,
+  RefreshCw,
   Loader2,
   NotebookPen,
   Quote,
@@ -34,8 +33,10 @@ import {
   messagesQueryKey,
   streamChatMessage,
   ChatStreamError,
+  type AnswerBasis,
   type Citation,
   type Message,
+  type WebCitation,
 } from "@/lib/api/chat";
 import { ApiProblemError } from "@/lib/api/client";
 import type { ProviderConnection } from "@/lib/api/connections";
@@ -50,6 +51,9 @@ interface LocalMessage {
   role: "user" | "assistant";
   content: string;
   citations: Citation[];
+  webCitations: WebCitation[];
+  answerBasis?: AnswerBasis;
+  webUnavailable?: boolean;
   pending?: boolean;
   note?: string;
   error?: string;
@@ -58,11 +62,31 @@ interface LocalMessage {
 function renderCited(
   content: string,
   citations: Citation[],
+  webCitations: WebCitation[],
   onShowSource: (citation: Citation) => void,
   citationLabel: (n: number, title: string) => string,
+  webCitationLabel: (n: number, title: string) => string,
 ): ReactNode[] {
   const byN = new Map(citations.map((c) => [c.n, c]));
-  return content.split(/(\[\d+\])/g).map((part, index) => {
+  const byWebN = new Map(webCitations.map((c) => [c.n, c]));
+  return content.split(/(\[W\d+\]|\[\d+\])/g).map((part, index) => {
+    const webMatch = /^\[W(\d+)\]$/.exec(part);
+    if (webMatch) {
+      const web = byWebN.get(Number(webMatch[1]));
+      if (!web) return <span key={index}>{part}</span>;
+      return (
+        <a
+          key={index}
+          href={web.url}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="citation-chip mx-0.5"
+          aria-label={webCitationLabel(web.n, web.title)}
+        >
+          W{web.n}
+        </a>
+      );
+    }
     const match = /^\[(\d+)\]$/.exec(part);
     const citation = match ? byN.get(Number(match[1])) : undefined;
     if (!match || !citation) return <span key={index}>{part}</span>;
@@ -80,20 +104,51 @@ function renderCited(
   });
 }
 
+/** Honest basis label under an assistant answer (Phase 7 UI). */
+function basisNote(
+  t: (key: string) => string,
+  basis?: AnswerBasis,
+  webUnavailable?: boolean,
+): string | undefined {
+  switch (basis) {
+    case "sources_web_checked":
+      return t("workspace.webChecked");
+    case "from_web":
+      return t("workspace.fromWeb");
+    case "general":
+      return webUnavailable
+        ? t("workspace.generalUnverified")
+        : t("workspace.notFromSources");
+    case "sources":
+      return webUnavailable ? t("workspace.webCheckUnavailable") : undefined;
+    case "sources_dont_cover":
+      return t("workspace.sourcesDontCover");
+    default:
+      return undefined;
+  }
+}
+
 function MessageView({
   role,
   content,
   citations,
+  webCitations = [],
+  answerBasis,
+  webUnavailable,
   note,
   error,
   pending,
   messageId,
   onShowSource,
   onSaveToNote,
+  onRegenerate,
 }: {
   role: "user" | "assistant";
   content: string;
   citations: Citation[];
+  webCitations?: WebCitation[];
+  answerBasis?: AnswerBasis;
+  webUnavailable?: boolean;
   note?: string;
   error?: string;
   pending?: boolean;
@@ -104,10 +159,15 @@ function MessageView({
     citations: Citation[];
     messageId?: string;
   }) => Promise<void>;
+  /** Resend the last question for a fresh answer (Phase 7). */
+  onRegenerate?: () => void;
 }) {
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">(
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
     "idle",
   );
+  const [saveState, setSaveState] = useState<
+    "idle" | "saving" | "saved" | "failed"
+  >("idle");
   const { t } = useTranslation();
   if (role === "user") {
     return (
@@ -126,28 +186,80 @@ function MessageView({
       <p className="sr-only">{t("workspace.assistant")}</p>
       {content ? (
         <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
-          {renderCited(content, citations, onShowSource, (n, title) =>
-            t("workspace.citationLabel", { n, title }),
+          {renderCited(
+            content,
+            citations,
+            webCitations,
+            onShowSource,
+            (n, title) => t("workspace.citationLabel", { n, title }),
+            (n, title) => t("workspace.webCitationLabel", { n, title }),
           )}
           {pending ? <span className="ask-caret" aria-hidden="true" /> : null}
         </p>
       ) : pending ? (
-        <p aria-busy="true" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <p
+          aria-busy="true"
+          className="flex items-center gap-2 text-sm text-muted-foreground"
+        >
           <Loader2 aria-hidden="true" className="size-4 animate-spin" />
           {t("workspace.thinking")}
         </p>
       ) : null}
-      {note ? (
-        <p className="mt-2 text-xs font-medium text-muted-foreground">{note}</p>
+      {(note ?? basisNote(t, answerBasis, webUnavailable)) ? (
+        <p className="mt-2 text-xs font-medium text-muted-foreground">
+          {note ?? basisNote(t, answerBasis, webUnavailable)}
+        </p>
       ) : null}
       {error ? (
-        <p role="alert" className="mt-2 flex items-start gap-2 text-sm text-destructive-text">
+        <p
+          role="alert"
+          className="mt-2 flex items-start gap-2 text-sm text-destructive-text"
+        >
           <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           {error}
         </p>
       ) : null}
-      {content && !pending && onSaveToNote ? (
-        <div className="mt-2.5 flex items-center gap-2">
+      {content && !pending ? (
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const done = () => setCopyState("copied");
+              const fail = () => setCopyState("failed");
+              if (navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(content).then(done, fail);
+              } else {
+                fail();
+              }
+            }}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:text-foreground"
+          >
+            {copyState === "copied" ? (
+              <Check aria-hidden="true" className="size-3.5" />
+            ) : (
+              <Copy aria-hidden="true" className="size-3.5" />
+            )}
+            {copyState === "copied"
+              ? t("workspace.copiedAnswer")
+              : t("workspace.copyAnswer")}
+          </button>
+          {onRegenerate ? (
+            <button
+              type="button"
+              onClick={onRegenerate}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:text-foreground"
+            >
+              <RefreshCw aria-hidden="true" className="size-3.5" />
+              {t("workspace.regenerateAnswer")}
+            </button>
+          ) : null}
+          {copyState === "failed" ? (
+            <span role="alert" className="text-xs text-destructive-text">
+              {t("workspace.copyAnswerFailed")}
+            </span>
+          ) : null}
+          {onSaveToNote ? (
+          <>
           <button
             type="button"
             disabled={saveState === "saving" || saveState === "saved"}
@@ -172,6 +284,8 @@ function MessageView({
             <span role="alert" className="text-xs text-destructive-text">
               {t("workspace.saveToNoteFailed")}
             </span>
+          ) : null}
+          </>
           ) : null}
         </div>
       ) : null}
@@ -206,6 +320,46 @@ function MessageView({
                     </span>
                   </span>
                 </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {webCitations.length > 0 ? (
+        <div className="mt-3 border-t border-[var(--glass-border)] pt-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {t("workspace.webCitationsLabel")}
+          </h3>
+          <ul className="mt-2 space-y-1.5">
+            {webCitations.map((web) => (
+              <li key={`W${web.n}-${web.url}`}>
+                <a
+                  href={web.url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  aria-label={t("workspace.webCitationLabel", {
+                    n: web.n,
+                    title: web.title,
+                  })}
+                  className="flex w-full items-start gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-muted"
+                >
+                  <span className="citation-chip mt-0.5 shrink-0">
+                    W{web.n}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">
+                      {web.title}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                      {web.url}
+                    </span>
+                    {web.snippet ? (
+                      <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                        {web.snippet}
+                      </span>
+                    ) : null}
+                  </span>
+                </a>
               </li>
             ))}
           </ul>
@@ -269,6 +423,16 @@ export function ChatPanel({
   });
 
   const serverMessages: Message[] = messages.data ?? [];
+  const lastQuestion = [...serverMessages, ...local]
+    .filter((m) => m.role === "user" && m.content)
+    .at(-1)?.content;
+  const lastAssistantId = [...serverMessages, ...local]
+    .filter((m) => m.role === "assistant")
+    .at(-1)?.id;
+  const regenerate =
+    lastQuestion && canChat && !streaming
+      ? () => void send(lastQuestion)
+      : undefined;
   const isEmpty = serverMessages.length === 0 && local.length === 0;
 
   useEffect(() => {
@@ -293,12 +457,14 @@ export function ChatPanel({
       role: "user",
       content,
       citations: [],
+      webCitations: [],
     };
     const assistantLocal: LocalMessage = {
       id: `local-assistant-${Date.now()}`,
       role: "assistant",
       content: "",
       citations: [],
+      webCitations: [],
       pending: true,
     };
     setLocal((prev) => [...prev, userLocal, assistantLocal]);
@@ -308,15 +474,15 @@ export function ChatPanel({
 
     const patchAssistant = (patch: Partial<LocalMessage>) =>
       setLocal((prev) =>
-        prev.map((m) =>
-          m.id === assistantLocal.id ? { ...m, ...patch } : m,
-        ),
+        prev.map((m) => (m.id === assistantLocal.id ? { ...m, ...patch } : m)),
       );
 
     try {
       const chatId =
         activeChatId ?? (await createChatMutation.mutateAsync()).id;
       let doneNote: string | undefined;
+      let doneBasis: AnswerBasis | undefined;
+      let doneWebUnavailable = false;
       if (browserEngine) {
         const history = [
           ...serverMessages.map((m) => ({ role: m.role, content: m.content })),
@@ -332,7 +498,10 @@ export function ChatPanel({
           sourceIds: enabledSourceIds,
           history,
           selection: pendingSelection
-            ? { text: pendingSelection.text, source_id: pendingSelection.sourceId }
+            ? {
+                text: pendingSelection.text,
+                source_id: pendingSelection.sourceId,
+              }
             : undefined,
           signal: controller.signal,
           onToken: (text) => patchAssistant({ content: text }),
@@ -363,7 +532,10 @@ export function ChatPanel({
           connectionId: usable?.connection.id,
           model: usable?.model,
           selection: pendingSelection
-            ? { text: pendingSelection.text, source_id: pendingSelection.sourceId }
+            ? {
+                text: pendingSelection.text,
+                source_id: pendingSelection.sourceId,
+              }
             : undefined,
         },
         {
@@ -375,16 +547,24 @@ export function ChatPanel({
                   : m,
               ),
             ),
-          onCitations: (citations) => patchAssistant({ citations }),
+          onCitations: (citations, webCitations) =>
+            patchAssistant({ citations, webCitations }),
           onDone: (done) => {
-            if (done.not_from_sources) {
+            doneBasis = done.answer_basis;
+            doneWebUnavailable = Boolean(done.web_unavailable);
+            if (!doneBasis && done.not_from_sources) {
               doneNote = t("workspace.notFromSources");
             }
           },
         },
         controller.signal,
       );
-      patchAssistant({ pending: false, note: doneNote });
+      patchAssistant({
+        pending: false,
+        note: doneNote,
+        answerBasis: doneBasis,
+        webUnavailable: doneWebUnavailable,
+      });
       // Server copy is authoritative once persisted.
       await queryClient.invalidateQueries({
         queryKey: messagesQueryKey(chatId),
@@ -393,9 +573,7 @@ export function ChatPanel({
         queryKey: chatsQueryKey(notebookId),
       });
       setLocal((prev) =>
-        prev.filter(
-          (m) => m.id !== userLocal.id && m.id !== assistantLocal.id,
-        ),
+        prev.filter((m) => m.id !== userLocal.id && m.id !== assistantLocal.id),
       );
     } catch (err) {
       if (controller.signal.aborted) {
@@ -442,7 +620,10 @@ export function ChatPanel({
     >
       <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-0.5 py-2">
         {chats.isPending || (activeChatId && messages.isPending) ? (
-          <p aria-busy="true" className="flex items-center gap-2 px-1 py-4 text-sm text-muted-foreground">
+          <p
+            aria-busy="true"
+            className="flex items-center gap-2 px-1 py-4 text-sm text-muted-foreground"
+          >
             <Loader2 aria-hidden="true" className="size-4 animate-spin" />
             {t("shell.loading")}
           </p>
@@ -466,9 +647,15 @@ export function ChatPanel({
                 role={message.role}
                 content={message.content}
                 citations={message.citations.items}
+                webCitations={message.web_citations?.items ?? []}
+                answerBasis={message.answer_basis}
+                webUnavailable={message.web_unavailable}
                 messageId={message.id}
                 onShowSource={onShowSource}
                 onSaveToNote={onSaveToNote}
+                onRegenerate={
+                  message.id === lastAssistantId ? regenerate : undefined
+                }
               />
             ))}
             {local.map((message) => (
@@ -477,11 +664,19 @@ export function ChatPanel({
                 role={message.role}
                 content={message.content}
                 citations={message.citations}
+                webCitations={message.webCitations}
+                answerBasis={message.answerBasis}
+                webUnavailable={message.webUnavailable}
                 note={message.note}
                 error={message.error}
                 pending={message.pending}
                 onShowSource={onShowSource}
                 onSaveToNote={onSaveToNote}
+                onRegenerate={
+                  message.id === lastAssistantId && !message.pending
+                    ? regenerate
+                    : undefined
+                }
               />
             ))}
             <div ref={endRef} />
@@ -502,18 +697,18 @@ export function ChatPanel({
         </p>
       ) : null}
 
-      <form
-        onSubmit={onSubmit}
-        className="mx-auto w-full max-w-3xl pb-1"
-      >
+      <form onSubmit={onSubmit} className="mx-auto w-full max-w-3xl pb-1">
         {pendingSelection ? (
           <div className="mb-2 flex items-start gap-2 rounded-2xl bg-secondary px-3 py-2 text-secondary-foreground">
             <Quote aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <p className="min-w-0 flex-1 text-xs leading-relaxed">
               <span className="font-semibold">
-                {t("workspace.askAboutSelection")} · {pendingSelection.sourceTitle}
+                {t("workspace.askAboutSelection")} ·{" "}
+                {pendingSelection.sourceTitle}
               </span>
-              <span className="mt-0.5 line-clamp-2 block">{pendingSelection.text}</span>
+              <span className="mt-0.5 line-clamp-2 block">
+                {pendingSelection.text}
+              </span>
             </p>
             <button
               type="button"
@@ -525,7 +720,10 @@ export function ChatPanel({
             </button>
           </div>
         ) : null}
-        <p className="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 text-xs text-muted-foreground" aria-live="polite">
+        <p
+          className="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 text-xs text-muted-foreground"
+          aria-live="polite"
+        >
           <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 font-semibold text-secondary-foreground">
             {enabledSourceIds.length > 0
               ? t("workspace.selectedSources", {

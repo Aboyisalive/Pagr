@@ -15,7 +15,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { enableGuestTesting } from "@/lib/guest";
 
 import { FeatureCarousel } from "@/components/FeatureCarousel";
 import { AskReplay } from "@/components/landing/AskReplay";
@@ -213,7 +212,7 @@ export function LandingPage() {
               <Link to="/sign-in">{t("auth.signIn")}</Link>
             </Button>
             <Button asChild className="min-h-11 rounded-full">
-              <Link to="/app" onClick={enableGuestTesting}>{t("landing.ctaPrimary")}</Link>
+              <Link to="/sign-up">{t("landing.ctaPrimary")}</Link>
             </Button>
           </nav>
         </div>
@@ -255,7 +254,7 @@ export function LandingPage() {
               size="lg"
               className="min-h-12 w-full rounded-full px-7 text-base sm:w-auto"
             >
-              <Link to="/app" onClick={enableGuestTesting}>
+              <Link to="/sign-up">
                 {t("landing.ctaPrimary")}
                 <ArrowRight aria-hidden="true" />
               </Link>
@@ -435,7 +434,7 @@ export function LandingPage() {
               size="lg"
               className="mt-8 min-h-12 rounded-full px-8 text-base"
             >
-              <Link to="/app" onClick={enableGuestTesting}>
+              <Link to="/sign-up">
                 {t("landing.ctaPrimary")} <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
@@ -458,6 +457,14 @@ export function LandingPage() {
         <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-3 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:px-6">
           <Logo />
           <p>{t("landing.footerNote")}</p>
+          <nav aria-label="Legal" className="flex gap-4">
+            <Link className="underline" to="/terms">
+              Terms
+            </Link>
+            <Link className="underline" to="/privacy">
+              Privacy
+            </Link>
+          </nav>
         </div>
         <div className="border-t border-border/60">
           <p className="mx-auto flex w-full max-w-6xl items-center gap-2 px-4 py-3 font-mono text-xs text-muted-foreground sm:px-6">
@@ -473,8 +480,7 @@ export function LandingPage() {
       {/* Sticky ask pill */}
       {showPill && (
         <Link
-          to="/app"
-          onClick={enableGuestTesting}
+          to="/sign-up"
           className="ask-pill glass-strong fixed bottom-5 left-1/2 z-40 flex min-h-12 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full py-2 pl-5 pr-2 font-semibold shadow-2xl"
         >
           {t("landing.ask.pill")}

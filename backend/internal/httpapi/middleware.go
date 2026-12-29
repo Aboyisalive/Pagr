@@ -114,6 +114,10 @@ const chatStreamTimeout = 10 * time.Minute
 
 var chatStreamPath = regexp.MustCompile(`^/api/v1/chats/[^/]+/messages$`)
 
+// Server-side output generation is one provider call; it gets the
+// same long budget as a chat stream.
+var generationPath = regexp.MustCompile(`^/api/v1/(notebooks/[^/]+/outputs|outputs/[^/]+/regenerate)$`)
+
 // requestTimeout bounds the request context. Handlers must respect
 // r.Context(). The chat streaming route (POST /chats/{id}/messages)
 // gets chatStreamTimeout so a long model answer is not killed at the
@@ -122,7 +126,7 @@ func requestTimeout(timeout time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			budget := timeout
-			if r.Method == http.MethodPost && chatStreamPath.MatchString(r.URL.Path) && budget < chatStreamTimeout {
+			if r.Method == http.MethodPost && (chatStreamPath.MatchString(r.URL.Path) || generationPath.MatchString(r.URL.Path)) && budget < chatStreamTimeout {
 				budget = chatStreamTimeout
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), budget)

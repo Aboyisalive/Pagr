@@ -182,7 +182,11 @@ export interface paths {
         delete: operations["deleteConnection"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update a connection (default model)
+         * @description Sets or clears (empty string) the connection's default_model, used when chat/generation does not name a model. Foreign or missing connections are 404.
+         */
+        patch: operations["updateConnection"];
         trace?: never;
     };
     "/api/v1/connections/{id}/test": {
@@ -479,7 +483,7 @@ export interface paths {
         put?: never;
         /**
          * Ask a question; stream the cited answer over SSE (Phase 5B)
-         * @description Server-side cited chat on the caller's own provider connection (explicit connection_id, else their most-recently-used active connection; explicit model, else the connection's default_model). Retrieval runs over the selected enabled sources (source_ids omit/empty = all enabled), the Appendix A grounded prompt is assembled, and the answer streams as text/event-stream: `token` events ({"text": ...}), then a `citations` event (Appendix C items for the [n] markers actually cited; invalid markers are dropped), then `done` ({"message_id", "user_message_id", "model", "connection_id", "tokens_in", "tokens_out", "grounded", "not_from_sources"}). Provider failures after streaming starts arrive as an `error` event ({"code", "message"} with code one of auth_failed, no_credits, rate_limited, region_blocked, model_unavailable, unsupported_request, upstream_error); the user message is persisted, the assistant message is not. With zero enabled/ready selected sources the model answers from general knowledge and done carries not_from_sources=true with empty citations. When retrieval finds nothing relevant (best cosine similarity below PAGR_RETRIEVAL_MIN_SCORE and no full-text hit) the assistant deterministically says the sources don't cover it, without a provider call (done.grounded=false). No usable connection/model is a 422 problem before streaming (type urn:pagr:chat-error:no_connection or urn:pagr:chat-error:no_model) and nothing is persisted. Only the chat owner may post, and notebook use access is rechecked; anyone else gets 404.
+         * @description Server-side cited chat on the caller's own provider connection (explicit connection_id, else their most-recently-used active connection; explicit model, else the connection's default_model). Retrieval runs over the selected enabled sources (source_ids omit/empty = all enabled) and the answer streams as text/event-stream: `token` events ({"text": ...}), then a `citations` event ({"items": Appendix C items for the [n] markers actually cited, "web_items": WebCitation items for the [Wn] markers actually cited; invalid markers are dropped}), then `done` ({"message_id", "user_message_id", "model", "connection_id", "tokens_in", "tokens_out", "grounded", "not_from_sources", "answer_basis", "web_checked", "from_web", "web_unavailable"}). Sources come first: when relevant source chunks exist the answer is grounded in them with [n] citations and, unless PAGR_WEB_CROSS_REFERENCE=false, cross-checked against web search (only the question text is sent to the search provider); web claims cite [Wn], conflicts with the sources are flagged explicitly, and done.answer_basis is "sources_web_checked" ("sources" when the web check is off or unavailable, with web_unavailable=true in the latter case). When no relevant source info exists (zero enabled/ready selected sources, or best cosine similarity below PAGR_RETRIEVAL_MIN_SCORE with no full-text hit) the model answers from web search instead, citing [Wn], with answer_basis="from_web" and not_from_sources=true; if web search fails or returns nothing it answers from general knowledge with answer_basis="general" and web_unavailable=true, never fabricating web citations. With PAGR_WEB_CROSS_REFERENCE=false, below-threshold questions keep the deterministic "sources don't cover this" refusal without a provider call (answer_basis="sources_dont_cover"). Provider failures after streaming starts arrive as an `error` event ({"code", "message"} with code one of auth_failed, no_credits, rate_limited, region_blocked, model_unavailable, unsupported_request, upstream_error); the user message is persisted, the assistant message is not. No usable connection/model is a 422 problem before streaming (type urn:pagr:chat-error:no_connection or urn:pagr:chat-error:no_model) and nothing is persisted. Only the chat owner may post, and notebook use access is rechecked; anyone else gets 404.
          */
         post: operations["sendMessage"];
         delete?: never;
@@ -633,7 +637,11 @@ export interface paths {
          */
         get: operations["listOutputs"];
         put?: never;
-        post?: never;
+        /**
+         * Generate an output server-side on the caller's connection
+         * @description Builds cited context from ready/enabled sources, calls the caller's provider connection (explicit connection_id/model or most-recently-used active connection + its default_model), and persists a new version. No usable connection/model is a 422 problem (no_connection/no_model); nothing is persisted then. Requires the generate role. Rate limited per user.
+         */
+        post: operations["generateOutput"];
         delete?: never;
         options?: never;
         head?: never;
@@ -658,6 +666,139 @@ export interface paths {
          * @description Requires the generate role on its notebook.
          */
         delete: operations["deleteOutput"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outputs/{id}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Output ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate an output as a new version, server-side
+         * @description Re-runs generation for the output's kind/title/language/ source_ids (connection_id/model may be overridden) and persists a new version; the original is kept. Requires the generate role. Rate limited per user.
+         */
+        post: operations["regenerateOutput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notebooks/{id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        /** List notes in a notebook (newest updated first) */
+        get: operations["listNotes"];
+        put?: never;
+        /** Create a note (requires edit_notes) */
+        post: operations["createNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Note ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a note (requires edit_notes on its notebook) */
+        delete: operations["deleteNote"];
+        options?: never;
+        head?: never;
+        /** Update a note (requires edit_notes on its notebook) */
+        patch: operations["updateNote"];
+        trace?: never;
+    };
+    "/api/v1/sources/{id}/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the signed-in user's highlights on a source
+         * @description Highlights are personal; only the caller's own are returned.
+         */
+        get: operations["listHighlights"];
+        put?: never;
+        /** Create a highlight (requires edit_notes on the notebook) */
+        post: operations["createHighlight"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/highlights/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Highlight ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete own highlight */
+        delete: operations["deleteHighlight"];
+        options?: never;
+        head?: never;
+        /** Update own highlight */
+        patch: operations["updateHighlight"];
+        trace?: never;
+    };
+    "/api/v1/sources/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download the original uploaded source file
+         * @description Permission-checked (view role) original bytes from blob storage: application/pdf for PDF sources, text/plain for pasted-text sources. URL/YouTube sources have no original file and answer 409. Served with Content-Disposition attachment and nosniff.
+         */
+        get: operations["getSourceFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -961,6 +1102,30 @@ export interface components {
         CitationMap: {
             items: components["schemas"]["Citation"][];
         };
+        WebCitation: {
+            /**
+             * Format: int32
+             * @description The [Wn] marker number in the answer text.
+             */
+            n: number;
+            /** @description Web result title. */
+            title: string;
+            /**
+             * Format: uri
+             * @description Web result URL (link out; never fetched by Pagr).
+             */
+            url: string;
+            /** @description Web result snippet shown to the model. */
+            snippet?: string;
+        };
+        WebCitationMap: {
+            items: components["schemas"]["WebCitation"][];
+        };
+        /**
+         * @description What an assistant answer is based on: the user's sources (optionally web-checked), the web (sources did not cover it), general knowledge (web unavailable or disabled), or the deterministic sources-don't-cover refusal (web cross-reference disabled).
+         * @enum {string}
+         */
+        AnswerBasis: "sources" | "sources_web_checked" | "from_web" | "general" | "sources_dont_cover";
         RetrieveResponse: {
             query: string;
             chunks: components["schemas"]["RetrievedChunk"][];
@@ -995,6 +1160,12 @@ export interface components {
             role: "user" | "assistant";
             content: string;
             citations: components["schemas"]["CitationMap"];
+            /** @description [Wn] web citations for assistant answers that were web-checked or answered from the web; absent/empty otherwise. */
+            web_citations?: components["schemas"]["WebCitationMap"];
+            /** @description Basis label for assistant answers; absent on user messages and on answers persisted before web cross-reference existed. */
+            answer_basis?: components["schemas"]["AnswerBasis"];
+            /** @description True when web cross-reference was enabled but search failed or returned nothing for this answer, so it was not web-checked (or is general/unverified). */
+            web_unavailable?: boolean;
             selection?: components["schemas"]["RetrieveSelection"];
             model?: string | null;
             /** Format: uuid */
@@ -1121,6 +1292,108 @@ export interface components {
         };
         NotebookOutputListResponse: {
             items: components["schemas"]["NotebookOutput"][];
+        };
+        UpdateConnectionRequest: {
+            /** @description New default model id; empty string clears it. */
+            default_model?: string;
+        };
+        Note: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            notebook_id: string;
+            /** Format: uuid */
+            author_id: string;
+            title: string;
+            /** @description TipTap/ProseMirror document JSON. */
+            content: {
+                [key: string]: unknown;
+            };
+            plain_text: string;
+            /** Format: uuid */
+            from_message_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CreateNoteRequest: {
+            title?: string;
+            content?: {
+                [key: string]: unknown;
+            };
+            plain_text?: string;
+            /** Format: uuid */
+            from_message_id?: string;
+        };
+        UpdateNoteRequest: {
+            title?: string;
+            content?: {
+                [key: string]: unknown;
+            };
+            plain_text?: string;
+        };
+        NoteListResponse: {
+            items: components["schemas"]["Note"][];
+        };
+        HighlightAnchor: {
+            quote: string;
+            prefix?: string;
+            suffix?: string;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            start?: number;
+            /** Format: int32 */
+            end?: number;
+        } & {
+            [key: string]: unknown;
+        };
+        Highlight: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            source_id: string;
+            /** Format: uuid */
+            user_id: string;
+            color: string;
+            anchor: components["schemas"]["HighlightAnchor"];
+            note?: string | null;
+            shared: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CreateHighlightRequest: {
+            color?: string;
+            anchor: components["schemas"]["HighlightAnchor"];
+            note?: string;
+            shared?: boolean;
+        };
+        UpdateHighlightRequest: {
+            color?: string;
+            anchor?: components["schemas"]["HighlightAnchor"];
+            note?: string;
+            shared?: boolean;
+        };
+        HighlightListResponse: {
+            items: components["schemas"]["Highlight"][];
+        };
+        GenerateOutputRequest: {
+            /** @enum {string} */
+            kind: "summary" | "study_guide" | "faq" | "briefing";
+            title?: string;
+            language?: string;
+            source_ids?: string[];
+            /** Format: uuid */
+            connection_id?: string;
+            model?: string;
+        };
+        RegenerateOutputRequest: {
+            /** Format: uuid */
+            connection_id?: string;
+            model?: string;
         };
     };
     responses: {
@@ -1607,6 +1880,40 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    updateConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Provider connection ID. */
+                id: components["parameters"]["ConnectionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnection"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     testConnection: {
@@ -2383,6 +2690,44 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    generateOutput: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateOutputRequest"];
+            };
+        };
+        responses: {
+            /** @description The generated output. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookOutput"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     deleteOutput: {
         parameters: {
             query?: never;
@@ -2408,6 +2753,310 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    regenerateOutput: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Output ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RegenerateOutputRequest"];
+            };
+        };
+        responses: {
+            /** @description The regenerated output (new version). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookOutput"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            502: components["responses"]["BadGateway"];
+        };
+    };
+    listNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notes in the notebook. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Note created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Note ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Note ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated note. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listHighlights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's highlights on the source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HighlightListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createHighlight: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHighlightRequest"];
+            };
+        };
+        responses: {
+            /** @description Highlight created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Highlight"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteHighlight: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Highlight ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateHighlight: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Highlight ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHighlightRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated highlight. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Highlight"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getSourceFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source ID. */
+                id: components["parameters"]["SourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The original file bytes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
 }

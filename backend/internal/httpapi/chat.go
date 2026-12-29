@@ -24,6 +24,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/ingest"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
+	"github.com/Aboyisalive/Pagr/backend/internal/websearch"
 )
 
 // Phase 5B cited chat. Decisions worth knowing:
@@ -35,11 +36,22 @@ import (
 //     Provider failures once streaming has started are SSE `error`
 //     events with a typed code; the user message stays persisted, the
 //     assistant message is not (no partial answers in history).
-//   - Below-threshold retrieval is a deterministic refusal streamed
-//     without a provider call (chat.RefusalText): no fabricated
-//     citations, no credits spent paraphrasing "not covered".
-//   - Zero enabled/ready selected sources answers from general
-//     knowledge, labelled not_from_sources in `done`, citations empty.
+//   - Sources first, web cross-reference second (Phase 5, on unless
+//     PAGR_WEB_CROSS_REFERENCE=false): relevant source chunks ground
+//     the answer with [n] citations and web search cross-checks it
+//     with [Wn] citations, conflicts flagged explicitly, sources
+//     primary. Only the question text goes to the search provider.
+//   - No relevant source info (zero enabled/ready selected sources,
+//     or below-threshold retrieval) answers from web search,
+//     labelled from_web / not_from_sources. If web search fails or
+//     returns nothing, the answer degrades honestly: grounded
+//     answers stay sources-only (web_unavailable in `done`),
+//     no-source answers are general knowledge labelled unverified,
+//     and no web citation is ever fabricated.
+//   - With web cross-reference disabled, below-threshold retrieval
+//     keeps the deterministic refusal streamed without a provider
+//     call (chat.RefusalText) and zero sources answer from general
+//     knowledge labelled not_from_sources.
 //   - The relevance floor is cosine similarity, not RRF score
 //     (chat.Relevant).
 
@@ -83,8 +95,24 @@ func toCitationItems(items []retrieval.Citation) []citationItemJSON {
 	return out
 }
 
-func citationsJSON(items []retrieval.Citation) []byte {
-	raw, err := json.Marshal(map[string]any{"items": toCitationItems(items)})
+// storedCitations is the messages.citations JSONB shape: Appendix C
+// source items plus [Wn] web items and the answer-basis label, so
+// web-checked / from-web labelling survives reload. Rows persisted
+// before web cross-reference have only "items".
+type storedCitations struct {
+	Items          []citationItemJSON `json:"items"`
+	WebItems       []websearch.Result `json:"web_items,omitempty"`
+	AnswerBasis    string             `json:"answer_basis,omitempty"`
+	WebUnavailable bool               `json:"web_unavailable,omitempty"`
+}
+
+func citationsJSON(items []retrieval.Citation, webItems []websearch.Result, basis AnswerBasis, webUnavailable bool) []byte {
+	raw, err := json.Marshal(storedCitations{
+		Items:          toCitationItems(items),
+		WebItems:       webItems,
+		AnswerBasis:    string(basis),
+		WebUnavailable: webUnavailable,
+	})
 	if err != nil {
 		return []byte(emptyCitationsJSON)
 	}
@@ -112,9 +140,7 @@ func toAPIMessage(m db.Message) Message {
 		TokensOut: m.TokensOut,
 		CreatedAt: m.CreatedAt.Time,
 	}
-	var stored struct {
-		Items []citationItemJSON `json:"items"`
-	}
+	var stored storedCitations
 	if len(m.Citations) > 0 && json.Unmarshal(m.Citations, &stored) == nil {
 		for _, item := range stored.Items {
 			c := Citation{
@@ -133,6 +159,22 @@ func toAPIMessage(m db.Message) Message {
 				c.SourceId = openapi_types.UUID(sourceID.Bytes)
 			}
 			out.Citations.Items = append(out.Citations.Items, c)
+		}
+		if len(stored.WebItems) > 0 {
+			webMap := WebCitationMap{Items: make([]WebCitation, 0, len(stored.WebItems))}
+			for _, item := range stored.WebItems {
+				snippet := item.Snippet
+				webMap.Items = append(webMap.Items, WebCitation{
+					N: int32(item.N), Title: item.Title, Url: item.URL, Snippet: &snippet,
+				})
+			}
+			out.WebCitations = &webMap
+		}
+		if basis := AnswerBasis(stored.AnswerBasis); basis.Valid() {
+			out.AnswerBasis = &basis
+		}
+		if stored.WebUnavailable {
+			out.WebUnavailable = &stored.WebUnavailable
 		}
 	}
 	if len(m.Selection) > 0 {
@@ -325,12 +367,12 @@ func (s *Server) persistUserMessage(ctx context.Context, user db.User, chatRow d
 
 // persistAssistantMessage stores the assistant turn and logs
 // chat_answered.
-func (s *Server) persistAssistantMessage(ctx context.Context, user db.User, chatRow db.Chat, content string, citations []retrieval.Citation, model string, connectionID pgtype.UUID, usage providers.Usage, grounded bool) (db.Message, error) {
+func (s *Server) persistAssistantMessage(ctx context.Context, user db.User, chatRow db.Chat, content string, citations []retrieval.Citation, webCitations []websearch.Result, basis AnswerBasis, webUnavailable bool, model string, connectionID pgtype.UUID, usage providers.Usage, grounded bool) (db.Message, error) {
 	params := db.CreateMessageParams{
 		ChatID:       chatRow.ID,
 		Role:         providers.RoleAssistant,
 		Content:      content,
-		Citations:    citationsJSON(citations),
+		Citations:    citationsJSON(citations, webCitations, basis, webUnavailable),
 		ConnectionID: connectionID,
 		TokensIn:     int32(usage.InputTokens),
 		TokensOut:    int32(usage.OutputTokens),
@@ -345,6 +387,7 @@ func (s *Server) persistAssistantMessage(ctx context.Context, user db.User, chat
 	payload, _ := json.Marshal(map[string]any{
 		"chat_id": chatRow.ID.String(), "message_id": msg.ID.String(),
 		"model": model, "grounded": grounded, "citations": len(citations),
+		"web_citations": len(webCitations), "answer_basis": string(basis),
 		"tokens_in": usage.InputTokens, "tokens_out": usage.OutputTokens,
 	})
 	if err := events.Log(ctx, s.queries, user.ID, chatRow.NotebookID, "chat_answered", payload); err != nil {
@@ -445,7 +488,7 @@ func (s *Server) resolveChatProvider(w http.ResponseWriter, r *http.Request, use
 				Type:   "urn:pagr:chat-error:no_connection",
 				Status: http.StatusUnprocessableEntity,
 				Title:  "Unprocessable Entity",
-				Detail: "connect a model before chatting (no_connection)",
+				Detail: "connect a model first (no_connection)",
 			})
 			return nil, providers.ConnectionView{}, "", false
 		}
@@ -634,7 +677,15 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 		})
 	}
 
-	// A below-threshold refusal needs no provider (and no connection).
+	// Below threshold: sources exist but nothing relevant was found
+	// (and no selected passage grounds the turn). With web
+	// cross-reference on, the question is answered from the web
+	// instead of flat-refused; with it off, the deterministic
+	// refusal below needs no provider (and no connection).
+	belowThreshold := !grounded && !notFromSources
+	if belowThreshold && s.webCrossRef {
+		notFromSources = true
+	}
 	needsProvider := notFromSources || grounded
 	var provider providers.Provider
 	var view providers.ConnectionView
@@ -645,6 +696,44 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 		if !resolved {
 			return
 		}
+	}
+
+	// Web cross-reference search, after provider resolution so a
+	// 422 never sends the question to the search provider. Only the
+	// question text is sent — never source content or history.
+	// Selection-only turns (grounded on a passage, no numbered
+	// sources) skip the web check. Search failure or zero results
+	// degrades honestly via webUnavailable; it never fails the turn.
+	var webResults []websearch.Result
+	webUnavailable := false
+	if s.webCrossRef && s.webSearcher != nil &&
+		(notFromSources || (grounded && len(citationMap) > 0)) {
+		results, searchErr := s.webSearcher.Search(r.Context(), content, websearch.DefaultLimit)
+		if searchErr != nil || len(results) == 0 {
+			webUnavailable = true
+			if searchErr != nil {
+				s.logger.WarnContext(r.Context(), "chat: web cross-reference search failed",
+					"error", searchErr)
+			}
+		} else {
+			webResults = results
+			for i := range webResults {
+				webResults[i].N = i + 1 // [Wn] numbering is ours, not the provider's
+			}
+		}
+	}
+	basis := Sources
+	switch {
+	case !needsProvider:
+		basis = SourcesDontCover
+	case grounded && len(webResults) > 0:
+		basis = SourcesWebChecked
+	case grounded:
+		basis = Sources
+	case len(webResults) > 0:
+		basis = FromWeb
+	default:
+		basis = General
 	}
 
 	// History before persisting the new turn.
@@ -673,6 +762,10 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 			"tokens_out":       usage.OutputTokens,
 			"grounded":         grounded,
 			"not_from_sources": notFromSources,
+			"answer_basis":     string(basis),
+			"web_checked":      basis == SourcesWebChecked,
+			"from_web":         basis == FromWeb,
+			"web_unavailable":  webUnavailable,
 		}
 		if model != "" {
 			payload["model"] = model
@@ -689,13 +782,15 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 			return
 		}
 		assistantMsg, err := s.persistAssistantMessage(r.Context(), user, chatRow,
-			chat.RefusalText, nil, "", pgtype.UUID{}, providers.Usage{}, false)
+			chat.RefusalText, nil, nil, basis, false, "", pgtype.UUID{}, providers.Usage{}, false)
 		if err != nil {
 			s.logger.ErrorContext(r.Context(), "persist refusal failed", "error", err)
 			sse.event("error", map[string]any{"code": "upstream_error", "message": "failed to save the answer"})
 			return
 		}
-		sse.event("citations", map[string]any{"items": []citationItemJSON{}})
+		sse.event("citations", map[string]any{
+			"items": []citationItemJSON{}, "web_items": []websearch.Result{},
+		})
 		sse.event("done", donePayload(assistantMsg, providers.Usage{}))
 		return
 	}
@@ -706,6 +801,9 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 		Date:           time.Now(),
 		Context:        contextText,
 		NotFromSources: notFromSources,
+		BelowThreshold: belowThreshold,
+		WebResults:     webResults,
+		WebUnavailable: webUnavailable,
 		SelectionOnly:  grounded && len(citationMap) == 0,
 		History:        history,
 		Question:       content,
@@ -751,14 +849,20 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 		return
 	}
 	cited, cleaned := chat.CitedItems(answer.String(), citationMap)
+	webCited, cleaned := chat.WebCitedItems(cleaned, webResults)
+	if webCited == nil {
+		webCited = []websearch.Result{}
+	}
 	assistantMsg, err := s.persistAssistantMessage(r.Context(), user, chatRow,
-		cleaned, cited, model, view.ID, usage, grounded)
+		cleaned, cited, webCited, basis, webUnavailable, model, view.ID, usage, grounded)
 	if err != nil {
 		s.logger.ErrorContext(r.Context(), "persist assistant message failed", "error", err)
 		sse.event("error", map[string]any{"code": "upstream_error", "message": "failed to save the answer"})
 		return
 	}
-	sse.event("citations", map[string]any{"items": toCitationItems(cited)})
+	sse.event("citations", map[string]any{
+		"items": toCitationItems(cited), "web_items": webCited,
+	})
 	sse.event("done", donePayload(assistantMsg, usage))
 }
 
@@ -856,8 +960,15 @@ func (s *Server) SaveClientMessage(w http.ResponseWriter, r *http.Request, id Ch
 		s.internalError(w, r, "persist client user message", err)
 		return
 	}
+	// On-device answers get no web cross-reference (the server never
+	// calls a provider or search on this path); label the basis only
+	// when source citations prove it.
+	clientBasis := AnswerBasis("")
+	if len(cited) > 0 {
+		clientBasis = Sources
+	}
 	assistantMsg, err := s.persistAssistantMessage(r.Context(), user, chatRow,
-		assistantContent, cited, model, pgtype.UUID{}, providers.Usage{}, len(cited) > 0)
+		assistantContent, cited, nil, clientBasis, false, model, pgtype.UUID{}, providers.Usage{}, len(cited) > 0)
 	if err != nil {
 		s.internalError(w, r, "persist client assistant message", err)
 		return

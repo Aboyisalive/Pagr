@@ -4,6 +4,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +14,33 @@ import (
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for AnswerBasis.
+const (
+	FromWeb           AnswerBasis = "from_web"
+	General           AnswerBasis = "general"
+	Sources           AnswerBasis = "sources"
+	SourcesDontCover  AnswerBasis = "sources_dont_cover"
+	SourcesWebChecked AnswerBasis = "sources_web_checked"
+)
+
+// Valid indicates whether the value is a known member of the AnswerBasis enum.
+func (e AnswerBasis) Valid() bool {
+	switch e {
+	case FromWeb:
+		return true
+	case General:
+		return true
+	case Sources:
+		return true
+	case SourcesDontCover:
+		return true
+	case SourcesWebChecked:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for AppConfigChatgptSignIn.
 const (
@@ -125,6 +153,30 @@ func (e CreateNotebookRequestAccessMode) Valid() bool {
 	case CreateNotebookRequestAccessModeInviteOnly:
 		return true
 	case CreateNotebookRequestAccessModeLink:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GenerateOutputRequestKind.
+const (
+	GenerateOutputRequestKindBriefing   GenerateOutputRequestKind = "briefing"
+	GenerateOutputRequestKindFaq        GenerateOutputRequestKind = "faq"
+	GenerateOutputRequestKindStudyGuide GenerateOutputRequestKind = "study_guide"
+	GenerateOutputRequestKindSummary    GenerateOutputRequestKind = "summary"
+)
+
+// Valid indicates whether the value is a known member of the GenerateOutputRequestKind enum.
+func (e GenerateOutputRequestKind) Valid() bool {
+	switch e {
+	case GenerateOutputRequestKindBriefing:
+		return true
+	case GenerateOutputRequestKindFaq:
+		return true
+	case GenerateOutputRequestKindStudyGuide:
+		return true
+	case GenerateOutputRequestKindSummary:
 		return true
 	default:
 		return false
@@ -410,6 +462,9 @@ func (e CreateSourceMultipartBodyType) Valid() bool {
 	}
 }
 
+// AnswerBasis What an assistant answer is based on: the user's sources (optionally web-checked), the web (sources did not cover it), general knowledge (web unavailable or disabled), or the deterministic sources-don't-cover refusal (web cross-reference disabled).
+type AnswerBasis string
+
 // AppConfig defines model for AppConfig.
 type AppConfig struct {
 	AdvancedEndpoints bool                   `json:"advanced_endpoints"`
@@ -551,6 +606,22 @@ type CreateConnectionRequestAdapter string
 // CreateConnectionRequestKind defines model for CreateConnectionRequest.Kind.
 type CreateConnectionRequestKind string
 
+// CreateHighlightRequest defines model for CreateHighlightRequest.
+type CreateHighlightRequest struct {
+	Anchor HighlightAnchor `json:"anchor"`
+	Color  *string         `json:"color,omitempty"`
+	Note   *string         `json:"note,omitempty"`
+	Shared *bool           `json:"shared,omitempty"`
+}
+
+// CreateNoteRequest defines model for CreateNoteRequest.
+type CreateNoteRequest struct {
+	Content       *map[string]any     `json:"content,omitempty"`
+	FromMessageId *openapi_types.UUID `json:"from_message_id,omitempty"`
+	PlainText     *string             `json:"plain_text,omitempty"`
+	Title         *string             `json:"title,omitempty"`
+}
+
 // CreateNotebookRequest defines model for CreateNotebookRequest.
 type CreateNotebookRequest struct {
 	AccessMode     *CreateNotebookRequestAccessMode `json:"access_mode,omitempty"`
@@ -561,6 +632,19 @@ type CreateNotebookRequest struct {
 
 // CreateNotebookRequestAccessMode defines model for CreateNotebookRequest.AccessMode.
 type CreateNotebookRequestAccessMode string
+
+// GenerateOutputRequest defines model for GenerateOutputRequest.
+type GenerateOutputRequest struct {
+	ConnectionId *openapi_types.UUID       `json:"connection_id,omitempty"`
+	Kind         GenerateOutputRequestKind `json:"kind"`
+	Language     *string                   `json:"language,omitempty"`
+	Model        *string                   `json:"model,omitempty"`
+	SourceIds    *[]openapi_types.UUID     `json:"source_ids,omitempty"`
+	Title        *string                   `json:"title,omitempty"`
+}
+
+// GenerateOutputRequestKind defines model for GenerateOutputRequest.Kind.
+type GenerateOutputRequestKind string
 
 // GenerationContext defines model for GenerationContext.
 type GenerationContext struct {
@@ -591,6 +675,35 @@ type HealthResponse struct {
 // HealthResponseStatus defines model for HealthResponse.Status.
 type HealthResponseStatus string
 
+// Highlight defines model for Highlight.
+type Highlight struct {
+	Anchor    HighlightAnchor    `json:"anchor"`
+	Color     string             `json:"color"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Note      *string            `json:"note"`
+	Shared    bool               `json:"shared"`
+	SourceId  openapi_types.UUID `json:"source_id"`
+	UpdatedAt time.Time          `json:"updated_at"`
+	UserId    openapi_types.UUID `json:"user_id"`
+}
+
+// HighlightAnchor defines model for HighlightAnchor.
+type HighlightAnchor struct {
+	End                  *int32         `json:"end,omitempty"`
+	Page                 int32          `json:"page"`
+	Prefix               *string        `json:"prefix,omitempty"`
+	Quote                string         `json:"quote"`
+	Start                *int32         `json:"start,omitempty"`
+	Suffix               *string        `json:"suffix,omitempty"`
+	AdditionalProperties map[string]any `json:"-"`
+}
+
+// HighlightListResponse defines model for HighlightListResponse.
+type HighlightListResponse struct {
+	Items []Highlight `json:"items"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Email    openapi_types.Email `json:"email"`
@@ -599,6 +712,8 @@ type LoginRequest struct {
 
 // Message defines model for Message.
 type Message struct {
+	// AnswerBasis Basis label for assistant answers; absent on user messages and on answers persisted before web cross-reference existed.
+	AnswerBasis  *AnswerBasis        `json:"answer_basis,omitempty"`
 	ChatId       openapi_types.UUID  `json:"chat_id"`
 	Citations    CitationMap         `json:"citations"`
 	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
@@ -612,6 +727,12 @@ type Message struct {
 	Selection *RetrieveSelection `json:"selection,omitempty"`
 	TokensIn  int32              `json:"tokens_in"`
 	TokensOut int32              `json:"tokens_out"`
+
+	// WebCitations [Wn] web citations for assistant answers that were web-checked or answered from the web; absent/empty otherwise.
+	WebCitations *WebCitationMap `json:"web_citations,omitempty"`
+
+	// WebUnavailable True when web cross-reference was enabled but search failed or returned nothing for this answer, so it was not web-checked (or is general/unverified).
+	WebUnavailable *bool `json:"web_unavailable,omitempty"`
 }
 
 // MessageRole defines model for Message.Role.
@@ -620,6 +741,26 @@ type MessageRole string
 // MessageListResponse defines model for MessageListResponse.
 type MessageListResponse struct {
 	Items []Message `json:"items"`
+}
+
+// Note defines model for Note.
+type Note struct {
+	AuthorId openapi_types.UUID `json:"author_id"`
+
+	// Content TipTap/ProseMirror document JSON.
+	Content       map[string]any      `json:"content"`
+	CreatedAt     time.Time           `json:"created_at"`
+	FromMessageId *openapi_types.UUID `json:"from_message_id"`
+	Id            openapi_types.UUID  `json:"id"`
+	NotebookId    openapi_types.UUID  `json:"notebook_id"`
+	PlainText     string              `json:"plain_text"`
+	Title         string              `json:"title"`
+	UpdatedAt     time.Time           `json:"updated_at"`
+}
+
+// NoteListResponse defines model for NoteListResponse.
+type NoteListResponse struct {
+	Items []Note `json:"items"`
 }
 
 // Notebook defines model for Notebook.
@@ -733,6 +874,12 @@ type ProviderModel struct {
 // ProviderModelListResponse defines model for ProviderModelListResponse.
 type ProviderModelListResponse struct {
 	Items []ProviderModel `json:"items"`
+}
+
+// RegenerateOutputRequest defines model for RegenerateOutputRequest.
+type RegenerateOutputRequest struct {
+	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
+	Model        *string             `json:"model,omitempty"`
 }
 
 // RetrieveRequest defines model for RetrieveRequest.
@@ -862,10 +1009,31 @@ type SourceListResponse struct {
 	Items []Source `json:"items"`
 }
 
+// UpdateConnectionRequest defines model for UpdateConnectionRequest.
+type UpdateConnectionRequest struct {
+	// DefaultModel New default model id; empty string clears it.
+	DefaultModel *string `json:"default_model,omitempty"`
+}
+
+// UpdateHighlightRequest defines model for UpdateHighlightRequest.
+type UpdateHighlightRequest struct {
+	Anchor *HighlightAnchor `json:"anchor,omitempty"`
+	Color  *string          `json:"color,omitempty"`
+	Note   *string          `json:"note,omitempty"`
+	Shared *bool            `json:"shared,omitempty"`
+}
+
 // UpdateMeRequest defines model for UpdateMeRequest.
 type UpdateMeRequest struct {
 	DisplayName *string `json:"display_name,omitempty"`
 	UiLanguage  *string `json:"ui_language,omitempty"`
+}
+
+// UpdateNoteRequest defines model for UpdateNoteRequest.
+type UpdateNoteRequest struct {
+	Content   *map[string]any `json:"content,omitempty"`
+	PlainText *string         `json:"plain_text,omitempty"`
+	Title     *string         `json:"title,omitempty"`
 }
 
 // UpdateNotebookRequest defines model for UpdateNotebookRequest.
@@ -907,6 +1075,26 @@ type User struct {
 	// UiLanguage Example: en
 	UiLanguage string    `json:"ui_language"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// WebCitation defines model for WebCitation.
+type WebCitation struct {
+	// N The [Wn] marker number in the answer text.
+	N int32 `json:"n"`
+
+	// Snippet Web result snippet shown to the model.
+	Snippet *string `json:"snippet,omitempty"`
+
+	// Title Web result title.
+	Title string `json:"title"`
+
+	// Url Web result URL (link out; never fetched by Pagr).
+	Url string `json:"url"`
+}
+
+// WebCitationMap defines model for WebCitationMap.
+type WebCitationMap struct {
+	Items []WebCitation `json:"items"`
 }
 
 // CSRFHeader defines model for CSRFHeader.
@@ -1032,8 +1220,26 @@ type DeleteConnectionParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// UpdateConnectionParams defines parameters for UpdateConnection.
+type UpdateConnectionParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // TestConnectionParams defines parameters for TestConnection.
 type TestConnectionParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// DeleteHighlightParams defines parameters for DeleteHighlight.
+type DeleteHighlightParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// UpdateHighlightParams defines parameters for UpdateHighlight.
+type UpdateHighlightParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
@@ -1077,6 +1283,18 @@ type GetGenerationContextParams struct {
 	MaxTokens *int32 `form:"max_tokens,omitempty" json:"max_tokens,omitempty"`
 }
 
+// CreateNoteParams defines parameters for CreateNote.
+type CreateNoteParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// GenerateOutputParams defines parameters for GenerateOutput.
+type GenerateOutputParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // SaveClientOutputParams defines parameters for SaveClientOutput.
 type SaveClientOutputParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -1107,8 +1325,26 @@ type CreateSourceParams struct {
 // CreateSourceMultipartBodyType defines model for CreateSourceMultipartBody.Type.
 type CreateSourceMultipartBodyType string
 
+// DeleteNoteParams defines parameters for DeleteNote.
+type DeleteNoteParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// UpdateNoteParams defines parameters for UpdateNote.
+type UpdateNoteParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // DeleteOutputParams defines parameters for DeleteOutput.
 type DeleteOutputParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// RegenerateOutputParams defines parameters for RegenerateOutput.
+type RegenerateOutputParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
@@ -1121,6 +1357,12 @@ type DeleteSourceParams struct {
 
 // UpdateSourceParams defines parameters for UpdateSource.
 type UpdateSourceParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// CreateHighlightParams defines parameters for CreateHighlight.
+type CreateHighlightParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
@@ -1152,6 +1394,12 @@ type SaveClientMessageJSONRequestBody = ClientMessageRequest
 // CreateConnectionJSONRequestBody defines body for CreateConnection for application/json ContentType.
 type CreateConnectionJSONRequestBody = CreateConnectionRequest
 
+// UpdateConnectionJSONRequestBody defines body for UpdateConnection for application/json ContentType.
+type UpdateConnectionJSONRequestBody = UpdateConnectionRequest
+
+// UpdateHighlightJSONRequestBody defines body for UpdateHighlight for application/json ContentType.
+type UpdateHighlightJSONRequestBody = UpdateHighlightRequest
+
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
 
@@ -1164,6 +1412,12 @@ type UpdateNotebookJSONRequestBody = UpdateNotebookRequest
 // CreateChatJSONRequestBody defines body for CreateChat for application/json ContentType.
 type CreateChatJSONRequestBody = CreateChatRequest
 
+// CreateNoteJSONRequestBody defines body for CreateNote for application/json ContentType.
+type CreateNoteJSONRequestBody = CreateNoteRequest
+
+// GenerateOutputJSONRequestBody defines body for GenerateOutput for application/json ContentType.
+type GenerateOutputJSONRequestBody = GenerateOutputRequest
+
 // SaveClientOutputJSONRequestBody defines body for SaveClientOutput for application/json ContentType.
 type SaveClientOutputJSONRequestBody = ClientOutputRequest
 
@@ -1173,11 +1427,159 @@ type RetrieveChunksJSONRequestBody = RetrieveRequest
 // CreateSourceMultipartRequestBody defines body for CreateSource for multipart/form-data ContentType.
 type CreateSourceMultipartRequestBody CreateSourceMultipartBody
 
+// UpdateNoteJSONRequestBody defines body for UpdateNote for application/json ContentType.
+type UpdateNoteJSONRequestBody = UpdateNoteRequest
+
+// RegenerateOutputJSONRequestBody defines body for RegenerateOutput for application/json ContentType.
+type RegenerateOutputJSONRequestBody = RegenerateOutputRequest
+
 // UpdateSourceJSONRequestBody defines body for UpdateSource for application/json ContentType.
 type UpdateSourceJSONRequestBody = UpdateSourceRequest
 
+// CreateHighlightJSONRequestBody defines body for CreateHighlight for application/json ContentType.
+type CreateHighlightJSONRequestBody = CreateHighlightRequest
+
 // SaveClientSummaryJSONRequestBody defines body for SaveClientSummary for application/json ContentType.
 type SaveClientSummaryJSONRequestBody = ClientSummaryRequest
+
+// Getter for additional properties for HighlightAnchor. Returns the specified
+// element and whether it was found
+func (a HighlightAnchor) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for HighlightAnchor
+func (a *HighlightAnchor) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for HighlightAnchor to handle AdditionalProperties
+func (a *HighlightAnchor) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["end"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.End)
+		if err != nil {
+			return fmt.Errorf("error reading 'end': %w", err)
+		}
+		delete(object, "end")
+	}
+
+	if raw, found := object["page"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Page)
+		if err != nil {
+			return fmt.Errorf("error reading 'page': %w", err)
+		}
+		delete(object, "page")
+	}
+
+	if raw, found := object["prefix"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Prefix)
+		if err != nil {
+			return fmt.Errorf("error reading 'prefix': %w", err)
+		}
+		delete(object, "prefix")
+	}
+
+	if raw, found := object["quote"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Quote)
+		if err != nil {
+			return fmt.Errorf("error reading 'quote': %w", err)
+		}
+		delete(object, "quote")
+	}
+
+	if raw, found := object["start"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Start)
+		if err != nil {
+			return fmt.Errorf("error reading 'start': %w", err)
+		}
+		delete(object, "start")
+	}
+
+	if raw, found := object["suffix"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Suffix)
+		if err != nil {
+			return fmt.Errorf("error reading 'suffix': %w", err)
+		}
+		delete(object, "suffix")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for HighlightAnchor to handle AdditionalProperties
+func (a HighlightAnchor) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.End != nil {
+		object["end"], err = runtime.JSONMarshal(a.End)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'end': %w", err)
+		}
+	}
+
+	object["page"], err = runtime.JSONMarshal(a.Page)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'page': %w", err)
+	}
+
+	if a.Prefix != nil {
+		object["prefix"], err = runtime.JSONMarshal(a.Prefix)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'prefix': %w", err)
+		}
+	}
+
+	object["quote"], err = runtime.JSONMarshal(a.Quote)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'quote': %w", err)
+	}
+
+	if a.Start != nil {
+		object["start"], err = runtime.JSONMarshal(a.Start)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'start': %w", err)
+		}
+	}
+
+	if a.Suffix != nil {
+		object["suffix"], err = runtime.JSONMarshal(a.Suffix)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'suffix': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1226,12 +1628,21 @@ type ServerInterface interface {
 	// DeleteConnection Delete a provider connection
 	// (DELETE /api/v1/connections/{id})
 	DeleteConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params DeleteConnectionParams)
+	// UpdateConnection Update a connection (default model)
+	// (PATCH /api/v1/connections/{id})
+	UpdateConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params UpdateConnectionParams)
 	// ListConnectionModels List models available on a connection
 	// (GET /api/v1/connections/{id}/models)
 	ListConnectionModels(w http.ResponseWriter, r *http.Request, id ConnectionID)
 	// TestConnection Test a connection by listing its models
 	// (POST /api/v1/connections/{id}/test)
 	TestConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params TestConnectionParams)
+	// DeleteHighlight Delete own highlight
+	// (DELETE /api/v1/highlights/{id})
+	DeleteHighlight(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteHighlightParams)
+	// UpdateHighlight Update own highlight
+	// (PATCH /api/v1/highlights/{id})
+	UpdateHighlight(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateHighlightParams)
 	// GetMe Get the signed-in user
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -1262,9 +1673,18 @@ type ServerInterface interface {
 	// GetGenerationContext Source text in sections for on-device generation (plan 6.1)
 	// (GET /api/v1/notebooks/{id}/generation-context)
 	GetGenerationContext(w http.ResponseWriter, r *http.Request, id NotebookID, params GetGenerationContextParams)
+	// ListNotes List notes in a notebook (newest updated first)
+	// (GET /api/v1/notebooks/{id}/notes)
+	ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID)
+	// CreateNote Create a note (requires edit_notes)
+	// (POST /api/v1/notebooks/{id}/notes)
+	CreateNote(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateNoteParams)
 	// ListOutputs List saved outputs in a notebook
 	// (GET /api/v1/notebooks/{id}/outputs)
 	ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID)
+	// GenerateOutput Generate an output server-side on the caller's connection
+	// (POST /api/v1/notebooks/{id}/outputs)
+	GenerateOutput(w http.ResponseWriter, r *http.Request, id NotebookID, params GenerateOutputParams)
 	// SaveClientOutput Save an output generated in the browser (plan 6.1)
 	// (POST /api/v1/notebooks/{id}/outputs/client)
 	SaveClientOutput(w http.ResponseWriter, r *http.Request, id NotebookID, params SaveClientOutputParams)
@@ -1277,9 +1697,18 @@ type ServerInterface interface {
 	// CreateSource Add a source (PDF upload, URL, pasted text, or YouTube link)
 	// (POST /api/v1/notebooks/{id}/sources)
 	CreateSource(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateSourceParams)
+	// DeleteNote Delete a note (requires edit_notes on its notebook)
+	// (DELETE /api/v1/notes/{id})
+	DeleteNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteNoteParams)
+	// UpdateNote Update a note (requires edit_notes on its notebook)
+	// (PATCH /api/v1/notes/{id})
+	UpdateNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateNoteParams)
 	// DeleteOutput Delete a saved output
 	// (DELETE /api/v1/outputs/{id})
 	DeleteOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteOutputParams)
+	// RegenerateOutput Regenerate an output as a new version, server-side
+	// (POST /api/v1/outputs/{id}/regenerate)
+	RegenerateOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RegenerateOutputParams)
 	// DeleteSource Delete a source, its chunks, blobs, and highlights
 	// (DELETE /api/v1/sources/{id})
 	DeleteSource(w http.ResponseWriter, r *http.Request, id SourceID, params DeleteSourceParams)
@@ -1292,6 +1721,15 @@ type ServerInterface interface {
 	// GetSourceContent Extracted text per page for the reader view
 	// (GET /api/v1/sources/{id}/content)
 	GetSourceContent(w http.ResponseWriter, r *http.Request, id SourceID)
+	// GetSourceFile Download the original uploaded source file
+	// (GET /api/v1/sources/{id}/file)
+	GetSourceFile(w http.ResponseWriter, r *http.Request, id SourceID)
+	// ListHighlights List the signed-in user's highlights on a source
+	// (GET /api/v1/sources/{id}/highlights)
+	ListHighlights(w http.ResponseWriter, r *http.Request, id SourceID)
+	// CreateHighlight Create a highlight (requires edit_notes on the notebook)
+	// (POST /api/v1/sources/{id}/highlights)
+	CreateHighlight(w http.ResponseWriter, r *http.Request, id SourceID, params CreateHighlightParams)
 	// SummarizeSource Enqueue a summary + key topics for a ready source
 	// (POST /api/v1/sources/{id}/summarize)
 	SummarizeSource(w http.ResponseWriter, r *http.Request, id SourceID, params SummarizeSourceParams)
@@ -1402,6 +1840,12 @@ func (_ Unimplemented) DeleteConnection(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// UpdateConnection Update a connection (default model)
+// (PATCH /api/v1/connections/{id})
+func (_ Unimplemented) UpdateConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params UpdateConnectionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListConnectionModels List models available on a connection
 // (GET /api/v1/connections/{id}/models)
 func (_ Unimplemented) ListConnectionModels(w http.ResponseWriter, r *http.Request, id ConnectionID) {
@@ -1411,6 +1855,18 @@ func (_ Unimplemented) ListConnectionModels(w http.ResponseWriter, r *http.Reque
 // TestConnection Test a connection by listing its models
 // (POST /api/v1/connections/{id}/test)
 func (_ Unimplemented) TestConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params TestConnectionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteHighlight Delete own highlight
+// (DELETE /api/v1/highlights/{id})
+func (_ Unimplemented) DeleteHighlight(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteHighlightParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateHighlight Update own highlight
+// (PATCH /api/v1/highlights/{id})
+func (_ Unimplemented) UpdateHighlight(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateHighlightParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1474,9 +1930,27 @@ func (_ Unimplemented) GetGenerationContext(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListNotes List notes in a notebook (newest updated first)
+// (GET /api/v1/notebooks/{id}/notes)
+func (_ Unimplemented) ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateNote Create a note (requires edit_notes)
+// (POST /api/v1/notebooks/{id}/notes)
+func (_ Unimplemented) CreateNote(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateNoteParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListOutputs List saved outputs in a notebook
 // (GET /api/v1/notebooks/{id}/outputs)
 func (_ Unimplemented) ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GenerateOutput Generate an output server-side on the caller's connection
+// (POST /api/v1/notebooks/{id}/outputs)
+func (_ Unimplemented) GenerateOutput(w http.ResponseWriter, r *http.Request, id NotebookID, params GenerateOutputParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1504,9 +1978,27 @@ func (_ Unimplemented) CreateSource(w http.ResponseWriter, r *http.Request, id N
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// DeleteNote Delete a note (requires edit_notes on its notebook)
+// (DELETE /api/v1/notes/{id})
+func (_ Unimplemented) DeleteNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteNoteParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateNote Update a note (requires edit_notes on its notebook)
+// (PATCH /api/v1/notes/{id})
+func (_ Unimplemented) UpdateNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateNoteParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // DeleteOutput Delete a saved output
 // (DELETE /api/v1/outputs/{id})
 func (_ Unimplemented) DeleteOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteOutputParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RegenerateOutput Regenerate an output as a new version, server-side
+// (POST /api/v1/outputs/{id}/regenerate)
+func (_ Unimplemented) RegenerateOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RegenerateOutputParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1531,6 +2023,24 @@ func (_ Unimplemented) UpdateSource(w http.ResponseWriter, r *http.Request, id S
 // GetSourceContent Extracted text per page for the reader view
 // (GET /api/v1/sources/{id}/content)
 func (_ Unimplemented) GetSourceContent(w http.ResponseWriter, r *http.Request, id SourceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSourceFile Download the original uploaded source file
+// (GET /api/v1/sources/{id}/file)
+func (_ Unimplemented) GetSourceFile(w http.ResponseWriter, r *http.Request, id SourceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListHighlights List the signed-in user's highlights on a source
+// (GET /api/v1/sources/{id}/highlights)
+func (_ Unimplemented) ListHighlights(w http.ResponseWriter, r *http.Request, id SourceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateHighlight Create a highlight (requires edit_notes on the notebook)
+// (POST /api/v1/sources/{id}/highlights)
+func (_ Unimplemented) CreateHighlight(w http.ResponseWriter, r *http.Request, id SourceID, params CreateHighlightParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2201,6 +2711,60 @@ func (siw *ServerInterfaceWrapper) DeleteConnection(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateConnection operation middleware
+func (siw *ServerInterfaceWrapper) UpdateConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ConnectionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateConnectionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateConnection(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListConnectionModels operation middleware
 func (siw *ServerInterfaceWrapper) ListConnectionModels(w http.ResponseWriter, r *http.Request) {
 
@@ -2272,6 +2836,114 @@ func (siw *ServerInterfaceWrapper) TestConnection(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.TestConnection(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteHighlight operation middleware
+func (siw *ServerInterfaceWrapper) DeleteHighlight(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteHighlightParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteHighlight(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateHighlight operation middleware
+func (siw *ServerInterfaceWrapper) UpdateHighlight(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateHighlightParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateHighlight(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2668,6 +3340,86 @@ func (siw *ServerInterfaceWrapper) GetGenerationContext(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ListNotes operation middleware
+func (siw *ServerInterfaceWrapper) ListNotes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotes(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateNote operation middleware
+func (siw *ServerInterfaceWrapper) CreateNote(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateNoteParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateNote(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOutputs operation middleware
 func (siw *ServerInterfaceWrapper) ListOutputs(w http.ResponseWriter, r *http.Request) {
 
@@ -2685,6 +3437,60 @@ func (siw *ServerInterfaceWrapper) ListOutputs(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListOutputs(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GenerateOutput operation middleware
+func (siw *ServerInterfaceWrapper) GenerateOutput(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GenerateOutputParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GenerateOutput(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2882,6 +3688,114 @@ func (siw *ServerInterfaceWrapper) CreateSource(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteNote operation middleware
+func (siw *ServerInterfaceWrapper) DeleteNote(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteNoteParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteNote(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateNote operation middleware
+func (siw *ServerInterfaceWrapper) UpdateNote(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateNoteParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateNote(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteOutput operation middleware
 func (siw *ServerInterfaceWrapper) DeleteOutput(w http.ResponseWriter, r *http.Request) {
 
@@ -2927,6 +3841,60 @@ func (siw *ServerInterfaceWrapper) DeleteOutput(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteOutput(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegenerateOutput operation middleware
+func (siw *ServerInterfaceWrapper) RegenerateOutput(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RegenerateOutputParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegenerateOutput(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3087,6 +4055,112 @@ func (siw *ServerInterfaceWrapper) GetSourceContent(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetSourceContent(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSourceFile operation middleware
+func (siw *ServerInterfaceWrapper) GetSourceFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSourceFile(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListHighlights operation middleware
+func (siw *ServerInterfaceWrapper) ListHighlights(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHighlights(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateHighlight operation middleware
+func (siw *ServerInterfaceWrapper) CreateHighlight(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateHighlightParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateHighlight(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3406,6 +4480,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/api/v1/connections/{id}", wrapper.DeleteConnection)
 	})
 	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/connections/{id}", wrapper.UpdateConnection)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/connections/{id}/test", wrapper.TestConnection)
 	})
 	r.Group(func(r chi.Router) {
@@ -3484,7 +4561,40 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/outputs", wrapper.ListOutputs)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/outputs", wrapper.GenerateOutput)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/outputs/{id}", wrapper.DeleteOutput)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/outputs/{id}/regenerate", wrapper.RegenerateOutput)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/notes", wrapper.ListNotes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/notes", wrapper.CreateNote)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/notes/{id}", wrapper.DeleteNote)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/notes/{id}", wrapper.UpdateNote)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/sources/{id}/highlights", wrapper.ListHighlights)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/sources/{id}/highlights", wrapper.CreateHighlight)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/highlights/{id}", wrapper.DeleteHighlight)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/highlights/{id}", wrapper.UpdateHighlight)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/sources/{id}/file", wrapper.GetSourceFile)
 	})
 
 	return r

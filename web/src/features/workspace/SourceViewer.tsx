@@ -479,12 +479,6 @@ export function SourceViewer({
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
             {source.title}
           </h2>
-          <span
-            title={t("workspace.onDeviceHint")}
-            className="hidden shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-secondary-foreground sm:inline"
-          >
-            {t("workspace.onDevice")}
-          </span>
           {mode === "pdf" ? (
             <>
               <Button

@@ -34,7 +34,6 @@ import {
 } from "@/lib/api/sources";
 import { summariseSourceOnDevice } from "@/features/ondevice/generate";
 import { useModelPaths } from "@/features/ondevice/useModelPath";
-import { mockSummaryFor } from "@/lib/api/clientGeneration";
 import type { ProviderConnection } from "@/lib/api/connections";
 import { forgetPdf } from "@/lib/pdfCache";
 import { cn } from "@/lib/utils";
@@ -111,7 +110,7 @@ export function SourcesPanel({
       if (
         data.some((s) => s.status === "queued" || s.status === "processing")
       ) {
-        return 2500;
+        return 2000;
       }
       const waiting = data.some(
         (s) =>
@@ -367,21 +366,6 @@ export function SourcesPanel({
                               ))}
                             </p>
                           ) : null}
-                        </div>
-                      ) : mockSummaryFor(source.id) ? (
-                        <div className="mt-2">
-                          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                            {t("workspace.summaryLabel")}{" "}
-                            <span
-                              title={t("workspace.onDeviceHint")}
-                              className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal text-secondary-foreground"
-                            >
-                              {t("workspace.onDevice")}
-                            </span>
-                          </p>
-                          <p className="mt-0.5 line-clamp-4 text-xs leading-relaxed text-muted-foreground">
-                            {mockSummaryFor(source.id)?.summary}
-                          </p>
                         </div>
                       ) : null}
                     </div>

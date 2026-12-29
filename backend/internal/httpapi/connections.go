@@ -34,6 +34,7 @@ type connectionService interface {
 	List(ctx context.Context, userID pgtype.UUID) ([]providers.ConnectionView, error)
 	Create(ctx context.Context, userID pgtype.UUID, in providers.CreateInput) (providers.ConnectionView, error)
 	Delete(ctx context.Context, userID, id pgtype.UUID) error
+	UpdateDefaultModel(ctx context.Context, userID, id pgtype.UUID, model string) (providers.ConnectionView, error)
 	TestConnection(ctx context.Context, userID, id pgtype.UUID) ([]providers.Model, error)
 	ListConnectionModels(ctx context.Context, userID, id pgtype.UUID) ([]providers.Model, error)
 	UsageToday(ctx context.Context, userID pgtype.UUID) (db.CountProviderCallsTodayRow, error)
@@ -251,6 +252,29 @@ func (s *Server) DeleteConnection(w http.ResponseWriter, r *http.Request, id Con
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// UpdateConnection implements PATCH /api/v1/connections/{id}
+// (default_model only; empty string clears it).
+func (s *Server) UpdateConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, _ UpdateConnectionParams) {
+	user, ok := s.requireConnections(w, r)
+	if !ok {
+		return
+	}
+	var req UpdateConnectionRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.DefaultModel == nil {
+		WriteBadRequest(w, r, "default_model is required (empty string clears it)")
+		return
+	}
+	view, err := s.connSvc.UpdateDefaultModel(r.Context(), user.ID, connectionUUID(id), *req.DefaultModel)
+	if err != nil {
+		s.writeProviderError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toAPIConnection(view))
 }
 
 // TestConnection implements POST /api/v1/connections/{id}/test.

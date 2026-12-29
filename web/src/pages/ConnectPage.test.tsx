@@ -78,6 +78,13 @@ describe("connect a model (F3)", () => {
         if (request.method === "DELETE") {
           return new Response(null, { status: 204 });
         }
+        if (request.method === "PATCH") {
+          return json({
+            ...base,
+            id: "00000000-0000-4000-8000-000000000001",
+            default_model: "free/model:free",
+          });
+        }
         created += 1;
         return json(
           {
@@ -122,15 +129,17 @@ describe("connect a model (F3)", () => {
     const posts = calls.filter(
       (c) => c.method === "POST" && c.url.endsWith("/api/v1/connections"),
     );
-    expect(posts).toHaveLength(2);
+    expect(posts).toHaveLength(1);
     expect(JSON.parse(posts[0]?.body ?? "{}")).toMatchObject({
       kind: "openrouter",
       api_key: "sk-or-test-key",
     });
-    expect(JSON.parse(posts[1]?.body ?? "{}")).toMatchObject({
+    const patches = calls.filter((c) => c.method === "PATCH");
+    expect(patches).toHaveLength(1);
+    expect(JSON.parse(patches[0]?.body ?? "{}")).toMatchObject({
       default_model: "free/model:free",
     });
-    expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
   });
 });
 

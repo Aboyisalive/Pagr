@@ -23,12 +23,13 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { generateOutputOnDevice } from "@/features/ondevice/generate";
 import { useModelPaths } from "@/features/ondevice/useModelPath";
-import { chatsQueryKey, type Citation } from "@/lib/api/chat";
+import type { Citation } from "@/lib/api/chat";
 import type { ProviderConnection } from "@/lib/api/connections";
 import {
   deleteOutput,
   generateOutput,
   listOutputs,
+  regenerateOutput,
   outputsQueryKey,
   type NotebookOutput,
   type OutputKind,
@@ -179,11 +180,6 @@ export function OutputsPanel({
         setActionError(t("workspace.outputGenerateFailed"));
       }
     } finally {
-      // The temporary generation chat was deleted server-side; make
-      // sure the chat panel never adopts it.
-      await queryClient.invalidateQueries({
-        queryKey: chatsQueryKey(notebookId),
-      });
       setGeneratingKind(undefined);
       setStreamingText("");
       abortRef.current = undefined;
@@ -200,6 +196,17 @@ export function OutputsPanel({
       });
     },
     onError: () => setActionError(t("workspace.outputDeleteFailed")),
+  });
+
+  const regenerateMutation = useMutation({
+    mutationFn: (id: string) => regenerateOutput(id, usable),
+    onSuccess: async (output) => {
+      await queryClient.invalidateQueries({
+        queryKey: outputsQueryKey(notebookId),
+      });
+      setOpenId(output.id);
+    },
+    onError: () => setActionError(t("workspace.outputGenerateFailed")),
   });
 
   const saveMutation = useMutation({
@@ -291,7 +298,25 @@ export function OutputsPanel({
             )}
           </p>
         </div>
-        <div className="pt-2">
+        <div className="flex flex-wrap gap-2 pt-2">
+          {usable ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              title={t("workspace.regenerateOutputHint")}
+              disabled={regenerateMutation.isPending}
+              aria-busy={regenerateMutation.isPending}
+              onClick={() => regenerateMutation.mutate(openOutput.id)}
+            >
+              {regenerateMutation.isPending ? (
+                <Loader2 aria-hidden="true" className="animate-spin" />
+              ) : (
+                <Sparkles aria-hidden="true" />
+              )}
+              {t("workspace.regenerateOutput")}
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="secondary"

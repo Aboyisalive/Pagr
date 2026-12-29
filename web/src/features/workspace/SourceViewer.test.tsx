@@ -59,11 +59,33 @@ function renderViewer(citationQuote?: string) {
 
 describe("source viewer (F6)", () => {
   beforeEach(() => {
-    localStorage.clear();
+    const highlights: Record<string, unknown>[] = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        json({
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url);
+        if (url.pathname.endsWith("/highlights")) {
+          if (request.method === "GET") return json({ items: highlights });
+          const body = (await request.json()) as Record<string, unknown>;
+          const hl = {
+            id: "hl-1",
+            source_id: source.id,
+            user_id: "user-1",
+            note: null,
+            created_at: "2026-12-29T00:00:00Z",
+            updated_at: "2026-12-29T00:00:00Z",
+            ...body,
+          };
+          highlights.push(hl);
+          return new Response(JSON.stringify(hl), {
+            status: 201,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (url.pathname.endsWith("/file")) {
+          return new Response(null, { status: 409 });
+        }
+        return json({
           source_id: source.id,
           page_count: 2,
           pages: [
@@ -73,8 +95,8 @@ describe("source viewer (F6)", () => {
             },
             { page: 2, text: "Entropy measures disorder." },
           ],
-        }),
-      ),
+        });
+      }),
     );
   });
   afterEach(() => vi.unstubAllGlobals());

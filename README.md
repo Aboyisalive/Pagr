@@ -23,11 +23,12 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
   Provider credentials are encrypted at rest (AES-256-GCM) and never
   returned to clients.
 
-> **Status: Phases 0–6 merged to `main`** (frontend merge `bf6d6cb`,
-> 2026-12-27). The backend (auth, notebooks, provider layer, ingestion,
-> hybrid retrieval, cited chat) and the full frontend (landing page, auth,
-> notebook home, Sources | Chat | Studio workspace, notes, highlights,
-> outputs, launch choice, on-device model) are built and tested. See
+> **Status: Phases 0–6 merged to `main`; Phase 7 (MVP finish) on
+> `feat/mvp-finish`.** Notes, highlights, source-file download, and
+> server-side output generation/regenerate are real backend endpoints
+> (no localStorage mocks), the guest entry is removed, and production
+> deployment (Compose + Caddy HTTPS, backup/restore) is in `deploy/`
+> and `docs/DEPLOY.md`. See
 > [Honest gaps](#honest-gaps) for what is not yet verified or wired, and
 > `docs/MVP_BUILD_PLAN.md` / `docs/SPEC.md` / `docs/FRONTEND_PLAN.md` for
 > the plans.
@@ -44,8 +45,13 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
 - **Cited chat** — hybrid retrieval (pgvector + full-text, RRF) over
   sub-chunk embeddings with large parent chunks kept for context; answers
   stream over SSE with citation chips that open the source viewer at the
-  exact passage. If the sources don't contain the answer, Pagr says so
-  instead of inventing one.
+  exact passage. Sources come first and are cross-checked against web
+  search (`[Wn]` web citations that link out, conflicts flagged
+  explicitly, sources stay primary); if the sources don't cover a
+  question, Pagr answers from the web instead of flat-refusing, clearly
+  labelled from-the-web. Only the question text is sent to the search
+  provider; `PAGR_WEB_CROSS_REFERENCE=false` turns this off for
+  sources-only chat.
 - **Source viewer + highlights** — PDF.js viewer; select text to
   Highlight, Ask, or Save to note. Highlights anchor by
   quote/prefix/suffix/page with whitespace/hyphen/Unicode-normalized
@@ -82,7 +88,7 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
 | Frontend | Vite, React, TypeScript (strict), React Router, TanStack Query, Zustand, Tailwind CSS, shadcn/ui-style components, PDF.js, TipTap, react-i18next, `@mlc-ai/web-llm` in a Web Worker, `vite-plugin-pwa` |
 | API contract | OpenAPI 3.1 (`api/openapi.yaml`), oapi-codegen (Go) + openapi-typescript/openapi-fetch (TS); mutations send `X-Pagr-CSRF` |
 | Storage | Local disk behind a `BlobStore` interface (S3-compatible later) |
-| Deploy | Docker Compose (Postgres, api, worker, sidecar, web); Caddy planned |
+| Deploy | Dev: Docker Compose. Prod: `deploy/docker-compose.prod.yml` — Caddy (HTTPS, static web, `/api` proxy), api, worker, sidecar, Postgres; see `docs/DEPLOY.md` |
 
 Brand tokens live in one place in the web app: background `#1A0508`,
 crimson `#C8102E`, off-white `#EDEAE6`, accent `#D9D5D2` (dark app surfaces
@@ -203,12 +209,6 @@ Built and tested is not the same as proven end-to-end. Current known gaps:
   OpenRouter/ChatGPT/Meta round-trip is still owed. The OpenRouter
   connection test hits the public `/models` endpoint, so it passes with a
   fake key; it should test an authenticated endpoint.
-- **Notes, highlights, and outputs have no backend endpoints yet** (tables
-  exist) — the frontend uses localStorage mocks shaped like the tables,
-  labelled "On this device"; they don't sync between devices.
-- **No source-file download endpoint** — the viewer probes
-  `/sources/{id}/file`, then an IndexedDB cache, then falls back to an
-  extracted-text reader.
 - **Unverified on real hardware/accounts:** on-device model
   download/generation on a phone, ChatGPT/OpenRouter OAuth round-trip,
   Meta key flow, local endpoint against a real Ollama, installed-PWA
@@ -217,24 +217,25 @@ Built and tested is not the same as proven end-to-end. Current known gaps:
 - **Collections, Downloaded, camera, and mic** are labelled "Soon" /
   empty states — camera + voice capture is planned as F10 (see Features);
   Downloaded waits on public notebooks, which don't exist yet.
-- The landing **"Start free" guest entry is temporary** for testing
-  (clearly marked in `web/src/lib/guest.ts`); it enters the app shell
-  without a backend session, so API-backed data shows load-failed states.
-  It will be reverted to sign-up before launch.
-- Regenerate-output endpoint (frontend plan 6.2) is still open; the button
-  is hidden until it lands. There is no backend PATCH for `default_model`
-  yet; the frontend works around it.
+- **Web cross-reference search is best-effort** — the default provider
+  is DuckDuckGo's no-key HTML endpoint, so markup changes or anti-bot
+  responses can make the web check unavailable (answers then degrade
+  honestly: sources-only, or general/unverified). Only the question
+  text is sent to DuckDuckGo. The on-device model path does not
+  web-check yet, and save-to-note does not carry web citations.
 - Full `docker compose up` has not been verified on every dev machine
   (some run podman without a compose provider and smoke-test services
-  individually).
+  individually). The production Caddy image builds and its config
+  validates, but a public-domain deploy with real ACME issuance still
+  needs the operator's domain.
 
 ## Roadmap
 
-Phases 0–6 (scaffold → DB → auth/notebooks → providers → sidecar/ingestion
-→ retrieval/cited chat → frontend/PWA) are merged. Next: backend endpoints
-for notes/highlights/outputs, real-provider and on-device verification,
-hardening, deployment, and `v0.1.0` — then post-MVP, starting with camera +
-voice capture. The full phased plan is in `docs/MVP_BUILD_PLAN.md`;
+Phases 0–6 are merged; Phase 7 (MVP finish: notes/highlights/outputs
+backends, security headers + rate limits, guest removal, production
+deploy) is on `feat/mvp-finish`. Next: real-provider and on-device
+verification, alpha/beta launch, and `v0.1.0` — then post-MVP, starting
+with camera + voice capture. The full phased plan is in `docs/MVP_BUILD_PLAN.md`;
 frontend build steps F1–F10 are in `docs/FRONTEND_PLAN.md`.
 
 ## Licence

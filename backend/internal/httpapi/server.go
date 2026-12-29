@@ -21,6 +21,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/ingest"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
+	"github.com/Aboyisalive/Pagr/backend/internal/websearch"
 )
 
 // DefaultRequestTimeout bounds a request when Options.RequestTimeout is 0.
@@ -98,6 +99,19 @@ type Options struct {
 	// similarity (PAGR_RETRIEVAL_MIN_SCORE; see chat.Relevant). 0 means
 	// the 0.02 default; negative disables the threshold.
 	RetrievalMinScore float64
+	// RateLimits bounds chat/generation/retrieve per client;
+	// zero means defaults (see security.go).
+	RateLimits RateLimitConfig
+	// WebCrossReference enables the Phase 5 web cross-reference in
+	// cited chat (PAGR_WEB_CROSS_REFERENCE, default true in config;
+	// main passes it through). False keeps sources-only chat with
+	// the deterministic below-threshold refusal. The zero value is
+	// off so tests opt in explicitly with a fake WebSearcher.
+	WebCrossReference bool
+	// WebSearcher runs web searches for cross-referencing; nil with
+	// WebCrossReference on means the default DuckDuckGo searcher.
+	// Tests inject a fake.
+	WebSearcher websearch.Searcher
 }
 
 // IngestEnqueuer queues ingestion jobs (ingest.Client in production).
@@ -133,6 +147,9 @@ type Server struct {
 	maxPDFBytes    int64
 	retriever      *retrieval.Service
 	retrievalMin   float64
+	webCrossRef    bool
+	webSearcher    websearch.Searcher
+	clientLimiter  *clientLimiter
 	// userResolver, when set, replaces requireUser for the OAuth
 	// handlers. Test seam only: handler tests stub the authenticated
 	// user/session so they can run without a database while the
@@ -199,6 +216,10 @@ func NewServer(opts Options) *Server {
 	} else if retrievalMin < 0 {
 		retrievalMin = 0 // threshold disabled
 	}
+	webSearcher := opts.WebSearcher
+	if opts.WebCrossReference && webSearcher == nil {
+		webSearcher = websearch.NewDuckDuckGo(nil)
+	}
 	return &Server{
 		logger:         logger,
 		db:             opts.DB,
@@ -221,6 +242,9 @@ func NewServer(opts Options) *Server {
 		maxPDFBytes:    opts.MaxPDFBytes,
 		retriever:      retriever,
 		retrievalMin:   retrievalMin,
+		webCrossRef:    opts.WebCrossReference,
+		webSearcher:    webSearcher,
+		clientLimiter:  newClientLimiter(opts.RateLimits),
 	}
 }
 
@@ -237,8 +261,10 @@ func (s *Server) Router() http.Handler {
 	r.Use(requestLogger(s.logger))
 	r.Use(panicRecovery(s.logger))
 	r.Use(requestTimeout(s.requestTimeout))
+	r.Use(s.securityHeaders)
 	r.Use(devCORS(s.dev, s.corsOrigin))
 	r.Use(s.csrfProtect)
+	r.Use(s.rateLimit)
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		WriteNotFound(w, req)
