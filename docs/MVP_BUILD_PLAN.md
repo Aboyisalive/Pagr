@@ -372,21 +372,23 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
 
 ### Phase 11: Launch choice, AI connection UI, and per-notebook instructions (L)
 
-- [ ] **Two-path launch screen** (shown after first sign-up, and at sign-in whenever the user has no working connection; reopenable from Settings; never blocks the app, with a "Decide later" link and a banner):
+- [x] **Two-path launch screen** (shown after first sign-up, and at sign-in whenever the user has no working connection; reopenable from Settings; never blocks the app, with a "Decide later" link and a banner):
   - Card 1: **"Use the model on this device."** Copy: runs on your phone or computer, no account, no cost, works offline after setup, simpler answers. Never use the words "local model". Shows the device check result (good, limited, unsupported) and disables the primary button when unsupported.
   - Card 2: **"Bring your own AI."** Copy: log in to get stronger answers. Three large buttons: **Continue with ChatGPT**, **Sign in with OpenRouter**, **Use Meta (Muse Spark)**. A "More options" disclosure for a personal API key and a custom or local endpoint.
   - Availability badges: ChatGPT shows "Coming soon" when its flag is off; Meta shows "Preview".
   - Copy deck and states are in `AI_INTEGRATION_PLAN.md` sections 2 and 10.
-- [ ] **Meta key screen:** short guide, paste field, Test button, masked storage, honest note about preview, region limits, and charges after free credits.
-- [ ] **ChatGPT button:** "Continue with ChatGPT" with approved branding, plain explanation ("Uses your ChatGPT plan. PAGR can't see your ChatGPT chats."), link to ChatGPT usage settings, Disconnect.
-- [ ] **OpenRouter button:** starts the PKCE flow, shows a notice on free models ("may keep or learn from what you send").
-- [ ] **Connections settings:** list (masked), set default, test, reconnect, remove.
-- [ ] **Consent card** the first time each provider is used, naming where the text goes.
-- [ ] **Model picker** in the chat composer and generation dialog (searchable, free badge, remembers the last choice per notebook). The on-device model appears as "This device".
-- [ ] **Usage meter** and friendly error actions: reconnect, add credits, wait, choose another model, switch connection (never an automatic switch).
-- [ ] **Per-notebook instructions:** settings panel (textarea, 2000 characters, examples). Applied to chat and generation prompts.
-- [ ] Notebook output language dropdown. `auto_summarize` user setting with a request-usage warning.
-- [ ] Tests: connection creation and masking, launch screen shows only when no working connection exists, ChatGPT button hidden or "Coming soon" per flag, instructions appear in the prompt.
+- [x] **Meta key screen:** short guide, paste field, Test button, masked storage, honest note about preview, region limits, and charges after free credits.
+- [x] **ChatGPT button:** "Continue with ChatGPT" with approved branding, plain explanation ("Uses your ChatGPT plan. PAGR can't see your ChatGPT chats."), link to ChatGPT usage settings, Disconnect.
+- [x] **OpenRouter button:** starts the PKCE flow, shows a notice on free models ("may keep or learn from what you send").
+- [x] **Connections settings:** list (masked), set default, test, reconnect, remove.
+- [x] **Consent card** the first time each provider is used, naming where the text goes.
+- [x] **Model picker** in the chat composer and generation dialog (searchable, free badge, remembers the last choice per notebook). The on-device model appears as "This device".
+- [x] **Usage meter** and friendly error actions: reconnect, add credits, wait, choose another model, switch connection (never an automatic switch).
+- [x] **Per-notebook instructions:** settings panel (textarea, 2000 characters, examples). Applied to chat and generation prompts.
+- [x] Notebook output language dropdown. `auto_summarize` user setting with a request-usage warning.
+- [x] Tests: connection creation and masking, launch screen shows only when no working connection exists, ChatGPT button hidden or "Coming soon" per flag, instructions appear in the prompt.
+
+> Status (2026-12-29, `feat/phase-11`, not merged): done — launch screen now runs the device check (good/limited/unsupported, primary button disabled when unsupported, "Set up (may be slow)" when limited) with three large BYO buttons (Continue with ChatGPT + Coming soon/Preview badge per flag, Sign in with OpenRouter, Use Meta (Muse Spark) + Preview) and a More options disclosure to Advanced; Connect page anchors (#meta/#advanced/#sign-in, Advanced auto-opens), Meta numbered guide, ChatGPT usage-settings link, connections list set-as-default + Default badge + reconnect (ChatGPT/OpenRouter/Meta/personal key) alongside masked/test/remove, one-time consent card per provider kind naming the destination before sign-in/key submit (persisted), shared searchable ModelPicker in chat composer and Studio generation (free badge, "This device", local endpoint, other connections, remembered per notebook), friendly provider-error actions in chat (reconnect/add credits/wait/choose another, never auto-switch) and switch/reconnect link on failed outputs, notebook Settings panel (instructions textarea 2000 + examples + count, output-language dropdown, saved via PATCH; instructions already applied to chat and generation prompts), `auto_summarize` exposed on `GET/PATCH /me` with a Connect-page toggle and request-usage warning. Verified: backend `go test ./...` on throwaway pgvector (295 test/subtest runs incl. Phase 11 auto_summarize round-trip + instructions in generation prompt), web lint (0 errors, 2 pre-existing warnings) / typecheck / 82 tests / build, live-stack screenshots desktop + mobile 360. Not verified: real ChatGPT/OpenRouter OAuth end to end and real Meta/personal keys (no keys/accounts available — flows are the Phase 3 server flows behind these buttons), on-device model setup/answers (Phase 11A), instructions visibly changing a real model's answers (mock/prompt-level only).
 
 **Acceptance:** a new user sees the two-path choice; connects ChatGPT (where enabled) or OpenRouter in two clicks, or sets up the on-device model; a technical user can add a key under More options; instructions visibly change answers.
 
