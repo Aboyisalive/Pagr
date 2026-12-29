@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Check,
@@ -27,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { generateOutputOnDevice } from "@/features/ondevice/generate";
 import { useModelPaths } from "@/features/ondevice/useModelPath";
+import { ModelPicker } from "@/features/workspace/ModelPicker";
 import type { Citation } from "@/lib/api/chat";
 import type { ProviderConnection } from "@/lib/api/connections";
 import {
@@ -140,7 +137,8 @@ function renderMarkdown(
   };
   lines.forEach((line, index) => {
     const trimmed = line.trim();
-    const item = /^[-*]\s+(.*)$/.exec(trimmed) ?? /^\d+[.)]\s+(.*)$/.exec(trimmed);
+    const item =
+      /^[-*]\s+(.*)$/.exec(trimmed) ?? /^\d+[.)]\s+(.*)$/.exec(trimmed);
     if (item) {
       list.push(item[1]);
       return;
@@ -258,7 +256,7 @@ export function OutputsPanel({
         : false,
   });
   const openOutput = outputs.data?.find((o) => o.id === openId);
-  const { active, browserEngine } = useModelPaths(usable);
+  const { active, browserEngine } = useModelPaths(usable, notebookId);
   const canGenerate = Boolean(active) && enabledSourceIds.length > 0;
   const invalidate = () =>
     queryClient.invalidateQueries({
@@ -390,8 +388,8 @@ export function OutputsPanel({
             </h3>
             <p className="text-[11px] text-muted-foreground">
               {kindMeta ? t(kindMeta.labelKey) : openOutput.kind} ·{" "}
-              {t("workspace.outputVersion", { version: openOutput.version })}{" "}
-              · {languageName(openOutput.language)} ·{" "}
+              {t("workspace.outputVersion", { version: openOutput.version })} ·{" "}
+              {languageName(openOutput.language)} ·{" "}
               {t("workspace.outputSources", {
                 count: openOutput.source_ids.length,
               })}
@@ -465,6 +463,14 @@ export function OutputsPanel({
                   {openOutput.error}
                 </p>
               ) : null}
+              <p className="text-sm">
+                <Link
+                  to="/app/connect"
+                  className="font-semibold underline underline-offset-4"
+                >
+                  {t("workspace.outputSwitchConnection")}
+                </Link>
+              </p>
             </div>
           ) : (
             <div className="space-y-3 text-[15px] leading-relaxed">
@@ -581,6 +587,7 @@ export function OutputsPanel({
         </p>
       ) : null}
 
+      <ModelPicker notebookId={notebookId} usable={usable} />
       <div className="mt-3 space-y-2 px-0.5">
         <div className="flex items-center gap-2">
           <label
@@ -672,7 +679,9 @@ export function OutputsPanel({
                   ) : (
                     <Sparkles aria-hidden="true" />
                   )}
-                  {busy ? t("workspace.outputQueueing") : t("workspace.generate")}
+                  {busy
+                    ? t("workspace.outputQueueing")
+                    : t("workspace.generate")}
                 </Button>
               )}
             </div>

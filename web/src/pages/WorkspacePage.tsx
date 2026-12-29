@@ -21,6 +21,7 @@ import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/features/workspace/ChatPanel";
 import { HighlightsPanel } from "@/features/workspace/HighlightsPanel";
+import { NotebookSettingsPanel } from "@/features/workspace/NotebookSettingsPanel";
 import { NotesPanel } from "@/features/workspace/NotesPanel";
 import { OutputsPanel } from "@/features/workspace/OutputsPanel";
 import {
@@ -48,7 +49,7 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
 
 type Tab = "sources" | "chat" | "notes" | "outputs";
-type RightView = "studio" | "notes" | "highlights";
+type RightView = "studio" | "notes" | "highlights" | "settings";
 
 const PANELS_KEY = "pagr.workspace.panels";
 
@@ -107,6 +108,7 @@ export function WorkspacePage() {
   const queryClient = useQueryClient();
   const selectedConnectionId = useUiStore((s) => s.selectedConnectionId);
   const selectedModel = useUiStore((s) => s.selectedModel);
+  const notebookChoice = useUiStore((s) => s.notebookModels[id]);
 
   const notebook = useQuery({
     queryKey: notebookQueryKey(id),
@@ -124,8 +126,8 @@ export function WorkspacePage() {
   });
 
   const usable = usableConnection(connections.data, {
-    connectionId: selectedConnectionId,
-    model: selectedModel,
+    connectionId: notebookChoice?.connectionId ?? selectedConnectionId,
+    model: notebookChoice?.model ?? selectedModel,
   });
   const enabledSourceIds = useMemo(
     () =>
@@ -390,13 +392,14 @@ export function WorkspacePage() {
                   <div
                     role="tablist"
                     aria-label={t("workspace.studio")}
-                    className="glass flex rounded-full p-1"
+                    className="glass flex min-w-0 flex-wrap rounded-3xl p-1"
                   >
                     {(
                       [
                         ["studio", t("workspace.studio")],
                         ["notes", t("workspace.notes")],
                         ["highlights", t("workspace.highlightsTab")],
+                        ["settings", t("workspace.notebookSettings")],
                       ] as [RightView, string][]
                     ).map(([value, label]) => (
                       <button
@@ -409,7 +412,7 @@ export function WorkspacePage() {
                           setTab(value === "notes" ? "notes" : "outputs");
                         }}
                         className={cn(
-                          "min-h-10 rounded-full px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "min-h-10 rounded-full px-2.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           rightView === value
                             ? "bg-primary text-primary-foreground"
                             : "text-muted-foreground hover:text-foreground",
@@ -429,7 +432,9 @@ export function WorkspacePage() {
                     <PanelRightClose aria-hidden="true" className="size-4" />
                   </button>
                 </div>
-                {rightView === "notes" ? (
+                {rightView === "settings" && notebook.data ? (
+                  <NotebookSettingsPanel notebook={notebook.data} />
+                ) : rightView === "notes" ? (
                   <NotesPanel notebookId={id} focusNoteId={focusNoteId} />
                 ) : rightView === "highlights" ? (
                   <HighlightsPanel
