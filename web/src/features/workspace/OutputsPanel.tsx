@@ -15,7 +15,7 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
@@ -36,16 +36,15 @@ import {
   type NotebookOutput,
   type OutputKind,
 } from "@/lib/api/outputs";
-import { LANGUAGES, languageCode, languageName } from "@/lib/languages";
+import { languageCode, languageName } from "@/lib/languages";
 import { cn } from "@/lib/utils";
 
 /**
  * Studio outputs (Phase 10). Connected-model generation queues a
  * server job (queued -> running -> ready/failed, polled here);
  * on-device generation streams in the browser and saves through
- * outputs/client. Language defaults to the notebook
- * output_language and can be overridden per generation, with an
- * optional focus. Sources are the notebook's enabled (selected)
+ * outputs/client. Language is the notebook output_language, set
+ * only in notebook Settings (left sidebar), with an optional focus. Sources are the notebook's enabled (selected)
  * sources. Several versions coexist; regenerate queues a new
  * version linked by title+kind, retry re-queues a failed row.
  */
@@ -232,17 +231,9 @@ export function OutputsPanel({
   const [actionError, setActionError] = useState<string | undefined>();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [selectedLanguage, setSelectedLanguage] = useState(() =>
-    languageCode(language),
-  );
+  const outputLanguage = languageCode(language);
   const [focus, setFocus] = useState("");
   const abortRef = useRef<AbortController | undefined>(undefined);
-
-  // Notebook default language follows the notebook; the user can
-  // still override per generation after that.
-  useEffect(() => {
-    setSelectedLanguage(languageCode(language));
-  }, [notebookId, language]);
 
   const outputs = useQuery({
     queryKey: outputsQueryKey(notebookId),
@@ -286,7 +277,7 @@ export function OutputsPanel({
               notebookId,
               kind,
               title,
-              language: selectedLanguage,
+              language: outputLanguage,
               focus: focus.trim() || undefined,
               sourceIds: enabledSourceIds,
               onToken: setStreamingText,
@@ -297,7 +288,7 @@ export function OutputsPanel({
             notebookId,
             kind,
             title,
-            language: selectedLanguage,
+            language: outputLanguage,
             focus: focus.trim() || undefined,
             sourceIds: enabledSourceIds,
             usable: usable as { connection: ProviderConnection; model: string },
@@ -589,28 +580,6 @@ export function OutputsPanel({
 
       <ModelPicker notebookId={notebookId} usable={usable} />
       <div className="mt-3 space-y-2 px-0.5">
-        <div className="flex items-center gap-2">
-          <label
-            htmlFor={`${ids}-language`}
-            className="shrink-0 text-xs font-semibold text-muted-foreground"
-          >
-            {t("workspace.outputLanguage")}
-          </label>
-          <select
-            id={`${ids}-language`}
-            value={selectedLanguage}
-            onChange={(e) =>
-              setSelectedLanguage(e.target.value as typeof selectedLanguage)
-            }
-            className="min-h-11 min-w-0 flex-1 rounded-full border border-input bg-background px-3 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {LANGUAGES.map((lang) => (
-              <option key={lang.code} value={lang.code}>
-                {lang.name}
-              </option>
-            ))}
-          </select>
-        </div>
         <div>
           <label
             htmlFor={`${ids}-focus`}

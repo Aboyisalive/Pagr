@@ -49,6 +49,7 @@ function renderPanel(
           notebookId="nb-1"
           enabledSourceIds={["s1"]}
           usable={usable}
+          language="yo"
           onShowSource={() => {}}
           pendingSelection={pendingSelection}
           onClearSelection={() => {}}
@@ -76,6 +77,7 @@ describe("chat panel (F4)", () => {
 
   it("streams a cited answer and renders citation chips", async () => {
     let sent = false;
+    let sentBody: Record<string, unknown> | undefined;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -102,6 +104,9 @@ describe("chat panel (F4)", () => {
         }
         if (url.endsWith("/messages") && method === "POST") {
           sent = true;
+          sentBody = JSON.parse(
+            input instanceof Request ? await input.text() : String(init?.body),
+          ) as Record<string, unknown>;
           return new Response(
             'event: token\ndata: {"text":"Spread it out [1]."}\n\n' +
               'event: citations\ndata: {"items":[{"n":1,"chunk_id":"c1","source_id":"s1","source_title":"Week 6 notes","quote":"Spread revision out.","page":12}]}\n\n' +
@@ -157,6 +162,9 @@ describe("chat panel (F4)", () => {
     const actor = userEvent.setup();
     renderPanel({ connection, model: "free/model:free" });
 
+    // No answer-language selector in the composer; the notebook
+    // output language (Settings) is what gets sent.
+    expect(screen.queryByLabelText("Answer language")).not.toBeInTheDocument();
     const composer = await screen.findByPlaceholderText(
       "Ask about your sources…",
     );
@@ -170,6 +178,7 @@ describe("chat panel (F4)", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByText("Spread revision out.")).toBeInTheDocument();
+    expect(sentBody).toMatchObject({ language: "yo" });
   });
 
   it("labels web-checked and from-web answers with clickable web citations", async () => {

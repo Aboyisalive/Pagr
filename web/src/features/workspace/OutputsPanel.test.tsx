@@ -163,7 +163,7 @@ describe("outputs panel (Phase 10 queued generation)", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => vi.unstubAllGlobals());
 
-  it("queues with language + focus, polls to ready, regenerates, copies", async () => {
+  it("queues in the notebook output language + focus, polls to ready, regenerates, copies", async () => {
     const { calls, bodies } = mockServer();
     const writeText = vi.fn(async () => {});
     Object.defineProperty(window.navigator, "clipboard", {
@@ -178,10 +178,12 @@ describe("outputs panel (Phase 10 queued generation)", () => {
       configurable: true,
     });
 
-    // Notebook default language is preselected; override to French.
-    const languageSelect = await screen.findByLabelText("Language");
-    expect(languageSelect).toHaveValue("yo");
-    await user.selectOptions(languageSelect, "fr");
+    // No per-generation language selector: output language is set
+    // only in notebook Settings, and generation uses that default.
+    expect(screen.queryByLabelText("Language")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Output language"),
+    ).not.toBeInTheDocument();
     await user.type(
       screen.getByLabelText("Focus (optional)"),
       "exam traps",
@@ -193,7 +195,7 @@ describe("outputs panel (Phase 10 queued generation)", () => {
     expect(await screen.findByText(/Summary body 1/)).toBeInTheDocument();
     expect(bodies[0]).toMatchObject({
       kind: "summary",
-      language: "fr",
+      language: "yo",
       focus: "exam traps",
       source_ids: ["s1"],
     });
