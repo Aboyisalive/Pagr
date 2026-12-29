@@ -1413,6 +1413,42 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/messages/{id}/save-as-note:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Assistant message ID.
+        schema: {type: string, format: uuid}
+    post:
+      operationId: saveMessageAsNote
+      summary: Save an assistant answer as a note (Phase 8)
+      description: >
+        Creates a note in the message's notebook containing the
+        answer's formatted text plus its citations as footnote
+        links (source citations link back to the notebook's sources,
+        web citations link out). Stores from_message_id. Only the
+        chat owner may save, and edit_notes is required; a foreign
+        or missing message is a 404, a non-assistant message a 400.
+      tags: [notes]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SaveMessageAsNoteRequest"}
+      responses:
+        "201":
+          description: Note created from the answer.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Note"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /api/v1/sources/{id}/highlights:
     parameters:
       - $ref: "#/components/parameters/SourceID"
@@ -2808,6 +2844,11 @@ components:
         items:
           type: array
           items: {$ref: "#/components/schemas/Note"}
+    SaveMessageAsNoteRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title: {type: string, maxLength: 200}
     HighlightAnchor:
       type: object
       additionalProperties: true

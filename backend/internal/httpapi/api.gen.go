@@ -938,6 +938,11 @@ type RetrievedChunk struct {
 	VectorRank *int32 `json:"vector_rank,omitempty"`
 }
 
+// SaveMessageAsNoteRequest defines model for SaveMessageAsNoteRequest.
+type SaveMessageAsNoteRequest struct {
+	Title *string `json:"title,omitempty"`
+}
+
 // SendMessageRequest defines model for SendMessageRequest.
 type SendMessageRequest struct {
 	// ConnectionId Provider connection to run on; omit for the caller's most-recently-used active connection.
@@ -1250,6 +1255,12 @@ type UpdateMeParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// SaveMessageAsNoteParams defines parameters for SaveMessageAsNote.
+type SaveMessageAsNoteParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // CreateNotebookParams defines parameters for CreateNotebook.
 type CreateNotebookParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -1402,6 +1413,9 @@ type UpdateHighlightJSONRequestBody = UpdateHighlightRequest
 
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
+
+// SaveMessageAsNoteJSONRequestBody defines body for SaveMessageAsNote for application/json ContentType.
+type SaveMessageAsNoteJSONRequestBody = SaveMessageAsNoteRequest
 
 // CreateNotebookJSONRequestBody defines body for CreateNotebook for application/json ContentType.
 type CreateNotebookJSONRequestBody = CreateNotebookRequest
@@ -1649,6 +1663,9 @@ type ServerInterface interface {
 	// UpdateMe Update the signed-in user's profile
 	// (PATCH /api/v1/me)
 	UpdateMe(w http.ResponseWriter, r *http.Request, params UpdateMeParams)
+	// SaveMessageAsNote Save an assistant answer as a note (Phase 8)
+	// (POST /api/v1/messages/{id}/save-as-note)
+	SaveMessageAsNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params SaveMessageAsNoteParams)
 	// ListNotebooks List notebooks the signed-in user can view
 	// (GET /api/v1/notebooks)
 	ListNotebooks(w http.ResponseWriter, r *http.Request)
@@ -1879,6 +1896,12 @@ func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
 // UpdateMe Update the signed-in user's profile
 // (PATCH /api/v1/me)
 func (_ Unimplemented) UpdateMe(w http.ResponseWriter, r *http.Request, params UpdateMeParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SaveMessageAsNote Save an assistant answer as a note (Phase 8)
+// (POST /api/v1/messages/{id}/save-as-note)
+func (_ Unimplemented) SaveMessageAsNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params SaveMessageAsNoteParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3003,6 +3026,60 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMe(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveMessageAsNote operation middleware
+func (siw *ServerInterfaceWrapper) SaveMessageAsNote(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SaveMessageAsNoteParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveMessageAsNote(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4580,6 +4657,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/notes/{id}", wrapper.UpdateNote)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/messages/{id}/save-as-note", wrapper.SaveMessageAsNote)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/sources/{id}/highlights", wrapper.ListHighlights)

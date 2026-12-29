@@ -161,6 +161,9 @@ func (s *Server) CreateNote(w http.ResponseWriter, r *http.Request, id NotebookI
 		s.internalError(w, r, "create note", err)
 		return
 	}
+	logNoteEvent(r, s, user.ID, notebookID, "note_created", map[string]any{
+		"note_id": row.ID.String(),
+	})
 	note, err := toAPINote(row)
 	if err != nil {
 		s.internalError(w, r, "encode note", err)
@@ -224,6 +227,11 @@ func (s *Server) UpdateNote(w http.ResponseWriter, r *http.Request, id openapi_t
 		s.internalError(w, r, "update note", err)
 		return
 	}
+	// note_edited is debounced by the client's 1s autosave: one
+	// PATCH per pause in typing, never one event per keystroke.
+	logNoteEvent(r, s, user.ID, row.NotebookID, "note_edited", map[string]any{
+		"note_id": row.ID.String(),
+	})
 	note, err := toAPINote(updated)
 	if err != nil {
 		s.internalError(w, r, "encode note", err)
