@@ -314,14 +314,16 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
 
 ### Phase 7: Sources and chat UI (L)
 
-- [ ] **Notebook workspace layout:** three regions: sources (left), chat (center), notes and outputs (right). On mobile, bottom tab bar switches between Sources, Chat, Notes, Outputs.
-- [ ] **Sources panel:** add source dialog (drag and drop PDF, URL field, paste text, YouTube link), list with status chips (queued, processing, ready, failed with error text and a retry or delete action), per-source checkbox toggle, "select all", per-source summary and key topics (expandable) with a "Generate summary" button. Poll or subscribe to status updates every 2s while any source is processing.
-- [ ] **Chat panel:** message list, composer, model badge, streaming render of tokens, **citation chips** `[n]` that open a source viewer scrolled to the cited passage with the passage visibly marked, stop-generation button, regenerate, copy, and "Save as note". Friendly inline errors with action buttons (for example "Connect a model" when no connection exists). **Answer-basis labelling:** web-checked answers, from-web answers, and general/unverified answers are labelled as such (persisted, so labels survive reload), and `[Wn]` web citation chips plus a web-sources list link out to the result URL.
-- [ ] **Source viewer:** a modal or side panel. PDFs render with PDF.js (text layer enabled). URL, text, and YouTube sources render as clean readable text from `/sources/{id}/content`.
-- [ ] First-run onboarding: empty states that guide the user (create notebook, add a source, connect a model).
+- [x] **Notebook workspace layout:** three regions: sources (left), chat (center), notes and outputs (right). On mobile, bottom tab bar switches between Sources, Chat, Notes, Outputs.
+- [x] **Sources panel:** add source dialog (drag and drop PDF, URL field, paste text, YouTube link), list with status chips (queued, processing, ready, failed with error text and a retry or delete action), per-source checkbox toggle, "select all", per-source summary and key topics (expandable) with a "Generate summary" button. Poll or subscribe to status updates every 2s while any source is processing.
+- [x] **Chat panel:** message list, composer, model badge, streaming render of tokens, **citation chips** `[n]` that open a source viewer scrolled to the cited passage with the passage visibly marked, stop-generation button, regenerate, copy, and "Save as note". Friendly inline errors with action buttons (for example "Connect a model" when no connection exists). **Answer-basis labelling:** web-checked answers, from-web answers, and general/unverified answers are labelled as such (persisted, so labels survive reload), and `[Wn]` web citation chips plus a web-sources list link out to the result URL.
+- [x] **Source viewer:** a modal or side panel. PDFs render with PDF.js (text layer enabled). URL, text, and YouTube sources render as clean readable text from `/sources/{id}/content`.
+- [x] First-run onboarding: empty states that guide the user (create notebook, add a source, connect a model).
 - [ ] Tests: Playwright flow for add source, wait for ready, ask a question (mock provider in the test environment), click a citation.
 
 **Acceptance:** a new user can sign up, create a notebook, add a PDF, connect a model, ask a question, and open a citation, all on a phone-size viewport.
+
+> Status (2026-12-29, `feat/mvp-finish`): verified — backend `go test ./...` on a throwaway pgvector DB and web lint/typecheck/tests/build pass; copy + regenerate added to chat, source polling is 2s. The Playwright flow above is **not** done (no Playwright in the repo yet); the mock-provider flow is covered by backend integration tests and Vitest instead. Real-provider keys were absent, so live provider chat remains unverified; no-connection states are honest.
 
 ### Phase 8: Notes (M)
 

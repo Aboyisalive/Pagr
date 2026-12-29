@@ -110,7 +110,7 @@ export function SourcesPanel({
       if (
         data.some((s) => s.status === "queued" || s.status === "processing")
       ) {
-        return 2500;
+        return 2000;
       }
       const waiting = data.some(
         (s) =>

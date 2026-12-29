@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowUp,
+  Check,
+  Copy,
+  RefreshCw,
   Loader2,
   NotebookPen,
   Quote,
@@ -138,6 +141,7 @@ function MessageView({
   messageId,
   onShowSource,
   onSaveToNote,
+  onRegenerate,
 }: {
   role: "user" | "assistant";
   content: string;
@@ -155,7 +159,12 @@ function MessageView({
     citations: Citation[];
     messageId?: string;
   }) => Promise<void>;
+  /** Resend the last question for a fresh answer (Phase 7). */
+  onRegenerate?: () => void;
 }) {
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
+    "idle",
+  );
   const [saveState, setSaveState] = useState<
     "idle" | "saving" | "saved" | "failed"
   >("idle");
@@ -210,8 +219,47 @@ function MessageView({
           {error}
         </p>
       ) : null}
-      {content && !pending && onSaveToNote ? (
-        <div className="mt-2.5 flex items-center gap-2">
+      {content && !pending ? (
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const done = () => setCopyState("copied");
+              const fail = () => setCopyState("failed");
+              if (navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(content).then(done, fail);
+              } else {
+                fail();
+              }
+            }}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:text-foreground"
+          >
+            {copyState === "copied" ? (
+              <Check aria-hidden="true" className="size-3.5" />
+            ) : (
+              <Copy aria-hidden="true" className="size-3.5" />
+            )}
+            {copyState === "copied"
+              ? t("workspace.copiedAnswer")
+              : t("workspace.copyAnswer")}
+          </button>
+          {onRegenerate ? (
+            <button
+              type="button"
+              onClick={onRegenerate}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:text-foreground"
+            >
+              <RefreshCw aria-hidden="true" className="size-3.5" />
+              {t("workspace.regenerateAnswer")}
+            </button>
+          ) : null}
+          {copyState === "failed" ? (
+            <span role="alert" className="text-xs text-destructive-text">
+              {t("workspace.copyAnswerFailed")}
+            </span>
+          ) : null}
+          {onSaveToNote ? (
+          <>
           <button
             type="button"
             disabled={saveState === "saving" || saveState === "saved"}
@@ -236,6 +284,8 @@ function MessageView({
             <span role="alert" className="text-xs text-destructive-text">
               {t("workspace.saveToNoteFailed")}
             </span>
+          ) : null}
+          </>
           ) : null}
         </div>
       ) : null}
@@ -373,6 +423,16 @@ export function ChatPanel({
   });
 
   const serverMessages: Message[] = messages.data ?? [];
+  const lastQuestion = [...serverMessages, ...local]
+    .filter((m) => m.role === "user" && m.content)
+    .at(-1)?.content;
+  const lastAssistantId = [...serverMessages, ...local]
+    .filter((m) => m.role === "assistant")
+    .at(-1)?.id;
+  const regenerate =
+    lastQuestion && canChat && !streaming
+      ? () => void send(lastQuestion)
+      : undefined;
   const isEmpty = serverMessages.length === 0 && local.length === 0;
 
   useEffect(() => {
@@ -593,6 +653,9 @@ export function ChatPanel({
                 messageId={message.id}
                 onShowSource={onShowSource}
                 onSaveToNote={onSaveToNote}
+                onRegenerate={
+                  message.id === lastAssistantId ? regenerate : undefined
+                }
               />
             ))}
             {local.map((message) => (
@@ -609,6 +672,11 @@ export function ChatPanel({
                 pending={message.pending}
                 onShowSource={onShowSource}
                 onSaveToNote={onSaveToNote}
+                onRegenerate={
+                  message.id === lastAssistantId && !message.pending
+                    ? regenerate
+                    : undefined
+                }
               />
             ))}
             <div ref={endRef} />
