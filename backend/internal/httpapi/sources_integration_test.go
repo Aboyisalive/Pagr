@@ -26,9 +26,13 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/httpapi"
 	"github.com/Aboyisalive/Pagr/backend/internal/ingest"
 	"github.com/Aboyisalive/Pagr/backend/internal/migrations"
+	"github.com/Aboyisalive/Pagr/backend/internal/outputs"
 )
 
-type fakeEnqueuer struct{ ingested, summarized []string }
+type fakeEnqueuer struct {
+	ingested, summarized []string
+	generated            []outputs.Args
+}
 
 func (f *fakeEnqueuer) EnqueueIngest(_ context.Context, id pgtype.UUID) error {
 	f.ingested = append(f.ingested, id.String())
@@ -52,6 +56,10 @@ func (failingBlobstore) Get(context.Context, string) (io.ReadCloser, error) {
 func (failingBlobstore) Delete(context.Context, string) error { return nil }
 func (f *fakeEnqueuer) EnqueueSummarize(_ context.Context, id, _ pgtype.UUID) error {
 	f.summarized = append(f.summarized, id.String())
+	return nil
+}
+func (f *fakeEnqueuer) EnqueueGenerateOutput(_ context.Context, args outputs.Args) error {
+	f.generated = append(f.generated, args)
 	return nil
 }
 

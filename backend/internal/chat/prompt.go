@@ -79,22 +79,6 @@ type PromptInput struct {
 	Question string
 }
 
-// LanguageName renders an output_language value for the prompt: known
-// codes become names, anything else passes through verbatim, empty
-// means English.
-func LanguageName(code string) string {
-	code = strings.TrimSpace(code)
-	if code == "" {
-		return "English"
-	}
-	for _, lang := range Languages {
-		if strings.EqualFold(code, lang.Code) {
-			return lang.Name
-		}
-	}
-	return code
-}
-
 // BuildPrompt returns the system prompt and the message list (budgeted
 // history + current question) for one chat turn. Four answer bases:
 //

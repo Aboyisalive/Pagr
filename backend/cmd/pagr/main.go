@@ -3,7 +3,7 @@
 // Command pagr is the single Pagr binary with serve, worker, and migrate
 // modes: config loading, goose + River migrations, the httpapi server
 // (health/readyz, auth, notebooks, sources, provider connections), and
-// the River worker (ingest + summarize jobs, Phase 4).
+// the River worker (ingest + summarize + generation jobs).
 package main
 
 import (
@@ -28,6 +28,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/httpapi"
 	"github.com/Aboyisalive/Pagr/backend/internal/ingest"
 	"github.com/Aboyisalive/Pagr/backend/internal/migrations"
+	"github.com/Aboyisalive/Pagr/backend/internal/outputs"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
 )
@@ -224,18 +225,25 @@ func worker(cfg *config.Config, logger *slog.Logger) error {
 		return fmt.Errorf("blob store: %w", err)
 	}
 	var resolver ingest.ProviderResolver
+	var genConnections outputs.Connections
 	if len(cfg.MasterKey) == providers.KeySize {
 		if ring, err := providers.NewSingleKeyCipher(cfg.MasterKey); err == nil {
-			resolver = ingest.ConnectionResolver{Svc: providers.NewConnectionService(queries, ring, providers.ConnectionOptions{
+			connSvc := providers.NewConnectionService(queries, ring, providers.ConnectionOptions{
 				MetaBaseURL:           cfg.MetaBaseURL,
 				Logger:                logger,
 				OpenRouterCallbackURL: cfg.OpenRouterCallbackURL,
 				ChatGPTEnabled:        cfg.ChatGPTSIWCEnabled,
 				ChatGPTCallbackURL:    cfg.ChatGPTCallbackURL,
 				ChatGPTHostID:         cfg.ChatGPTHostID,
-			})}
+			})
+			resolver = ingest.ConnectionResolver{Svc: connSvc}
+			genConnections = connSvc
 		}
 	}
+	// Phase 10 generation jobs run here, on the triggering user's
+	// connection. Without a master key the service still registers
+	// and fails jobs honestly with no_connection.
+	gen := &outputs.Service{Store: queries, Connections: genConnections, Logger: logger}
 	svc := &ingest.Service{
 		Store:    queries,
 		Blobs:    blobs,
@@ -244,7 +252,7 @@ func worker(cfg *config.Config, logger *slog.Logger) error {
 		Logger:   logger,
 	}
 	logger.Info("worker starting", "sidecar", cfg.SidecarURL)
-	return ingest.RunWorkers(ctx, pool, svc, logger)
+	return ingest.RunWorkers(ctx, pool, svc, gen, logger)
 }
 
 func migrate(cfg *config.Config, logger *slog.Logger) error {

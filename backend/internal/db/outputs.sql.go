@@ -11,42 +11,33 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createOutput = `-- name: CreateOutput :one
-
-INSERT INTO outputs (
-    notebook_id, created_by, kind, title, language, payload, source_ids,
-    model, version, status
-)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at
+const completeOutput = `-- name: CompleteOutput :one
+UPDATE outputs
+SET payload    = $2,
+    source_ids = $3,
+    model      = $4,
+    status     = 'ready',
+    error      = NULL,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id
 `
 
-type CreateOutputParams struct {
-	NotebookID pgtype.UUID   `json:"notebook_id"`
-	CreatedBy  pgtype.UUID   `json:"created_by"`
-	Kind       string        `json:"kind"`
-	Title      string        `json:"title"`
-	Language   string        `json:"language"`
-	Payload    []byte        `json:"payload"`
-	SourceIds  []pgtype.UUID `json:"source_ids"`
-	Model      pgtype.Text   `json:"model"`
-	Version    int32         `json:"version"`
-	Status     string        `json:"status"`
+type CompleteOutputParams struct {
+	ID        pgtype.UUID   `json:"id"`
+	Payload   []byte        `json:"payload"`
+	SourceIds []pgtype.UUID `json:"source_ids"`
+	Model     pgtype.Text   `json:"model"`
 }
 
-// SPDX-License-Identifier: AGPL-3.0-only
-func (q *Queries) CreateOutput(ctx context.Context, arg CreateOutputParams) (Output, error) {
-	row := q.db.QueryRow(ctx, createOutput,
-		arg.NotebookID,
-		arg.CreatedBy,
-		arg.Kind,
-		arg.Title,
-		arg.Language,
+// Worker success: persist the generated payload, model, and the
+// sources actually used, and mark ready in one write.
+func (q *Queries) CompleteOutput(ctx context.Context, arg CompleteOutputParams) (Output, error) {
+	row := q.db.QueryRow(ctx, completeOutput,
+		arg.ID,
 		arg.Payload,
 		arg.SourceIds,
 		arg.Model,
-		arg.Version,
-		arg.Status,
 	)
 	var i Output
 	err := row.Scan(
@@ -63,6 +54,74 @@ func (q *Queries) CreateOutput(ctx context.Context, arg CreateOutputParams) (Out
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Focus,
+		&i.Error,
+		&i.ConnectionID,
+	)
+	return i, err
+}
+
+const createOutput = `-- name: CreateOutput :one
+
+INSERT INTO outputs (
+    notebook_id, created_by, kind, title, language, payload, source_ids,
+    model, version, status, focus, error, connection_id
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id
+`
+
+type CreateOutputParams struct {
+	NotebookID   pgtype.UUID   `json:"notebook_id"`
+	CreatedBy    pgtype.UUID   `json:"created_by"`
+	Kind         string        `json:"kind"`
+	Title        string        `json:"title"`
+	Language     string        `json:"language"`
+	Payload      []byte        `json:"payload"`
+	SourceIds    []pgtype.UUID `json:"source_ids"`
+	Model        pgtype.Text   `json:"model"`
+	Version      int32         `json:"version"`
+	Status       string        `json:"status"`
+	Focus        string        `json:"focus"`
+	Error        pgtype.Text   `json:"error"`
+	ConnectionID pgtype.UUID   `json:"connection_id"`
+}
+
+// SPDX-License-Identifier: AGPL-3.0-only
+func (q *Queries) CreateOutput(ctx context.Context, arg CreateOutputParams) (Output, error) {
+	row := q.db.QueryRow(ctx, createOutput,
+		arg.NotebookID,
+		arg.CreatedBy,
+		arg.Kind,
+		arg.Title,
+		arg.Language,
+		arg.Payload,
+		arg.SourceIds,
+		arg.Model,
+		arg.Version,
+		arg.Status,
+		arg.Focus,
+		arg.Error,
+		arg.ConnectionID,
+	)
+	var i Output
+	err := row.Scan(
+		&i.ID,
+		&i.NotebookID,
+		&i.CreatedBy,
+		&i.Kind,
+		&i.Title,
+		&i.Language,
+		&i.Payload,
+		&i.SourceIds,
+		&i.Model,
+		&i.Version,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Focus,
+		&i.Error,
+		&i.ConnectionID,
 	)
 	return i, err
 }
@@ -77,7 +136,7 @@ func (q *Queries) DeleteOutput(ctx context.Context, id pgtype.UUID) error {
 }
 
 const getOutput = `-- name: GetOutput :one
-SELECT id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at FROM outputs WHERE id = $1
+SELECT id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id FROM outputs WHERE id = $1
 `
 
 func (q *Queries) GetOutput(ctx context.Context, id pgtype.UUID) (Output, error) {
@@ -97,12 +156,15 @@ func (q *Queries) GetOutput(ctx context.Context, id pgtype.UUID) (Output, error)
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Focus,
+		&i.Error,
+		&i.ConnectionID,
 	)
 	return i, err
 }
 
 const listOutputsByNotebook = `-- name: ListOutputsByNotebook :many
-SELECT id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at FROM outputs WHERE notebook_id = $1 ORDER BY created_at DESC
+SELECT id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id FROM outputs WHERE notebook_id = $1 ORDER BY created_at DESC, id DESC
 `
 
 func (q *Queries) ListOutputsByNotebook(ctx context.Context, notebookID pgtype.UUID) ([]Output, error) {
@@ -128,6 +190,9 @@ func (q *Queries) ListOutputsByNotebook(ctx context.Context, notebookID pgtype.U
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Focus,
+			&i.Error,
+			&i.ConnectionID,
 		); err != nil {
 			return nil, err
 		}
@@ -142,20 +207,117 @@ func (q *Queries) ListOutputsByNotebook(ctx context.Context, notebookID pgtype.U
 const maxOutputVersion = `-- name: MaxOutputVersion :one
 SELECT COALESCE(MAX(version), 0)::int AS max_version
 FROM outputs
-WHERE notebook_id = $1 AND kind = $2
+WHERE notebook_id = $1 AND kind = $2 AND title = $3
 `
 
 type MaxOutputVersionParams struct {
 	NotebookID pgtype.UUID `json:"notebook_id"`
 	Kind       string      `json:"kind"`
+	Title      string      `json:"title"`
 }
 
-// Next version for a kind in a notebook (versions coexist, plan F7).
+// Next version for a title+kind in a notebook: regenerate creates a
+// new version linked by title and kind, versions coexist (Phase 10).
 func (q *Queries) MaxOutputVersion(ctx context.Context, arg MaxOutputVersionParams) (int32, error) {
-	row := q.db.QueryRow(ctx, maxOutputVersion, arg.NotebookID, arg.Kind)
+	row := q.db.QueryRow(ctx, maxOutputVersion, arg.NotebookID, arg.Kind, arg.Title)
 	var max_version int32
 	err := row.Scan(&max_version)
 	return max_version, err
+}
+
+const requeueOutput = `-- name: RequeueOutput :one
+UPDATE outputs
+SET status        = 'queued',
+    error         = NULL,
+    connection_id = $2,
+    model         = $3,
+    language      = $4,
+    focus         = $5,
+    updated_at    = now()
+WHERE id = $1
+RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id
+`
+
+type RequeueOutputParams struct {
+	ID           pgtype.UUID `json:"id"`
+	ConnectionID pgtype.UUID `json:"connection_id"`
+	Model        pgtype.Text `json:"model"`
+	Language     string      `json:"language"`
+	Focus        string      `json:"focus"`
+}
+
+// Retry of a failed output: back to queued on (possibly) a new
+// connection/model, error cleared. Only failed rows requeue; the
+// handler checks status first for the 409.
+func (q *Queries) RequeueOutput(ctx context.Context, arg RequeueOutputParams) (Output, error) {
+	row := q.db.QueryRow(ctx, requeueOutput,
+		arg.ID,
+		arg.ConnectionID,
+		arg.Model,
+		arg.Language,
+		arg.Focus,
+	)
+	var i Output
+	err := row.Scan(
+		&i.ID,
+		&i.NotebookID,
+		&i.CreatedBy,
+		&i.Kind,
+		&i.Title,
+		&i.Language,
+		&i.Payload,
+		&i.SourceIds,
+		&i.Model,
+		&i.Version,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Focus,
+		&i.Error,
+		&i.ConnectionID,
+	)
+	return i, err
+}
+
+const setOutputStatus = `-- name: SetOutputStatus :one
+UPDATE outputs
+SET status     = $2,
+    error      = $3,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id
+`
+
+type SetOutputStatusParams struct {
+	ID     pgtype.UUID `json:"id"`
+	Status string      `json:"status"`
+	Error  pgtype.Text `json:"error"`
+}
+
+// Worker status transitions (queued/running/failed) with the last
+// error for the UI; error is cleared by passing NULL.
+func (q *Queries) SetOutputStatus(ctx context.Context, arg SetOutputStatusParams) (Output, error) {
+	row := q.db.QueryRow(ctx, setOutputStatus, arg.ID, arg.Status, arg.Error)
+	var i Output
+	err := row.Scan(
+		&i.ID,
+		&i.NotebookID,
+		&i.CreatedBy,
+		&i.Kind,
+		&i.Title,
+		&i.Language,
+		&i.Payload,
+		&i.SourceIds,
+		&i.Model,
+		&i.Version,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Focus,
+		&i.Error,
+		&i.ConnectionID,
+	)
+	return i, err
 }
 
 const updateOutput = `-- name: UpdateOutput :one
@@ -169,7 +331,7 @@ SET title      = $2,
     status     = $8,
     updated_at = now()
 WHERE id = $1
-RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at
+RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id
 `
 
 type UpdateOutputParams struct {
@@ -209,6 +371,9 @@ func (q *Queries) UpdateOutput(ctx context.Context, arg UpdateOutputParams) (Out
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Focus,
+		&i.Error,
+		&i.ConnectionID,
 	)
 	return i, err
 }

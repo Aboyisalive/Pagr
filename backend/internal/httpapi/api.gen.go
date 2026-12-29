@@ -549,8 +549,11 @@ type ClientMessageResponse struct {
 
 // ClientOutputRequest defines model for ClientOutputRequest.
 type ClientOutputRequest struct {
-	Kind     ClientOutputRequestKind `json:"kind"`
-	Language *string                 `json:"language,omitempty"`
+	Focus *string                 `json:"focus,omitempty"`
+	Kind  ClientOutputRequestKind `json:"kind"`
+
+	// Language Launch language code or name; defaults to the notebook output_language.
+	Language *string `json:"language,omitempty"`
 
 	// Model On-device or local-endpoint model id that produced the output.
 	Model     *string               `json:"model,omitempty"`
@@ -635,11 +638,14 @@ type CreateNotebookRequestAccessMode string
 // GenerateOutputRequest defines model for GenerateOutputRequest.
 type GenerateOutputRequest struct {
 	ConnectionId *openapi_types.UUID       `json:"connection_id,omitempty"`
+	Focus        *string                   `json:"focus,omitempty"`
 	Kind         GenerateOutputRequestKind `json:"kind"`
-	Language     *string                   `json:"language,omitempty"`
-	Model        *string                   `json:"model,omitempty"`
-	SourceIds    *[]openapi_types.UUID     `json:"source_ids,omitempty"`
-	Title        *string                   `json:"title,omitempty"`
+
+	// Language Launch language code or name (en, fr, es, pt, de, ar, hi, zh, yo, ig, ha); omit for the notebook output_language.
+	Language  *string               `json:"language,omitempty"`
+	Model     *string               `json:"model,omitempty"`
+	SourceIds *[]openapi_types.UUID `json:"source_ids,omitempty"`
+	Title     *string               `json:"title,omitempty"`
 }
 
 // GenerateOutputRequestKind defines model for GenerateOutputRequest.Kind.
@@ -793,7 +799,11 @@ type NotebookListResponse struct {
 
 // NotebookOutput defines model for NotebookOutput.
 type NotebookOutput struct {
-	CreatedAt  time.Time            `json:"created_at"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Error Last generation failure, set while failed (or retrying).
+	Error      *string              `json:"error,omitempty"`
+	Focus      string               `json:"focus"`
 	Id         openapi_types.UUID   `json:"id"`
 	Kind       NotebookOutputKind   `json:"kind"`
 	Language   string               `json:"language"`
@@ -820,6 +830,7 @@ type NotebookOutputListResponse struct {
 
 // OutputPayload defines model for OutputPayload.
 type OutputPayload struct {
+	// Body Markdown with [n] citation markers; empty while queued/running/failed.
 	Body      string      `json:"body"`
 	Citations *[]Citation `json:"citations,omitempty"`
 }
@@ -878,7 +889,11 @@ type ProviderModelListResponse struct {
 // RegenerateOutputRequest defines model for RegenerateOutputRequest.
 type RegenerateOutputRequest struct {
 	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
-	Model        *string             `json:"model,omitempty"`
+	Focus        *string             `json:"focus,omitempty"`
+
+	// Language Language override; omit to keep the output's language.
+	Language *string `json:"language,omitempty"`
+	Model    *string `json:"model,omitempty"`
 }
 
 // RetrieveRequest defines model for RetrieveRequest.
@@ -948,6 +963,9 @@ type SendMessageRequest struct {
 	// ConnectionId Provider connection to run on; omit for the caller's most-recently-used active connection.
 	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
 	Content      string              `json:"content"`
+
+	// Language Answer language override (launch code or name); omit for the notebook output_language.
+	Language *string `json:"language,omitempty"`
 
 	// Model Model override; omit for the connection's default_model.
 	Model *string `json:"model,omitempty"`
@@ -1360,6 +1378,12 @@ type RegenerateOutputParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// RetryOutputParams defines parameters for RetryOutput.
+type RetryOutputParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // DeleteSourceParams defines parameters for DeleteSource.
 type DeleteSourceParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -1446,6 +1470,9 @@ type UpdateNoteJSONRequestBody = UpdateNoteRequest
 
 // RegenerateOutputJSONRequestBody defines body for RegenerateOutput for application/json ContentType.
 type RegenerateOutputJSONRequestBody = RegenerateOutputRequest
+
+// RetryOutputJSONRequestBody defines body for RetryOutput for application/json ContentType.
+type RetryOutputJSONRequestBody = RegenerateOutputRequest
 
 // UpdateSourceJSONRequestBody defines body for UpdateSource for application/json ContentType.
 type UpdateSourceJSONRequestBody = UpdateSourceRequest
@@ -1563,7 +1590,7 @@ type ServerInterface interface {
 	// ListOutputs List saved outputs in a notebook
 	// (GET /api/v1/notebooks/{id}/outputs)
 	ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID)
-	// GenerateOutput Generate an output server-side on the caller's connection
+	// GenerateOutput Queue output generation on the caller's connection
 	// (POST /api/v1/notebooks/{id}/outputs)
 	GenerateOutput(w http.ResponseWriter, r *http.Request, id NotebookID, params GenerateOutputParams)
 	// SaveClientOutput Save an output generated in the browser (plan 6.1)
@@ -1590,6 +1617,9 @@ type ServerInterface interface {
 	// RegenerateOutput Regenerate an output as a new version, server-side
 	// (POST /api/v1/outputs/{id}/regenerate)
 	RegenerateOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RegenerateOutputParams)
+	// RetryOutput Retry a failed output generation
+	// (POST /api/v1/outputs/{id}/retry)
+	RetryOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RetryOutputParams)
 	// DeleteSource Delete a source, its chunks, blobs, and highlights
 	// (DELETE /api/v1/sources/{id})
 	DeleteSource(w http.ResponseWriter, r *http.Request, id SourceID, params DeleteSourceParams)
@@ -1841,7 +1871,7 @@ func (_ Unimplemented) ListOutputs(w http.ResponseWriter, r *http.Request, id No
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// GenerateOutput Generate an output server-side on the caller's connection
+// GenerateOutput Queue output generation on the caller's connection
 // (POST /api/v1/notebooks/{id}/outputs)
 func (_ Unimplemented) GenerateOutput(w http.ResponseWriter, r *http.Request, id NotebookID, params GenerateOutputParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -1892,6 +1922,12 @@ func (_ Unimplemented) DeleteOutput(w http.ResponseWriter, r *http.Request, id o
 // RegenerateOutput Regenerate an output as a new version, server-side
 // (POST /api/v1/outputs/{id}/regenerate)
 func (_ Unimplemented) RegenerateOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RegenerateOutputParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RetryOutput Retry a failed output generation
+// (POST /api/v1/outputs/{id}/retry)
+func (_ Unimplemented) RetryOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RetryOutputParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3877,6 +3913,60 @@ func (siw *ServerInterfaceWrapper) RegenerateOutput(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// RetryOutput operation middleware
+func (siw *ServerInterfaceWrapper) RetryOutput(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RetryOutputParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryOutput(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteSource operation middleware
 func (siw *ServerInterfaceWrapper) DeleteSource(w http.ResponseWriter, r *http.Request) {
 
@@ -4541,6 +4631,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/outputs/{id}/regenerate", wrapper.RegenerateOutput)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/outputs/{id}/retry", wrapper.RetryOutput)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/notes", wrapper.ListNotes)

@@ -19,6 +19,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/blobstore"
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
 	"github.com/Aboyisalive/Pagr/backend/internal/ingest"
+	"github.com/Aboyisalive/Pagr/backend/internal/outputs"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
 	"github.com/Aboyisalive/Pagr/backend/internal/websearch"
@@ -121,6 +122,8 @@ type IngestEnqueuer interface {
 	ingest.Enqueuer
 	EnqueueIngest(ctx context.Context, sourceID pgtype.UUID) error
 	EnqueueIngestTx(ctx context.Context, tx pgx.Tx, sourceID pgtype.UUID) error
+	// EnqueueGenerateOutput queues a Phase 10 generation job.
+	EnqueueGenerateOutput(ctx context.Context, args outputs.Args) error
 }
 
 // Server is the HTTP API server: middleware, health probes, and (via the

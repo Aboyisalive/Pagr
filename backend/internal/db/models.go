@@ -126,19 +126,22 @@ type NotebookAccess struct {
 }
 
 type Output struct {
-	ID         pgtype.UUID        `json:"id"`
-	NotebookID pgtype.UUID        `json:"notebook_id"`
-	CreatedBy  pgtype.UUID        `json:"created_by"`
-	Kind       string             `json:"kind"`
-	Title      string             `json:"title"`
-	Language   string             `json:"language"`
-	Payload    []byte             `json:"payload"`
-	SourceIds  []pgtype.UUID      `json:"source_ids"`
-	Model      pgtype.Text        `json:"model"`
-	Version    int32              `json:"version"`
-	Status     string             `json:"status"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	ID           pgtype.UUID        `json:"id"`
+	NotebookID   pgtype.UUID        `json:"notebook_id"`
+	CreatedBy    pgtype.UUID        `json:"created_by"`
+	Kind         string             `json:"kind"`
+	Title        string             `json:"title"`
+	Language     string             `json:"language"`
+	Payload      []byte             `json:"payload"`
+	SourceIds    []pgtype.UUID      `json:"source_ids"`
+	Model        pgtype.Text        `json:"model"`
+	Version      int32              `json:"version"`
+	Status       string             `json:"status"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	Focus        string             `json:"focus"`
+	Error        pgtype.Text        `json:"error"`
+	ConnectionID pgtype.UUID        `json:"connection_id"`
 }
 
 type ProviderConnection struct {

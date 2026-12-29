@@ -1238,14 +1238,20 @@ paths:
           $ref: "#/components/responses/NotFound"
     post:
       operationId: generateOutput
-      summary: Generate an output server-side on the caller's connection
-      description: >-
-        Builds cited context from ready/enabled sources, calls the
+      summary: Queue output generation on the caller's connection
+      description: >
+        Validates kind/language/focus, selected sources, and the
         caller's provider connection (explicit connection_id/model or
-        most-recently-used active connection + its default_model),
-        and persists a new version. No usable connection/model is a
-        422 problem (no_connection/no_model); nothing is persisted
-        then. Requires the generate role. Rate limited per user.
+        most-recently-used active connection + its default_model)
+        before enqueueing a River GenerateOutput job; the job builds
+        cited context (full text for small notebooks, map-reduce per
+        source otherwise) and persists the result as a new version.
+        Language defaults to the notebook output_language. No usable
+        connection/model or no ready sources is a 422 problem
+        (no_connection/no_model/no_ready_sources) and nothing is
+        persisted then. Poll the outputs list for
+        queued/running/ready/failed. Requires the generate role
+        (owner/member). Rate limited per user.
       tags: [generation]
       parameters:
         - $ref: "#/components/parameters/CSRFHeader"
@@ -1256,18 +1262,18 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/GenerateOutputRequest"}
       responses:
-        "201":
-          description: The generated output.
+        "202":
+          description: The queued output; generation runs in the background.
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/NotebookOutput"}
+              schema:
+                $ref: "#/components/schemas/NotebookOutput"
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
-        "502": {$ref: "#/components/responses/BadGateway"}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /api/v1/outputs/{id}:
     parameters:
@@ -1307,11 +1313,11 @@ paths:
     post:
       operationId: regenerateOutput
       summary: Regenerate an output as a new version, server-side
-      description: >-
-        Re-runs generation for the output's kind/title/language/
-        source_ids (connection_id/model may be overridden) and
-        persists a new version; the original is kept. Requires the
-        generate role. Rate limited per user.
+      description: >
+        Queues generation for the output's kind/title/source_ids
+        (language/focus/connection_id/model may be overridden) as a
+        new version linked by title and kind; the original is kept.
+        Requires the generate role. Rate limited per user.
       tags: [generation]
       parameters:
         - $ref: "#/components/parameters/CSRFHeader"
@@ -1322,8 +1328,8 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/RegenerateOutputRequest"}
       responses:
-        "201":
-          description: The regenerated output (new version).
+        "202":
+          description: The queued new version.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/NotebookOutput"}
@@ -1333,7 +1339,45 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
-        "502": {$ref: "#/components/responses/BadGateway"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /api/v1/outputs/{id}/retry:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Output ID.
+        schema: {type: string, format: uuid}
+    post:
+      operationId: retryOutput
+      summary: Retry a failed output generation
+      description: >
+        Re-queues a failed output on the caller's connection
+        (connection_id/model may be overridden); the same row goes
+        back to queued with its error cleared. Only failed outputs
+        can retry (409 otherwise). Requires the generate role.
+      tags: [generation]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RegenerateOutputRequest"}
+      responses:
+        "202":
+          description: The re-queued output.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NotebookOutput"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /api/v1/notebooks/{id}/notes:
     parameters:
       - $ref: "#/components/parameters/NotebookID"
@@ -2541,6 +2585,12 @@ components:
           type: string
           maxLength: 200
           description: Model override; omit for the connection's default_model.
+        language:
+          type: string
+          maxLength: 35
+          description: >-
+            Answer language override (launch code or name); omit for
+            the notebook output_language.
         selection:
           $ref: "#/components/schemas/RetrieveSelection"
     ClientCitation:
@@ -2685,11 +2735,11 @@ components:
       properties:
         body:
           type: string
-          minLength: 1
           maxLength: 100000
+          description: Markdown with [n] citation markers; empty while queued/running/failed.
         citations:
           type: array
-          maxItems: 64
+          maxItems: 512
           items:
             $ref: "#/components/schemas/Citation"
     ClientOutputRequest:
@@ -2714,6 +2764,10 @@ components:
         language:
           type: string
           maxLength: 35
+          description: Launch language code or name; defaults to the notebook output_language.
+        focus:
+          type: string
+          maxLength: 500
         payload:
           $ref: "#/components/schemas/OutputPayload"
         source_ids:
@@ -2735,6 +2789,7 @@ components:
         - kind
         - title
         - language
+        - focus
         - payload
         - source_ids
         - version
@@ -2759,6 +2814,12 @@ components:
           type: string
         language:
           type: string
+        focus:
+          type: string
+        error:
+          type: string
+          nullable: true
+          description: Last generation failure, set while failed (or retrying).
         payload:
           $ref: "#/components/schemas/OutputPayload"
         source_ids:
@@ -2932,7 +2993,13 @@ components:
           type: string
           enum: [summary, study_guide, faq, briefing]
         title: {type: string, maxLength: 200}
-        language: {type: string, maxLength: 35}
+        language:
+          type: string
+          maxLength: 35
+          description: >-
+            Launch language code or name (en, fr, es, pt, de, ar, hi,
+            zh, yo, ig, ha); omit for the notebook output_language.
+        focus: {type: string, maxLength: 500}
         source_ids:
           type: array
           maxItems: 100
@@ -2943,5 +3010,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        language:
+          type: string
+          maxLength: 35
+          description: Language override; omit to keep the output's language.
+        focus: {type: string, maxLength: 500}
         connection_id: {type: string, format: uuid}
         model: {type: string, maxLength: 200}

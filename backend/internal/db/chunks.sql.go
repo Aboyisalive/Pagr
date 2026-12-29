@@ -11,6 +11,33 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countGenerationChunks = `-- name: CountGenerationChunks :one
+SELECT COUNT(*)::int AS chunk_count
+FROM chunks c
+JOIN sources s ON s.id = c.source_id
+WHERE s.notebook_id = $1
+  AND s.enabled
+  AND s.status = 'ready'
+  AND btrim(c.text) <> ''
+  AND (COALESCE(cardinality($2::uuid[]), 0) = 0
+       OR c.source_id = ANY($2::uuid[]))
+`
+
+type CountGenerationChunksParams struct {
+	NotebookID pgtype.UUID   `json:"notebook_id"`
+	SourceIds  []pgtype.UUID `json:"source_ids"`
+}
+
+// Phase 10 pre-enqueue validation: generation needs at least one
+// non-blank chunk in ready, enabled sources (empty source_ids means
+// every such source) before a queued row is persisted.
+func (q *Queries) CountGenerationChunks(ctx context.Context, arg CountGenerationChunksParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countGenerationChunks, arg.NotebookID, arg.SourceIds)
+	var chunk_count int32
+	err := row.Scan(&chunk_count)
+	return chunk_count, err
+}
+
 const createChunk = `-- name: CreateChunk :one
 
 INSERT INTO chunks (source_id, position, text, page, char_start, char_end)

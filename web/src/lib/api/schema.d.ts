@@ -638,8 +638,9 @@ export interface paths {
         get: operations["listOutputs"];
         put?: never;
         /**
-         * Generate an output server-side on the caller's connection
-         * @description Builds cited context from ready/enabled sources, calls the caller's provider connection (explicit connection_id/model or most-recently-used active connection + its default_model), and persists a new version. No usable connection/model is a 422 problem (no_connection/no_model); nothing is persisted then. Requires the generate role. Rate limited per user.
+         * Queue output generation on the caller's connection
+         * @description Validates kind/language/focus, selected sources, and the caller's provider connection (explicit connection_id/model or most-recently-used active connection + its default_model) before enqueueing a River GenerateOutput job; the job builds cited context (full text for small notebooks, map-reduce per source otherwise) and persists the result as a new version. Language defaults to the notebook output_language. No usable connection/model or no ready sources is a 422 problem (no_connection/no_model/no_ready_sources) and nothing is persisted then. Poll the outputs list for queued/running/ready/failed. Requires the generate role (owner/member). Rate limited per user.
+         *
          */
         post: operations["generateOutput"];
         delete?: never;
@@ -685,9 +686,34 @@ export interface paths {
         put?: never;
         /**
          * Regenerate an output as a new version, server-side
-         * @description Re-runs generation for the output's kind/title/language/ source_ids (connection_id/model may be overridden) and persists a new version; the original is kept. Requires the generate role. Rate limited per user.
+         * @description Queues generation for the output's kind/title/source_ids (language/focus/connection_id/model may be overridden) as a new version linked by title and kind; the original is kept. Requires the generate role. Rate limited per user.
+         *
          */
         post: operations["regenerateOutput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outputs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Output ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry a failed output generation
+         * @description Re-queues a failed output on the caller's connection (connection_id/model may be overridden); the same row goes back to queued with its error cleared. Only failed outputs can retry (409 otherwise). Requires the generate role.
+         *
+         */
+        post: operations["retryOutput"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1239,6 +1265,8 @@ export interface components {
             connection_id?: string;
             /** @description Model override; omit for the connection's default_model. */
             model?: string;
+            /** @description Answer language override (launch code or name); omit for the notebook output_language. */
+            language?: string;
             selection?: components["schemas"]["RetrieveSelection"];
         };
         ClientCitation: {
@@ -1299,6 +1327,7 @@ export interface components {
             approx_tokens: number;
         };
         OutputPayload: {
+            /** @description Markdown with [n] citation markers; empty while queued/running/failed. */
             body: string;
             citations?: components["schemas"]["Citation"][];
         };
@@ -1306,7 +1335,9 @@ export interface components {
             /** @enum {string} */
             kind: "summary" | "study_guide" | "faq" | "briefing";
             title: string;
+            /** @description Launch language code or name; defaults to the notebook output_language. */
             language?: string;
+            focus?: string;
             payload: components["schemas"]["OutputPayload"];
             source_ids?: string[];
             /** @description On-device or local-endpoint model id that produced the output. */
@@ -1321,6 +1352,9 @@ export interface components {
             kind: "summary" | "study_guide" | "faq" | "briefing";
             title: string;
             language: string;
+            focus: string;
+            /** @description Last generation failure, set while failed (or retrying). */
+            error?: string | null;
             payload: components["schemas"]["OutputPayload"];
             source_ids: string[];
             model?: string | null;
@@ -1434,13 +1468,18 @@ export interface components {
             /** @enum {string} */
             kind: "summary" | "study_guide" | "faq" | "briefing";
             title?: string;
+            /** @description Launch language code or name (en, fr, es, pt, de, ar, hi, zh, yo, ig, ha); omit for the notebook output_language. */
             language?: string;
+            focus?: string;
             source_ids?: string[];
             /** Format: uuid */
             connection_id?: string;
             model?: string;
         };
         RegenerateOutputRequest: {
+            /** @description Language override; omit to keep the output's language. */
+            language?: string;
+            focus?: string;
             /** Format: uuid */
             connection_id?: string;
             model?: string;
@@ -2759,8 +2798,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The generated output. */
-            201: {
+            /** @description The queued output; generation runs in the background. */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2774,7 +2813,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
-            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -2824,8 +2862,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The regenerated output (new version). */
-            201: {
+            /** @description The queued new version. */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2839,7 +2877,45 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
-            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    retryOutput: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Output ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RegenerateOutputRequest"];
+            };
+        };
+        responses: {
+            /** @description The re-queued output. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookOutput"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     listNotes: {

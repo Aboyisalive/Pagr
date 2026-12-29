@@ -645,6 +645,17 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 	if req.Model != nil {
 		modelOverride = strings.TrimSpace(*req.Model)
 	}
+	// Phase 10: per-chat language override; empty means the
+	// notebook output_language. Validated before any provider call.
+	languageOverride := ""
+	if req.Language != nil && strings.TrimSpace(*req.Language) != "" {
+		code, ok := chat.NormalizeLanguage(*req.Language)
+		if !ok {
+			WriteBadRequest(w, r, "language must be one of: en, fr, es, pt, de, ar, hi, zh, yo, ig, ha")
+			return
+		}
+		languageOverride = code
+	}
 	if utf8.RuneCountInString(modelOverride) > maxModelChars {
 		WriteBadRequest(w, r, "model is too long")
 		return
@@ -893,9 +904,13 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 	// selection citation [1] present the model must cite it, so the
 	// flag stays false — selectionOnlyTurn above is the separate
 	// web-skip signal.
+	outputLanguage := nb.OutputLanguage
+	if languageOverride != "" {
+		outputLanguage = languageOverride
+	}
 	system, messages := chat.BuildPrompt(chat.PromptInput{
 		Instructions:   nb.Instructions,
-		OutputLanguage: nb.OutputLanguage,
+		OutputLanguage: outputLanguage,
 		Date:           time.Now(),
 		Context:        contextText,
 		NotFromSources: notFromSources,
