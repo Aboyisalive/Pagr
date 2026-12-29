@@ -1763,6 +1763,7 @@ components:
         - email
         - display_name
         - ui_language
+        - auto_summarize
         - created_at
         - updated_at
       properties:
@@ -1777,6 +1778,9 @@ components:
         ui_language:
           type: string
           example: en
+        auto_summarize:
+          type: boolean
+          description: Summarise each new source automatically (one provider request per source).
         created_at:
           type: string
           format: date-time
@@ -1823,6 +1827,8 @@ components:
           type: string
         ui_language:
           type: string
+        auto_summarize:
+          type: boolean
     Notebook:
       type: object
       additionalProperties: false

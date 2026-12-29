@@ -1048,8 +1048,9 @@ type UpdateHighlightRequest struct {
 
 // UpdateMeRequest defines model for UpdateMeRequest.
 type UpdateMeRequest struct {
-	DisplayName *string `json:"display_name,omitempty"`
-	UiLanguage  *string `json:"ui_language,omitempty"`
+	AutoSummarize *bool   `json:"auto_summarize,omitempty"`
+	DisplayName   *string `json:"display_name,omitempty"`
+	UiLanguage    *string `json:"ui_language,omitempty"`
 }
 
 // UpdateNoteRequest defines model for UpdateNoteRequest.
@@ -1090,10 +1091,12 @@ type UsageTodayResponse struct {
 
 // User defines model for User.
 type User struct {
-	CreatedAt   time.Time           `json:"created_at"`
-	DisplayName string              `json:"display_name"`
-	Email       openapi_types.Email `json:"email"`
-	Id          openapi_types.UUID  `json:"id"`
+	// AutoSummarize Summarise each new source automatically (one provider request per source).
+	AutoSummarize bool                `json:"auto_summarize"`
+	CreatedAt     time.Time           `json:"created_at"`
+	DisplayName   string              `json:"display_name"`
+	Email         openapi_types.Email `json:"email"`
+	Id            openapi_types.UUID  `json:"id"`
 
 	// UiLanguage Example: en
 	UiLanguage string    `json:"ui_language"`

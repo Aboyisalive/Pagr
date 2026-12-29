@@ -902,6 +902,8 @@ export interface components {
             display_name: string;
             /** @example en */
             ui_language: string;
+            /** @description Summarise each new source automatically (one provider request per source). */
+            auto_summarize: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -925,6 +927,7 @@ export interface components {
         UpdateMeRequest: {
             display_name?: string;
             ui_language?: string;
+            auto_summarize?: boolean;
         };
         Notebook: {
             /** Format: uuid */
