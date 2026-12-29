@@ -46,7 +46,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 // fall back to defaults; a negative limit disables that bucket.
 type RateLimitConfig struct {
 	ChatLimit       int           // POST /chats/{id}/messages per window
-	GenerationLimit int           // output generate/regenerate, summarize
+	GenerationLimit int           // output generate/regenerate/retry, summarize
 	RetrieveLimit   int           // POST /notebooks/{id}/retrieve
 	Window          time.Duration // shared fixed window
 }
@@ -118,6 +118,7 @@ var (
 	generationPaths = []*regexp.Regexp{
 		regexp.MustCompile(`^/api/v1/notebooks/[^/]+/outputs$`),
 		regexp.MustCompile(`^/api/v1/outputs/[^/]+/regenerate$`),
+		regexp.MustCompile(`^/api/v1/outputs/[^/]+/retry$`),
 		regexp.MustCompile(`^/api/v1/sources/[^/]+/summarize$`),
 	}
 	retrievePath = regexp.MustCompile(`^/api/v1/notebooks/[^/]+/retrieve$`)

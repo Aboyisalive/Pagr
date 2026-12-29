@@ -13,6 +13,7 @@ import (
 
 	"github.com/Aboyisalive/Pagr/backend/internal/access"
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
+	"github.com/Aboyisalive/Pagr/backend/internal/languages"
 )
 
 func toAPINotebook(nb db.Notebook, role access.Role) Notebook {
@@ -109,11 +110,12 @@ func (s *Server) CreateNotebook(w http.ResponseWriter, r *http.Request, _ Create
 	}
 	outputLanguage := "en"
 	if req.OutputLanguage != nil && strings.TrimSpace(*req.OutputLanguage) != "" {
-		outputLanguage = strings.TrimSpace(*req.OutputLanguage)
-	}
-	if len(outputLanguage) > 35 {
-		WriteBadRequest(w, r, "output_language is too long")
-		return
+		code, ok := languages.Normalize(*req.OutputLanguage)
+		if !ok {
+			WriteBadRequest(w, r, "output_language must be one of: en, fr, es, pt, de, ar, hi, zh, yo, ig, ha")
+			return
+		}
+		outputLanguage = code
 	}
 	accessMode := "invite_only"
 	if req.AccessMode != nil {
@@ -223,11 +225,12 @@ func (s *Server) UpdateNotebook(w http.ResponseWriter, r *http.Request, id Noteb
 		}
 	}
 	if req.OutputLanguage != nil {
-		nb.OutputLanguage = strings.TrimSpace(*req.OutputLanguage)
-		if nb.OutputLanguage == "" || len(nb.OutputLanguage) > 35 {
-			WriteBadRequest(w, r, "output_language must be 1-35 characters")
+		code, ok := languages.Normalize(*req.OutputLanguage)
+		if !ok {
+			WriteBadRequest(w, r, "output_language must be one of: en, fr, es, pt, de, ar, hi, zh, yo, ig, ha")
 			return
 		}
+		nb.OutputLanguage = code
 	}
 	if req.AccessMode != nil {
 		nb.AccessMode = string(*req.AccessMode)
