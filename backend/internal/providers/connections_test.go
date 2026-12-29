@@ -428,3 +428,62 @@ func TestConnectionServiceNotConfigured(t *testing.T) {
 	_, err := svc.Create(context.Background(), testUUID(9), CreateInput{Kind: "meta", APIKey: "k"})
 	assert.True(t, errors.Is(err, ErrConnectionNotConfigured))
 }
+
+func TestConnectionCreateProviderPresets(t *testing.T) {
+	svc, fake, _ := newTestService(t, nil)
+	user := testUUID(21)
+	cases := []struct {
+		provider string
+		kind     string
+		baseURL  string
+		label    string
+	}{
+		{"nvidia", "api_key", NvidiaBaseURL, "NVIDIA"},
+		{"google", "api_key", GoogleBaseURL, "Google"},
+		{"meta", "meta", MetaBaseURL, "Meta Muse Spark"},
+		{"openai", "api_key", OpenAIBaseURL, "OpenAI"},
+		{"openrouter", "openrouter", OpenRouterBaseURL, "OpenRouter"},
+	}
+	for _, tc := range cases {
+		view, err := svc.Create(context.Background(), user, CreateInput{
+			// The client kind is overridden by the preset.
+			Kind: "api_key", Provider: tc.provider, APIKey: "preset-key-4242",
+		})
+		require.NoError(t, err, tc.provider)
+		assert.Equal(t, tc.kind, view.Kind, tc.provider)
+		assert.Equal(t, "openai_chat", view.Adapter, tc.provider)
+		assert.Equal(t, tc.baseURL, view.BaseURL, tc.provider)
+		assert.Equal(t, tc.label, view.Label, tc.provider)
+		assert.Equal(t, "4242", view.CredentialLast4, tc.provider)
+	}
+	for _, payload := range fake.eventPayloads("connection_added") {
+		assert.NotContains(t, payload, "preset-key-4242")
+	}
+}
+
+func TestConnectionCreateProviderPresetRejectsClientHost(t *testing.T) {
+	svc, _, _ := newTestService(t, nil)
+	user := testUUID(22)
+	// A preset must not be repointed at a client host or adapter.
+	for _, in := range []CreateInput{
+		{Kind: "api_key", Provider: "nvidia", APIKey: "k-1234", BaseURL: "https://public.example/v1"},
+		{Kind: "api_key", Provider: "google", APIKey: "k-1234", Adapter: "anthropic"},
+		{Kind: "api_key", Provider: "bogus-provider", APIKey: "k-1234"},
+	} {
+		_, err := svc.Create(context.Background(), user, in)
+		assert.ErrorIs(t, err, ErrInvalidConnectionInput, "%+v", in)
+	}
+	// Custom keeps the existing SSRF-validated custom endpoint path.
+	view, err := svc.Create(context.Background(), user, CreateInput{
+		Kind: "api_key", Provider: "custom", APIKey: "k-1234",
+		BaseURL: "https://public.example/v1", Label: "Mine",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "https://public.example/v1", view.BaseURL)
+	assert.Equal(t, "Mine", view.Label)
+	_, err = svc.Create(context.Background(), user, CreateInput{
+		Kind: "api_key", Provider: "custom", APIKey: "k-1234",
+		BaseURL: "https://127.0.0.1/v1",
+	})
+	assert.Error(t, err)
+}

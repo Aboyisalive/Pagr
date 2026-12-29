@@ -347,11 +347,12 @@ export const en = {
     hideKey: "Hide key",
     testAndConnect: "Test and connect",
     testing: "Testing…",
-    keyRequired: "Paste your OpenRouter key.",
+    keyRequired: "Paste your API key first.",
     createFailed: "We couldn't save that connection. Try again.",
     testFailed: "That key didn't work. Check it and try again.",
     pickModel: "Pick a model",
-    pickModelBody: "Free models cost nothing. You can change this later.",
+    pickModelBody:
+      "Choose from the models your key can use. Free models cost nothing. You can change this later.",
     free: "Free",
     context: "{{count}}k context",
     useModel: "Use {{model}}",
@@ -706,8 +707,8 @@ export const en = {
     onDeviceReady: "Ready on this device",
     byoTitle: "Bring your own AI",
     byoBody:
-      "Log in to get stronger answers. PaGR never meters you — your account, your bill.",
-    byoAction: "See your options",
+      "Sign in, or paste an API key from a provider you already use. Stronger answers, your account, your bill — PaGR never meters you.",
+    byoAction: "Bring your own AI",
     decideLater: "Decide later",
     alreadyConnected: "You already have a model connected.",
     goToNotebooks: "Go to your notebooks",
@@ -760,7 +761,7 @@ export const en = {
     labelLabel: "Name (optional)",
     labelPlaceholder: "e.g. My provider",
     personalKeyLabel: "API key",
-    localTitle: "Local endpoint",
+    localTitle: "Endpoint on your own machine",
     localBody:
       "Ollama or similar on your own machine. Your browser talks to it directly — nothing goes through PaGR's server, and any key stays in this browser.",
     localUrlLabel: "Endpoint URL",
@@ -773,13 +774,13 @@ export const en = {
     localSaved: "Saved. {{model}} at {{url}} is ready in your notebooks.",
     localFailed:
       "Couldn't reach that endpoint from your browser. Check it's running and allows this site (for Ollama, set OLLAMA_ORIGINS). Plain http only works for localhost.",
-    localRemove: "Remove local endpoint",
+    localRemove: "Remove endpoint",
     localCurrent: "Using {{model}} at {{url}}",
     kindOpenrouter: "OpenRouter",
     kindMeta: "Meta",
     kindChatgpt: "ChatGPT",
     kindApiKey: "Personal key",
-    kindLocal: "Local endpoint",
+    kindLocal: "Own endpoint",
     usageTitle: "Usage today",
     usageBody:
       "Requests PaGR made to your providers today (UTC). On-device answers don't count.",
@@ -815,6 +816,47 @@ export const en = {
       "When you ask questions or generate study material, your source text and questions are sent to {{provider}} so it can answer. PaGR doesn't send your notebooks anywhere else. You can disconnect any time.",
     consentContinue: "Continue",
     consentCancel: "Not now",
+    stepWhere: "1. Where should PaGR think?",
+    stepHow: "2. How do you want to connect?",
+    choiceOnDevice: "On this device",
+    choiceOnDeviceBody:
+      "No AI account, no cost. Answers are simpler — good for private, everyday study.",
+    choiceByo: "Bring your own AI",
+    choiceByoBody:
+      "Use an AI account you already have. Stronger answers; your account, your bill.",
+    choiceSignIn: "Sign in",
+    choiceSignInBody: "No key to copy. Available for a few providers.",
+    choiceApiKey: "Use an API key",
+    choiceApiKeyBody: "Pick a provider, paste your key, choose a model.",
+    signInLimited:
+      "Sign-in only works with a few providers right now. For any other provider, use an API key instead.",
+    apiKeyTitle: "Use an API key",
+    providerDropdownLabel: "Provider",
+    providerCustomOption: "Custom (OpenAI-compatible endpoint)",
+    providerHintNvidia:
+      "Create a key at build.nvidia.com, then paste it here. Many models have a free tier with rate limits.",
+    providerHintGoogle:
+      "Create a key in Google AI Studio, then paste it here. Gemini models may have a free tier with daily limits.",
+    providerHintMeta:
+      "Create a key at dev.meta.ai, then paste it here. Meta's API is in preview, may not work in every country, and charges after free credits.",
+    providerHintOpenai:
+      "Create a key at platform.openai.com, then paste it here. Usage is billed to your OpenAI account.",
+    providerHintOpenrouter:
+      "Create a key at openrouter.ai, then paste it here. Free models are available; they may keep or learn from what you send, and daily limits apply.",
+    providerHintCustom:
+      "Any OpenAI-compatible provider, or Anthropic. Stored encrypted on the server.",
+    keyLabelFor: "{{provider}} API key",
+    keyPlaceholderFor: "Paste your {{provider}} key",
+    modelDropdownLabel: "Model",
+    useThisModel: "Use this model",
+    manualModelLabel: "Or type a model id",
+    manualModelPlaceholder: "e.g. provider/model-name",
+    manualModelBody:
+      "If the list is empty or your model is missing, type its exact id.",
+    useTypedModel: "Use typed model",
+    noModelsListed:
+      "Your key worked, but the provider didn't list any models. Type a model id below.",
+    ownEndpointTitle: "Advanced — endpoint on your own machine",
     autoSummarizeTitle: "Summarise new sources automatically",
     autoSummarizeBody:
       "When a source finishes loading, PaGR asks your connected model for a summary and key topics. That uses one request on your connection for each new source, so it can count against free limits or credits.",

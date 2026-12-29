@@ -998,6 +998,11 @@ export interface components {
         CreateConnectionRequest: {
             /** @enum {string} */
             kind: "api_key" | "meta" | "openrouter";
+            /**
+             * @description API-key provider preset chosen in the dropdown. The server pins kind, adapter and base URL for named presets and rejects a disagreeing adapter/base_url; custom keeps the client-supplied adapter and SSRF-validated base_url.
+             * @enum {string}
+             */
+            provider?: "nvidia" | "google" | "meta" | "openai" | "openrouter" | "custom";
             /** @enum {string} */
             adapter?: "openai_chat" | "openai_responses" | "anthropic";
             /**

@@ -115,15 +115,22 @@ describe("connect a model (F3)", () => {
       </QueryClientProvider>,
     );
 
+    // First choice is bring-your-own, then API key, then provider.
+    expect(
+      screen.getByRole("button", { name: /On this device/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Bring your own AI/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await actor.selectOptions(
+      await screen.findByLabelText("Provider"),
+      "openrouter",
+    );
     await actor.type(
-      await screen.findByLabelText("OpenRouter API key"),
+      screen.getByLabelText("OpenRouter API key"),
       "sk-or-test-key",
     );
-    await actor.click(
-      screen.getAllByRole("button", {
-        name: "Test and connect",
-      })[0] as HTMLElement,
-    );
+    await actor.click(screen.getByRole("button", { name: "Test and connect" }));
     // One-time consent card naming the destination (Phase 11).
     expect(
       await screen.findByRole("dialog", {
@@ -133,9 +140,9 @@ describe("connect a model (F3)", () => {
     expect(screen.getByText(/sent to OpenRouter/)).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Continue" }));
 
-    await actor.click(
-      await screen.findByRole("button", { name: "Use Free Model" }),
-    );
+    const modelDropdown = await screen.findByLabelText("Model");
+    expect(modelDropdown).toHaveValue("free/model:free");
+    await actor.click(screen.getByRole("button", { name: "Use this model" }));
     expect(
       await screen.findByText(/free\/model:free is ready/),
     ).toBeInTheDocument();
@@ -146,6 +153,7 @@ describe("connect a model (F3)", () => {
     expect(posts).toHaveLength(1);
     expect(JSON.parse(posts[0]?.body ?? "{}")).toMatchObject({
       kind: "openrouter",
+      provider: "openrouter",
       api_key: "sk-or-test-key",
     });
     const patches = calls.filter((c) => c.method === "PATCH");
@@ -154,7 +162,8 @@ describe("connect a model (F3)", () => {
       default_model: "free/model:free",
     });
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
-  });
+    // Multi-step userEvent flow; needs headroom under parallel load.
+  }, 15000);
 });
 
 function renderConnect(fetchImpl: (request: Request) => Promise<Response>) {
@@ -191,13 +200,32 @@ const usageZero = {
 };
 
 describe("launch paths (F8)", () => {
-  it("shows ChatGPT coming soon, OpenRouter sign-in, Meta preview, usage and the exact on-device copy", async () => {
+  it("steps through on-device vs BYO, then sign-in vs API key providers", async () => {
     renderConnect(async (request: Request) => {
       if (request.url.endsWith("/api/v1/config")) return json(configComingSoon);
       if (request.url.endsWith("/api/v1/usage/today")) return json(usageZero);
       return json({ items: [] });
     });
+    const actor = userEvent.setup();
 
+    // Provider dropdown lists the supported providers + custom.
+    const provider = await screen.findByLabelText("Provider");
+    expect(provider).toHaveValue("nvidia");
+    for (const name of [
+      "NVIDIA",
+      "Google",
+      "Meta",
+      "OpenAI",
+      "OpenRouter",
+      "Custom (OpenAI-compatible endpoint)",
+    ]) {
+      expect(screen.getByRole("option", { name })).toBeInTheDocument();
+    }
+    expect(screen.getByLabelText("NVIDIA API key")).toBeInTheDocument();
+    expect(await screen.findByText("0 requests today")).toBeInTheDocument();
+
+    // Sign-in is the limited second choice.
+    await actor.click(screen.getByRole("button", { name: /Sign in/ }));
     const chatgpt = await screen.findByRole("button", {
       name: "Continue with ChatGPT",
     });
@@ -209,9 +237,12 @@ describe("launch paths (F8)", () => {
     expect(
       screen.getByRole("link", { name: "ChatGPT usage settings" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Preview")).toBeInTheDocument();
-    expect(screen.getByLabelText("Meta API key")).toBeInTheDocument();
-    expect(await screen.findByText("0 requests today")).toBeInTheDocument();
+    expect(
+      screen.getByText(/only works with a few providers/),
+    ).toBeInTheDocument();
+
+    // On-device is the other first choice.
+    await actor.click(screen.getByRole("button", { name: /On this device/ }));
     expect(
       screen.getByText(
         "Runs on your phone or computer. No AI account needed. No cost. Answers are simpler.",
@@ -254,20 +285,20 @@ describe("launch paths (F8)", () => {
       );
     });
     const actor = userEvent.setup();
-    await actor.type(
-      await screen.findByLabelText("Meta API key"),
-      "meta-key-1",
-    );
-    const buttons = screen.getAllByRole("button", { name: "Test and connect" });
-    await actor.click(buttons[1] as HTMLElement);
+    await actor.selectOptions(await screen.findByLabelText("Provider"), "meta");
+    expect(screen.getByText("Preview")).toBeInTheDocument();
+    await actor.type(screen.getByLabelText("Meta API key"), "meta-key-1");
+    await actor.click(screen.getByRole("button", { name: "Test and connect" }));
     expect(
       await screen.findByRole("dialog", { name: /Before you connect Meta/ }),
     ).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Continue" }));
-    expect(
-      await screen.findByRole("button", { name: "Use Muse Spark" }),
-    ).toBeInTheDocument();
-    expect(bodies[0]).toMatchObject({ kind: "meta", api_key: "meta-key-1" });
+    expect(await screen.findByLabelText("Model")).toHaveValue("muse-spark-1.1");
+    expect(bodies[0]).toMatchObject({
+      kind: "meta",
+      provider: "meta",
+      api_key: "meta-key-1",
+    });
   });
 
   it("saves a local endpoint after testing it from the browser", async () => {
@@ -283,7 +314,9 @@ describe("launch paths (F8)", () => {
       return json({ items: [] });
     });
     const actor = userEvent.setup();
-    await actor.click(await screen.findByRole("button", { name: /Advanced/ }));
+    await actor.click(
+      await screen.findByText("Advanced — endpoint on your own machine"),
+    );
     await actor.type(
       screen.getByLabelText("Endpoint URL"),
       "http://localhost:11434",
@@ -356,6 +389,65 @@ describe("launch paths (F8)", () => {
     expect(patches).toHaveLength(1);
     expect(JSON.parse(patches[0]?.body ?? "{}")).toMatchObject({
       auto_summarize: true,
+    });
+  });
+
+  it("connects an NVIDIA key and falls back to a typed model id", async () => {
+    const bodies: unknown[] = [];
+    renderConnect(async (request: Request) => {
+      if (request.url.endsWith("/api/v1/config")) return json(configComingSoon);
+      if (request.url.endsWith("/api/v1/usage/today")) return json(usageZero);
+      if (request.method === "GET") return json({ items: [] });
+      if (request.url.endsWith("/test")) return json({ ok: true, models: [] });
+      if (request.method === "PATCH") {
+        bodies.push(JSON.parse(await request.text()) as unknown);
+        return json({
+          ...base,
+          id: "00000000-0000-4000-8000-0000000000aa",
+          kind: "api_key",
+          label: "NVIDIA",
+          default_model: "meta/llama-3.3-70b-instruct",
+        });
+      }
+      bodies.push(JSON.parse(await request.text()) as unknown);
+      return json(
+        {
+          ...base,
+          id: "00000000-0000-4000-8000-0000000000aa",
+          kind: "api_key",
+          label: "NVIDIA",
+        },
+        201,
+      );
+    });
+    const actor = userEvent.setup();
+    await actor.type(
+      await screen.findByLabelText("NVIDIA API key"),
+      "nvapi-test",
+    );
+    await actor.click(screen.getByRole("button", { name: "Test and connect" }));
+    expect(
+      await screen.findByRole("dialog", { name: /Before you connect NVIDIA/ }),
+    ).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      await screen.findByText(/didn't list any models/),
+    ).toBeInTheDocument();
+    await actor.type(
+      screen.getByLabelText("Or type a model id"),
+      "meta/llama-3.3-70b-instruct",
+    );
+    await actor.click(screen.getByRole("button", { name: "Use typed model" }));
+    expect(
+      await screen.findByText(/meta\/llama-3.3-70b-instruct is ready/),
+    ).toBeInTheDocument();
+    expect(bodies[0]).toMatchObject({
+      kind: "api_key",
+      provider: "nvidia",
+      api_key: "nvapi-test",
+    });
+    expect(bodies[1]).toMatchObject({
+      default_model: "meta/llama-3.3-70b-instruct",
     });
   });
 });

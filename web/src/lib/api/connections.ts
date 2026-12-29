@@ -101,6 +101,30 @@ export function usableConnection(
 
 export type ConnectionKind = ProviderConnection["kind"];
 export type KeyConnectionKind = "openrouter" | "meta" | "api_key";
+
+/**
+ * API-key provider dropdown (Phase 11 provider selector). The client
+ * sends only the preset id; the server pins the base URL for named
+ * providers, so no host is ever chosen here. Adding a provider later
+ * is one entry here plus one server preset. "custom" is the advanced
+ * OpenAI-compatible endpoint with a client-supplied base URL.
+ */
+export const providerPresets = [
+  { id: "nvidia", label: "NVIDIA", kind: "api_key" },
+  { id: "google", label: "Google", kind: "api_key" },
+  { id: "meta", label: "Meta", kind: "meta" },
+  { id: "openai", label: "OpenAI", kind: "api_key" },
+  { id: "openrouter", label: "OpenRouter", kind: "openrouter" },
+  { id: "custom", label: "Custom", kind: "api_key" },
+] as const;
+
+export type ProviderPresetId = (typeof providerPresets)[number]["id"];
+
+export function providerPreset(id: ProviderPresetId) {
+  return (
+    providerPresets.find((preset) => preset.id === id) ?? providerPresets[0]
+  );
+}
 export type ConnectionAdapter = ProviderConnection["adapter"];
 export type UsageToday = components["schemas"]["UsageTodayResponse"];
 
@@ -113,6 +137,7 @@ export const usageQueryKey = ["usage", "today"] as const;
  */
 export async function createKeyConnection(input: {
   kind: KeyConnectionKind;
+  provider?: ProviderPresetId;
   apiKey: string;
   adapter?: ConnectionAdapter;
   baseUrl?: string;
@@ -124,6 +149,7 @@ export async function createKeyConnection(input: {
       params: csrf,
       body: {
         kind: input.kind,
+        ...(input.provider ? { provider: input.provider } : {}),
         api_key: input.apiKey,
         ...(input.adapter ? { adapter: input.adapter } : {}),
         ...(input.baseUrl ? { base_url: input.baseUrl } : {}),

@@ -140,6 +140,36 @@ func (e CreateConnectionRequestKind) Valid() bool {
 	}
 }
 
+// Defines values for CreateConnectionRequestProvider.
+const (
+	CreateConnectionRequestProviderCustom     CreateConnectionRequestProvider = "custom"
+	CreateConnectionRequestProviderGoogle     CreateConnectionRequestProvider = "google"
+	CreateConnectionRequestProviderMeta       CreateConnectionRequestProvider = "meta"
+	CreateConnectionRequestProviderNvidia     CreateConnectionRequestProvider = "nvidia"
+	CreateConnectionRequestProviderOpenai     CreateConnectionRequestProvider = "openai"
+	CreateConnectionRequestProviderOpenrouter CreateConnectionRequestProvider = "openrouter"
+)
+
+// Valid indicates whether the value is a known member of the CreateConnectionRequestProvider enum.
+func (e CreateConnectionRequestProvider) Valid() bool {
+	switch e {
+	case CreateConnectionRequestProviderCustom:
+		return true
+	case CreateConnectionRequestProviderGoogle:
+		return true
+	case CreateConnectionRequestProviderMeta:
+		return true
+	case CreateConnectionRequestProviderNvidia:
+		return true
+	case CreateConnectionRequestProviderOpenai:
+		return true
+	case CreateConnectionRequestProviderOpenrouter:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateNotebookRequestAccessMode.
 const (
 	CreateNotebookRequestAccessModeInviteOnly CreateNotebookRequestAccessMode = "invite_only"
@@ -600,6 +630,9 @@ type CreateConnectionRequest struct {
 	DefaultModel *string                     `json:"default_model,omitempty"`
 	Kind         CreateConnectionRequestKind `json:"kind"`
 	Label        *string                     `json:"label,omitempty"`
+
+	// Provider API-key provider preset chosen in the dropdown. The server pins kind, adapter and base URL for named presets and rejects a disagreeing adapter/base_url; custom keeps the client-supplied adapter and SSRF-validated base_url.
+	Provider *CreateConnectionRequestProvider `json:"provider,omitempty"`
 }
 
 // CreateConnectionRequestAdapter defines model for CreateConnectionRequest.Adapter.
@@ -607,6 +640,9 @@ type CreateConnectionRequestAdapter string
 
 // CreateConnectionRequestKind defines model for CreateConnectionRequest.Kind.
 type CreateConnectionRequestKind string
+
+// CreateConnectionRequestProvider API-key provider preset chosen in the dropdown. The server pins kind, adapter and base URL for named presets and rejects a disagreeing adapter/base_url; custom keeps the client-supplied adapter and SSRF-validated base_url.
+type CreateConnectionRequestProvider string
 
 // CreateHighlightRequest defines model for CreateHighlightRequest.
 type CreateHighlightRequest struct {

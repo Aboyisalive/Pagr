@@ -221,6 +221,9 @@ func (s *Server) CreateConnection(w http.ResponseWriter, r *http.Request, _ Crea
 		Kind:   string(req.Kind),
 		APIKey: req.ApiKey,
 	}
+	if req.Provider != nil {
+		in.Provider = string(*req.Provider)
+	}
 	if req.Adapter != nil {
 		in.Adapter = string(*req.Adapter)
 	}

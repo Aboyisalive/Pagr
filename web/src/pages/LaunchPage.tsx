@@ -8,24 +8,22 @@ import { Link, useNavigate } from "react-router-dom";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import {
-  chatGptSignInUrl,
   connectionsQueryKey,
   listConnections,
-  openRouterSignInUrl,
   usableConnection,
 } from "@/lib/api/connections";
 import {
   probeDevice,
   type DeviceVerdict,
 } from "@/features/ondevice/deviceCheck";
-import { appConfigQueryKey, fetchAppConfig } from "@/lib/api/config";
 import { dismissLaunch, useUiStore } from "@/store/ui";
 
 /**
  * Launch choice (plan F8): shown on first launch and whenever there
- * is no working AI connection. Both paths stay reachable afterwards
- * from Connect a model; "Decide later" goes to the notebook list
- * with its banner.
+ * is no working AI connection. First choice only — on this device
+ * vs bring your own AI; the BYO sign-in/API-key steps live on
+ * Connect a model. "Decide later" goes to the notebook list with
+ * its banner.
  */
 export function LaunchPage() {
   const { t } = useTranslation();
@@ -41,11 +39,6 @@ export function LaunchPage() {
     queryKey: connectionsQueryKey,
     queryFn: listConnections,
   });
-  const config = useQuery({
-    queryKey: appConfigQueryKey,
-    queryFn: fetchAppConfig,
-  });
-  const chatgptComingSoon = config.data?.chatgpt_sign_in !== "preview";
   const [verdict, setVerdict] = useState<DeviceVerdict | undefined>();
   useEffect(() => {
     let live = true;
@@ -152,50 +145,16 @@ export function LaunchPage() {
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
               {t("launch.byoBody")}
             </p>
-            <div className="mt-4 flex flex-1 flex-col gap-2">
-              <span className="flex flex-wrap items-center gap-2">
-                {chatgptComingSoon ? (
-                  <Button type="button" disabled className="min-h-11 flex-1">
-                    {t("connect2.chatgpt")}
-                  </Button>
-                ) : (
-                  <Button asChild className="min-h-11 flex-1">
-                    <a href={chatGptSignInUrl()}>{t("connect2.chatgpt")}</a>
-                  </Button>
-                )}
-                <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
-                  {chatgptComingSoon
-                    ? t("connect2.comingSoon")
-                    : t("connect2.preview")}
-                </span>
-              </span>
-              <Button asChild variant="outline" className="min-h-11 w-full">
-                <a href={openRouterSignInUrl()}>
-                  {t("connect2.openrouterSignIn")}
-                </a>
+            <div className="mt-4 flex flex-1 flex-col justify-end gap-2">
+              <Button
+                asChild
+                className="min-h-11 w-full sm:w-auto sm:self-start"
+              >
+                <Link to="/app/connect#byo">
+                  {t("launch.byoAction")}
+                  <ArrowRight aria-hidden="true" />
+                </Link>
               </Button>
-              <span className="flex flex-wrap items-center gap-2">
-                <Button asChild variant="outline" className="min-h-11 flex-1">
-                  <Link to="/app/connect#meta">{t("launch.metaAction")}</Link>
-                </Button>
-                <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
-                  {t("connect2.preview")}
-                </span>
-              </span>
-              <details className="mt-1">
-                <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">
-                  {t("launch.moreOptions")}
-                </summary>
-                <p className="text-sm text-muted-foreground">
-                  {t("launch.moreOptionsBody")}{" "}
-                  <Link
-                    to="/app/connect#advanced"
-                    className="font-semibold underline underline-offset-4"
-                  >
-                    {t("launch.moreOptions")}
-                  </Link>
-                </p>
-              </details>
             </div>
           </section>
         </div>

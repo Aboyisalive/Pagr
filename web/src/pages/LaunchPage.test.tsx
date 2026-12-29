@@ -42,7 +42,7 @@ function renderLaunch() {
 }
 
 describe("launch choice (Phase 11)", () => {
-  it("shows device result, three BYO buttons, badges, more options, decide later", async () => {
+  it("shows device result and the two first choices, decide later", async () => {
     vi.mocked(probeDevice).mockResolvedValue({
       classification: "good",
       reason: "ok",
@@ -62,19 +62,16 @@ describe("launch choice (Phase 11)", () => {
     expect(
       screen.getByRole("button", { name: /Set up on this device/ }),
     ).toBeEnabled();
-    const chatgpt = screen.getByRole("button", {
-      name: "Continue with ChatGPT",
-    });
-    expect(chatgpt).toBeDisabled();
-    expect(screen.getByText("Coming soon")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Sign in with OpenRouter" }),
-    ).toHaveAttribute("href", "/api/v1/connections/openrouter/start");
+      screen.getByText(/Sign in, or paste an API key/),
+    ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Use Meta (Muse Spark)" }),
-    ).toHaveAttribute("href", "/app/connect#meta");
-    expect(screen.getByText("Preview")).toBeInTheDocument();
-    expect(screen.getAllByText("More options").length).toBeGreaterThan(0);
+      screen.getByRole("link", { name: /Bring your own AI/ }),
+    ).toHaveAttribute("href", "/app/connect#byo");
+    // Provider choices live on Connect, not on the launch screen.
+    expect(
+      screen.queryByRole("button", { name: "Continue with ChatGPT" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Decide later" }),
     ).toBeInTheDocument();
