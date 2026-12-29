@@ -4,7 +4,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -691,13 +690,12 @@ type Highlight struct {
 
 // HighlightAnchor defines model for HighlightAnchor.
 type HighlightAnchor struct {
-	End                  *int32         `json:"end,omitempty"`
-	Page                 int32          `json:"page"`
-	Prefix               *string        `json:"prefix,omitempty"`
-	Quote                string         `json:"quote"`
-	Start                *int32         `json:"start,omitempty"`
-	Suffix               *string        `json:"suffix,omitempty"`
-	AdditionalProperties map[string]any `json:"-"`
+	End    *int32  `json:"end,omitempty"`
+	Page   int32   `json:"page"`
+	Prefix *string `json:"prefix,omitempty"`
+	Quote  string  `json:"quote"`
+	Start  *int32  `json:"start,omitempty"`
+	Suffix *string `json:"suffix,omitempty"`
 }
 
 // HighlightListResponse defines model for HighlightListResponse.
@@ -1457,145 +1455,6 @@ type CreateHighlightJSONRequestBody = CreateHighlightRequest
 
 // SaveClientSummaryJSONRequestBody defines body for SaveClientSummary for application/json ContentType.
 type SaveClientSummaryJSONRequestBody = ClientSummaryRequest
-
-// Getter for additional properties for HighlightAnchor. Returns the specified
-// element and whether it was found
-func (a HighlightAnchor) Get(fieldName string) (value any, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
-}
-
-// Setter for additional properties for HighlightAnchor
-func (a *HighlightAnchor) Set(fieldName string, value any) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]any)
-	}
-	a.AdditionalProperties[fieldName] = value
-}
-
-// Override default JSON handling for HighlightAnchor to handle AdditionalProperties
-func (a *HighlightAnchor) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := runtime.JSONUnmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["end"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.End)
-		if err != nil {
-			return fmt.Errorf("error reading 'end': %w", err)
-		}
-		delete(object, "end")
-	}
-
-	if raw, found := object["page"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Page)
-		if err != nil {
-			return fmt.Errorf("error reading 'page': %w", err)
-		}
-		delete(object, "page")
-	}
-
-	if raw, found := object["prefix"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Prefix)
-		if err != nil {
-			return fmt.Errorf("error reading 'prefix': %w", err)
-		}
-		delete(object, "prefix")
-	}
-
-	if raw, found := object["quote"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Quote)
-		if err != nil {
-			return fmt.Errorf("error reading 'quote': %w", err)
-		}
-		delete(object, "quote")
-	}
-
-	if raw, found := object["start"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Start)
-		if err != nil {
-			return fmt.Errorf("error reading 'start': %w", err)
-		}
-		delete(object, "start")
-	}
-
-	if raw, found := object["suffix"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Suffix)
-		if err != nil {
-			return fmt.Errorf("error reading 'suffix': %w", err)
-		}
-		delete(object, "suffix")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]any)
-		for fieldName, fieldBuf := range object {
-			var fieldVal any
-			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
-}
-
-// Override default JSON handling for HighlightAnchor to handle AdditionalProperties
-func (a HighlightAnchor) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
-
-	if a.End != nil {
-		object["end"], err = runtime.JSONMarshal(a.End)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'end': %w", err)
-		}
-	}
-
-	object["page"], err = runtime.JSONMarshal(a.Page)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'page': %w", err)
-	}
-
-	if a.Prefix != nil {
-		object["prefix"], err = runtime.JSONMarshal(a.Prefix)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'prefix': %w", err)
-		}
-	}
-
-	object["quote"], err = runtime.JSONMarshal(a.Quote)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'quote': %w", err)
-	}
-
-	if a.Start != nil {
-		object["start"], err = runtime.JSONMarshal(a.Start)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'start': %w", err)
-		}
-	}
-
-	if a.Suffix != nil {
-		object["suffix"], err = runtime.JSONMarshal(a.Suffix)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'suffix': %w", err)
-		}
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = runtime.JSONMarshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return runtime.JSONMarshal(object)
-}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {

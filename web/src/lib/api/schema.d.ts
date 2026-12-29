@@ -1397,8 +1397,6 @@ export interface components {
             start?: number;
             /** Format: int32 */
             end?: number;
-        } & {
-            [key: string]: unknown;
         };
         Highlight: {
             /** Format: uuid */

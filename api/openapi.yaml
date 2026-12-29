@@ -2873,7 +2873,7 @@ components:
         title: {type: string, maxLength: 200}
     HighlightAnchor:
       type: object
-      additionalProperties: true
+      additionalProperties: false
       required: [quote, page]
       properties:
         quote: {type: string, maxLength: 10000}
