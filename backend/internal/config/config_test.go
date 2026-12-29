@@ -39,6 +39,7 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, 25, cfg.MaxPDFMB)
 	assert.Equal(t, int64(25*1024*1024), cfg.MaxPDFBytes())
 	assert.Equal(t, 0.02, cfg.RetrievalMinScore)
+	assert.True(t, cfg.WebCrossReference, "web cross-reference defaults on")
 	assert.Equal(t, "info", cfg.LogLevel)
 	assert.Equal(t, uint32(64*1024), cfg.Argon2MemoryKiB)
 	assert.Equal(t, uint32(3), cfg.Argon2Iterations)
@@ -67,6 +68,15 @@ func TestLoadProviderSettings(t *testing.T) {
 	// Host id is an identifier, not a displayed secret.
 	assert.NotContains(t, cfg.String(), "urn:uuid:12345678")
 	assert.Contains(t, cfg.String(), "chatgpt_host_id=set")
+
+	off, err := LoadFrom(lookupEnv(map[string]string{"PAGR_WEB_CROSS_REFERENCE": "false"}))
+	require.NoError(t, err)
+	assert.False(t, off.WebCrossReference)
+	assert.Contains(t, off.String(), "web_cross_reference=false")
+
+	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_WEB_CROSS_REFERENCE": "sometimes"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PAGR_WEB_CROSS_REFERENCE")
 
 	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_CHATGPT_SIWC_ENABLED": "yes-please"}))
 	require.Error(t, err)

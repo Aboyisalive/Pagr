@@ -82,6 +82,14 @@ type Config struct {
 	// the cited-chat relevance floor on cosine similarity, not the
 	// RRF score (whose max is ~0.033); see chat.Relevant.
 	RetrievalMinScore float64
+	// WebCrossReference (PAGR_WEB_CROSS_REFERENCE, default true)
+	// enables the Phase 5 web cross-reference: grounded answers are
+	// cross-checked against web search and questions the sources do
+	// not cover are answered from the web, labelled. Only the
+	// question text is sent to the search provider. False restores
+	// sources-only chat (below-threshold questions get the
+	// deterministic "sources don't cover this" refusal).
+	WebCrossReference bool
 	LogLevel          string
 	Argon2MemoryKiB   uint32
 	Argon2Iterations  uint32
@@ -127,12 +135,12 @@ func (c *Config) CORSOrigin() string {
 // database password are never included.
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s blob_driver=%s blob_path=%s s3_bucket=%s max_pdf_mb=%d openrouter_callback_url=%s chatgpt_siwc_enabled=%t chatgpt_callback_url=%s chatgpt_host_id=%s meta_base_url=%s retrieval_min_score=%g log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s",
+		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s blob_driver=%s blob_path=%s s3_bucket=%s max_pdf_mb=%d openrouter_callback_url=%s chatgpt_siwc_enabled=%t chatgpt_callback_url=%s chatgpt_host_id=%s meta_base_url=%s retrieval_min_score=%g web_cross_reference=%t log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s",
 		c.Env, c.HTTPAddr, c.BaseURL, redactURL(c.DatabaseURL), keyStatus(c.MasterKey),
 		c.SessionCookieName, c.SidecarURL, secretStatus(c.SidecarSecret),
 		c.BlobDriver, c.BlobPath, c.S3Bucket, c.MaxPDFMB, c.OpenRouterCallbackURL,
 		c.ChatGPTSIWCEnabled, c.ChatGPTCallbackURL, secretStatus(c.ChatGPTHostID), c.MetaBaseURL,
-		c.RetrievalMinScore, c.LogLevel, c.Argon2MemoryKiB, c.Argon2Iterations,
+		c.RetrievalMinScore, c.WebCrossReference, c.LogLevel, c.Argon2MemoryKiB, c.Argon2Iterations,
 		c.Argon2Parallelism, c.SessionTTL,
 	)
 }
@@ -217,6 +225,14 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 			return nil, fmt.Errorf("PAGR_CHATGPT_SIWC_ENABLED: %q is not a boolean", raw)
 		}
 		cfg.ChatGPTSIWCEnabled = enabled
+	}
+
+	if raw := get("PAGR_WEB_CROSS_REFERENCE", "true"); raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("PAGR_WEB_CROSS_REFERENCE: %q is not a boolean", raw)
+		}
+		cfg.WebCrossReference = enabled
 	}
 
 	if raw := getRaw("PAGR_MASTER_KEY"); raw != "" {

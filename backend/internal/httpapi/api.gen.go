@@ -15,6 +15,33 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AnswerBasis.
+const (
+	FromWeb           AnswerBasis = "from_web"
+	General           AnswerBasis = "general"
+	Sources           AnswerBasis = "sources"
+	SourcesDontCover  AnswerBasis = "sources_dont_cover"
+	SourcesWebChecked AnswerBasis = "sources_web_checked"
+)
+
+// Valid indicates whether the value is a known member of the AnswerBasis enum.
+func (e AnswerBasis) Valid() bool {
+	switch e {
+	case FromWeb:
+		return true
+	case General:
+		return true
+	case Sources:
+		return true
+	case SourcesDontCover:
+		return true
+	case SourcesWebChecked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppConfigChatgptSignIn.
 const (
 	AppConfigChatgptSignInComingSoon AppConfigChatgptSignIn = "coming_soon"
@@ -435,6 +462,9 @@ func (e CreateSourceMultipartBodyType) Valid() bool {
 	}
 }
 
+// AnswerBasis What an assistant answer is based on: the user's sources (optionally web-checked), the web (sources did not cover it), general knowledge (web unavailable or disabled), or the deterministic sources-don't-cover refusal (web cross-reference disabled).
+type AnswerBasis string
+
 // AppConfig defines model for AppConfig.
 type AppConfig struct {
 	AdvancedEndpoints bool                   `json:"advanced_endpoints"`
@@ -682,6 +712,8 @@ type LoginRequest struct {
 
 // Message defines model for Message.
 type Message struct {
+	// AnswerBasis Basis label for assistant answers; absent on user messages and on answers persisted before web cross-reference existed.
+	AnswerBasis  *AnswerBasis        `json:"answer_basis,omitempty"`
 	ChatId       openapi_types.UUID  `json:"chat_id"`
 	Citations    CitationMap         `json:"citations"`
 	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
@@ -695,6 +727,12 @@ type Message struct {
 	Selection *RetrieveSelection `json:"selection,omitempty"`
 	TokensIn  int32              `json:"tokens_in"`
 	TokensOut int32              `json:"tokens_out"`
+
+	// WebCitations [Wn] web citations for assistant answers that were web-checked or answered from the web; absent/empty otherwise.
+	WebCitations *WebCitationMap `json:"web_citations,omitempty"`
+
+	// WebUnavailable True when web cross-reference was enabled but search failed or returned nothing for this answer, so it was not web-checked (or is general/unverified).
+	WebUnavailable *bool `json:"web_unavailable,omitempty"`
 }
 
 // MessageRole defines model for Message.Role.
@@ -1037,6 +1075,26 @@ type User struct {
 	// UiLanguage Example: en
 	UiLanguage string    `json:"ui_language"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// WebCitation defines model for WebCitation.
+type WebCitation struct {
+	// N The [Wn] marker number in the answer text.
+	N int32 `json:"n"`
+
+	// Snippet Web result snippet shown to the model.
+	Snippet *string `json:"snippet,omitempty"`
+
+	// Title Web result title.
+	Title string `json:"title"`
+
+	// Url Web result URL (link out; never fetched by Pagr).
+	Url string `json:"url"`
+}
+
+// WebCitationMap defines model for WebCitationMap.
+type WebCitationMap struct {
+	Items []WebCitation `json:"items"`
 }
 
 // CSRFHeader defines model for CSRFHeader.

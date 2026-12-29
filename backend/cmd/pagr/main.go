@@ -177,6 +177,7 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 			MaxPDFBytes:           cfg.MaxPDFBytes(),
 			Embedder:              embedder,
 			RetrievalMinScore:     cfg.RetrievalMinScore,
+			WebCrossReference:     cfg.WebCrossReference,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

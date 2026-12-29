@@ -21,6 +21,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/ingest"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
+	"github.com/Aboyisalive/Pagr/backend/internal/websearch"
 )
 
 // DefaultRequestTimeout bounds a request when Options.RequestTimeout is 0.
@@ -101,6 +102,16 @@ type Options struct {
 	// RateLimits bounds chat/generation/retrieve per client;
 	// zero means defaults (see security.go).
 	RateLimits RateLimitConfig
+	// WebCrossReference enables the Phase 5 web cross-reference in
+	// cited chat (PAGR_WEB_CROSS_REFERENCE, default true in config;
+	// main passes it through). False keeps sources-only chat with
+	// the deterministic below-threshold refusal. The zero value is
+	// off so tests opt in explicitly with a fake WebSearcher.
+	WebCrossReference bool
+	// WebSearcher runs web searches for cross-referencing; nil with
+	// WebCrossReference on means the default DuckDuckGo searcher.
+	// Tests inject a fake.
+	WebSearcher websearch.Searcher
 }
 
 // IngestEnqueuer queues ingestion jobs (ingest.Client in production).
@@ -136,6 +147,8 @@ type Server struct {
 	maxPDFBytes    int64
 	retriever      *retrieval.Service
 	retrievalMin   float64
+	webCrossRef    bool
+	webSearcher    websearch.Searcher
 	clientLimiter  *clientLimiter
 	// userResolver, when set, replaces requireUser for the OAuth
 	// handlers. Test seam only: handler tests stub the authenticated
@@ -203,6 +216,10 @@ func NewServer(opts Options) *Server {
 	} else if retrievalMin < 0 {
 		retrievalMin = 0 // threshold disabled
 	}
+	webSearcher := opts.WebSearcher
+	if opts.WebCrossReference && webSearcher == nil {
+		webSearcher = websearch.NewDuckDuckGo(nil)
+	}
 	return &Server{
 		logger:         logger,
 		db:             opts.DB,
@@ -225,6 +242,8 @@ func NewServer(opts Options) *Server {
 		maxPDFBytes:    opts.MaxPDFBytes,
 		retriever:      retriever,
 		retrievalMin:   retrievalMin,
+		webCrossRef:    opts.WebCrossReference,
+		webSearcher:    webSearcher,
 		clientLimiter:  newClientLimiter(opts.RateLimits),
 	}
 }
