@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import type { TextAnchor } from "@/lib/highlight/match";
 import type { Citation } from "./chat";
 import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
 import type { NotebookOutput, OutputKind } from "./outputs";
@@ -19,7 +20,7 @@ export async function retrieveForDevice(input: {
   notebookId: string;
   query: string;
   sourceIds?: string[];
-  selection?: { text: string; source_id?: string };
+  selection?: { text: string; source_id?: string; anchor?: TextAnchor };
 }): Promise<RetrieveResponse> {
   return unwrap(
     await api.POST("/api/v1/notebooks/{id}/retrieve", {
@@ -63,7 +64,7 @@ export async function saveClientMessage(input: {
   assistantContent: string;
   citations: Citation[];
   model: string;
-  selection?: { text: string; source_id?: string };
+  selection?: { text: string; source_id?: string; anchor?: TextAnchor };
 }): Promise<{ mocked: boolean }> {
   unwrap(
     await api.POST("/api/v1/chats/{id}/messages/client", {

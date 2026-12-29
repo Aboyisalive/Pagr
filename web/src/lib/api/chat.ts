@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import type { TextAnchor } from "@/lib/highlight/match";
 import {
   api,
   ApiProblemError,
@@ -55,6 +56,7 @@ export async function deleteChat(id: string): Promise<void> {
 export interface ChatSelection {
   text: string;
   source_id?: string;
+  anchor?: TextAnchor;
 }
 
 export async function listMessages(chatId: string): Promise<Message[]> {

@@ -5,14 +5,17 @@ import type { components } from "./schema";
 
 /**
  * Highlights API (Phase 7): real server endpoints
- * (GET/POST /sources/{id}/highlights, PATCH/DELETE
- * /highlights/{id}), replacing the localStorage mock. Highlights
- * are personal: the list returns only the signed-in user's own.
+ * (GET/POST /sources/{id}/highlights, GET
+ * /notebooks/{id}/highlights, PATCH/DELETE /highlights/{id}),
+ * replacing the localStorage mock. Highlights are personal: the
+ * lists return only the signed-in user's own (the notebook list
+ * includes source_title per highlight).
  */
 
 export interface Highlight {
   id: string;
   source_id: string;
+  source_title?: string;
   color: string;
   anchor: TextAnchor;
   note?: string;
@@ -26,10 +29,14 @@ const csrf = { header: { [CSRF_HEADER]: CSRF_VALUE } };
 export const highlightsQueryKey = (sourceId: string) =>
   ["sources", sourceId, "highlights"] as const;
 
+export const notebookHighlightsQueryKey = (notebookId: string) =>
+  ["notebooks", notebookId, "highlights"] as const;
+
 function toHighlight(row: components["schemas"]["Highlight"]): Highlight {
   return {
     id: row.id,
     source_id: row.source_id,
+    source_title: row.source_title ?? undefined,
     color: row.color,
     anchor: {
       quote: row.anchor.quote,
@@ -52,6 +59,17 @@ export async function listHighlights(
   const data = unwrap(
     await api.GET("/api/v1/sources/{id}/highlights", {
       params: { path: { id: sourceId } },
+    }),
+  );
+  return data.items.map(toHighlight);
+}
+
+export async function listNotebookHighlights(
+  notebookId: string,
+): Promise<Highlight[]> {
+  const data = unwrap(
+    await api.GET("/api/v1/notebooks/{id}/highlights", {
+      params: { path: { id: notebookId } },
     }),
   );
   return data.items.map(toHighlight);

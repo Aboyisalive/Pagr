@@ -715,6 +715,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notebooks/{id}/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the signed-in user's highlights across a notebook's sources (personal only)
+         * @description Highlights are personal; only the caller's own highlights on sources in this notebook are returned, newest first, each with its source_title.
+         */
+        get: operations["listNotebookHighlights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notes/{id}": {
         parameters: {
             query?: never;
@@ -1049,6 +1072,7 @@ export interface components {
             source_id?: string;
             /** Format: uuid */
             chunk_id?: string;
+            anchor?: components["schemas"]["HighlightAnchor"];
         };
         RetrieveRequest: {
             query: string;
@@ -1381,6 +1405,7 @@ export interface components {
             id: string;
             /** Format: uuid */
             source_id: string;
+            source_title?: string;
             /** Format: uuid */
             user_id: string;
             color: string;
@@ -2875,6 +2900,31 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listNotebookHighlights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's highlights in the notebook. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HighlightListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };
     };

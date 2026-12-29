@@ -316,6 +316,80 @@ func (s *Server) ListMessages(w http.ResponseWriter, r *http.Request, id ChatID)
 	writeJSON(w, http.StatusOK, MessageListResponse{Items: items})
 }
 
+// validSelectionAnchor validates an optional selection anchor
+// (Phase 9): quote 1-10000 chars, page 0-100000, prefix/suffix at
+// most 1000 chars, start/end sane (>= 0, end >= start when both
+// present). Anything else is a 400.
+func validSelectionAnchor(w http.ResponseWriter, r *http.Request, anchor *HighlightAnchor) bool {
+	if anchor == nil {
+		return true
+	}
+	if strings.TrimSpace(anchor.Quote) == "" || utf8.RuneCountInString(anchor.Quote) > 10000 {
+		WriteBadRequest(w, r, "anchor.quote must be 1-10000 characters")
+		return false
+	}
+	if anchor.Page < 0 || anchor.Page > 100000 {
+		WriteBadRequest(w, r, "anchor.page is out of range")
+		return false
+	}
+	if anchor.Prefix != nil && utf8.RuneCountInString(*anchor.Prefix) > 1000 {
+		WriteBadRequest(w, r, "anchor.prefix must be at most 1000 characters")
+		return false
+	}
+	if anchor.Suffix != nil && utf8.RuneCountInString(*anchor.Suffix) > 1000 {
+		WriteBadRequest(w, r, "anchor.suffix must be at most 1000 characters")
+		return false
+	}
+	if anchor.Start != nil && *anchor.Start < 0 {
+		WriteBadRequest(w, r, "anchor.start must be >= 0")
+		return false
+	}
+	if anchor.End != nil && *anchor.End < 0 {
+		WriteBadRequest(w, r, "anchor.end must be >= 0")
+		return false
+	}
+	if anchor.Start != nil && anchor.End != nil && *anchor.End < *anchor.Start {
+		WriteBadRequest(w, r, "anchor.end must be >= anchor.start")
+		return false
+	}
+	return true
+}
+
+// selectionCitationFor resolves a selection's source_id to a
+// retrieval.SelectionCitation (Phase 9: the selection as citation
+// target [1]). The source must belong to the given notebook: a
+// missing or foreign source is a plain 400 (the title is never
+// leaked). No source_id means no citation identity (legacy
+// unnumbered priority context).
+func (s *Server) selectionCitationFor(w http.ResponseWriter, r *http.Request, sel *RetrieveSelection, notebookID pgtype.UUID) (*retrieval.SelectionCitation, bool) {
+	if sel == nil || sel.SourceId == nil {
+		return nil, true
+	}
+	src, err := s.queries.GetSource(r.Context(), pgtype.UUID{Bytes: *sel.SourceId, Valid: true})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && src.NotebookID != notebookID) {
+		WriteBadRequest(w, r, "selection source is not in this notebook")
+		return nil, false
+	}
+	if err != nil {
+		s.internalError(w, r, "load selection source", err)
+		return nil, false
+	}
+	citation := &retrieval.SelectionCitation{
+		SourceID:    src.ID,
+		SourceTitle: src.Title,
+	}
+	if sel.Anchor != nil {
+		citation.Page = pgtype.Int4{Int32: sel.Anchor.Page, Valid: true}
+		if sel.Anchor.Start != nil {
+			citation.CharStart = *sel.Anchor.Start
+		}
+		if sel.Anchor.End != nil {
+			citation.CharEnd = *sel.Anchor.End
+		}
+	}
+	return citation, true
+}
+
 // selectionJSON validates and serialises an optional selection for
 // storage on the user message.
 func selectionJSON(w http.ResponseWriter, r *http.Request, sel *RetrieveSelection) ([]byte, bool) {
@@ -324,6 +398,9 @@ func selectionJSON(w http.ResponseWriter, r *http.Request, sel *RetrieveSelectio
 	}
 	if sel.Text != nil && utf8.RuneCountInString(*sel.Text) > maxSelectionTextChars {
 		WriteBadRequest(w, r, "selection text must be at most 10000 characters")
+		return nil, false
+	}
+	if !validSelectionAnchor(w, r, sel.Anchor) {
 		return nil, false
 	}
 	raw, err := json.Marshal(sel)
@@ -611,6 +688,10 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 	if req.Selection != nil && req.Selection.Text != nil {
 		selectionText = strings.TrimSpace(*req.Selection.Text)
 	}
+	selectionCitation, ok := s.selectionCitationFor(w, r, req.Selection, chatRow.NotebookID)
+	if !ok {
+		return
+	}
 	// A selected passage grounds the answer by itself (specific
 	// replying), even with no enabled/ready sources or below-threshold
 	// retrieval: the user is asking about that passage.
@@ -623,6 +704,7 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 	var citationMap []retrieval.Citation
 	contextText := ""
 	grounded := false
+	hitsGrounded := false
 	if readySelected > 0 {
 		if s.retriever == nil {
 			WriteProblem(w, r, ProblemDetails{Status: http.StatusServiceUnavailable,
@@ -661,21 +743,31 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 			s.internalError(w, r, "chat retrieval", err)
 			return
 		}
-		grounded = chat.Relevant(hits, s.retrievalMin)
-		if grounded {
+		hitsGrounded = chat.Relevant(hits, s.retrievalMin)
+		if hitsGrounded {
+			grounded = true
 			contextText, citationMap = retrieval.AssembleContext(hits, retrieval.ContextOptions{
-				SelectionText: selectionText,
+				SelectionText:     selectionText,
+				SelectionCitation: selectionCitation,
 			})
 		}
 	}
 	if !grounded && selectionText != "" {
-		// Selection-only context: no numbered sources, so no citations
-		// can be fabricated; the passage itself is the ground.
+		// Selection-only context: no retrieved hits ground this turn,
+		// the passage itself is the ground. With a citation identity
+		// it is target [1]; without one it stays unnumbered and no
+		// citations can be fabricated.
 		grounded = true
 		contextText, citationMap = retrieval.AssembleContext(nil, retrieval.ContextOptions{
-			SelectionText: selectionText,
+			SelectionText:     selectionText,
+			SelectionCitation: selectionCitation,
 		})
 	}
+	// Explicit selection-only turn (grounded by the passage alone, no
+	// relevant hits). The web cross-reference is skipped for these
+	// turns even when citationMap now holds the selection citation
+	// [1]; the prompt flag below is stricter (see SelectionOnly).
+	selectionOnlyTurn := grounded && !hitsGrounded && selectionText != ""
 
 	// Below threshold: sources exist but nothing relevant was found
 	// (and no selected passage grounds the turn). With web
@@ -701,13 +793,14 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 	// Web cross-reference search, after provider resolution so a
 	// 422 never sends the question to the search provider. Only the
 	// question text is sent — never source content or history.
-	// Selection-only turns (grounded on a passage, no numbered
-	// sources) skip the web check. Search failure or zero results
-	// degrades honestly via webUnavailable; it never fails the turn.
+	// Selection-only turns (grounded on a passage alone) skip the
+	// web check, even though citationMap may hold selection [1].
+	// Search failure or zero results degrades honestly via
+	// webUnavailable; it never fails the turn.
 	var webResults []websearch.Result
 	webUnavailable := false
 	if s.webCrossRef && s.webSearcher != nil &&
-		(notFromSources || (grounded && len(citationMap) > 0)) {
+		(notFromSources || (grounded && len(citationMap) > 0 && !selectionOnlyTurn)) {
 		results, searchErr := s.webSearcher.Search(r.Context(), content, websearch.DefaultLimit)
 		if searchErr != nil || len(results) == 0 {
 			webUnavailable = true
@@ -795,6 +888,11 @@ func (s *Server) SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, 
 		return
 	}
 
+	// Prompt SelectionOnly: true only when grounded with NO citation
+	// targets at all (text-only selection, unnumbered). With a
+	// selection citation [1] present the model must cite it, so the
+	// flag stays false — selectionOnlyTurn above is the separate
+	// web-skip signal.
 	system, messages := chat.BuildPrompt(chat.PromptInput{
 		Instructions:   nb.Instructions,
 		OutputLanguage: nb.OutputLanguage,

@@ -1372,6 +1372,26 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/notebooks/{id}/highlights:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    get:
+      operationId: listNotebookHighlights
+      summary: List the signed-in user's highlights across a notebook's sources (personal only)
+      description: >-
+        Highlights are personal; only the caller's own highlights on
+        sources in this notebook are returned, newest first, each
+        with its source_title.
+      tags: [highlights]
+      security: [{sessionCookie: []}]
+      responses:
+        "200":
+          description: The caller's highlights in the notebook.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/HighlightListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /api/v1/notes/{id}:
     parameters:
       - name: id
@@ -2174,6 +2194,8 @@ components:
         chunk_id:
           type: string
           format: uuid
+        anchor:
+          $ref: "#/components/schemas/HighlightAnchor"
     RetrieveRequest:
       type: object
       additionalProperties: false
@@ -2867,6 +2889,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         source_id: {type: string, format: uuid}
+        source_title: {type: string}
         user_id: {type: string, format: uuid}
         color: {type: string}
         anchor: {$ref: "#/components/schemas/HighlightAnchor"}

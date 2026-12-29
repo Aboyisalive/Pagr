@@ -113,6 +113,82 @@ describe("highlight matcher (FRONTEND_PLAN 5.4)", () => {
     expect(marked("Alpha  beta\ngamma   delta epsilon.", anchor.quote, anchor.prefix, anchor.suffix)).toBe("gamma");
   });
 
+  it("offsets win when the quote repeats", () => {
+    const page = "First cells divide here. Later, cells divide again.";
+    const second = page.indexOf("cells divide again");
+    // Empty context would pick the first repeat; valid offsets must
+    // resolve to the second occurrence immediately.
+    const range = findAnchor(page, {
+      quote: "cells divide",
+      prefix: "",
+      suffix: "",
+      start: second,
+      end: second + "cells divide".length,
+    });
+    expect(range).toEqual({
+      start: second,
+      end: second + "cells divide".length,
+      partial: false,
+    });
+  });
+
+  it("re-anchors by quote+context after text edits before the passage", () => {
+    const original = "Short intro. The powerhouse produces ATP for the cell.";
+    const start = original.indexOf("powerhouse");
+    const anchor = buildAnchor(
+      original,
+      start,
+      start + "powerhouse produces ATP".length,
+      1,
+    );
+    // Text inserted before the passage makes the stored offsets stale:
+    // they now slice different words, so quote+context must relocate.
+    const edited =
+      "A much longer introduction was inserted here. The powerhouse produces ATP for the cell.";
+    const range = findAnchor(edited, anchor);
+    expect(range).not.toBeNull();
+    expect(edited.slice(range!.start, range!.end)).toBe(
+      "powerhouse produces ATP",
+    );
+    expect(range!.start).toBe(edited.indexOf("powerhouse produces ATP"));
+    expect(range!.partial).toBe(false);
+  });
+
+  it("still partial-matches when the edited quote tail differs", () => {
+    const original =
+      "The mitochondria is the powerhouse of the cell and produces ATP efficiently.";
+    const start = original.indexOf("mitochondria");
+    const anchor = buildAnchor(
+      original,
+      start,
+      start + "mitochondria is the powerhouse of the cell and produces ATP".length,
+      2,
+    );
+    //offsets stale (inserted prefix) and the tail word changed.
+    const edited =
+      "Notes: The mitochondria is the powerhouse of the cell and produces energy efficiently.";
+    const range = findAnchor(edited, anchor);
+    expect(range?.partial).toBe(true);
+    expect(edited.slice(range!.start, range!.end)).toContain("powerhouse");
+  });
+
+  it("buildAnchor round-trips through findAnchor offsets", () => {
+    const page = "Alpha beta gamma delta epsilon zeta.";
+    const start = page.indexOf("gamma");
+    const anchor = buildAnchor(page, start, start + 5, 3);
+    expect(findAnchor(page, anchor)).toEqual({
+      start,
+      end: start + 5,
+      partial: false,
+    });
+    // And on a differently-spaced reading of the same page, the
+    // stale offsets fall back to quote matching.
+    const respaced = "Alpha  beta\ngamma   delta epsilon zeta.";
+    const range = findAnchor(respaced, anchor);
+    expect(range).not.toBeNull();
+    expect(respaced.slice(range!.start, range!.end)).toBe("gamma");
+  });
+
   it("normalizeText is idempotent", () => {
     const once = normalizeText("  Exam-\nple   \u201Ctext\u201D\u00A0here ");
     expect(normalizeText(once)).toBe(once);

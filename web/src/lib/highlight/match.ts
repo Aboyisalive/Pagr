@@ -7,8 +7,9 @@
  * again to display it. The two readings differ in spaces, line
  * breaks and hyphens, so character offsets cannot be trusted.
  * Highlights are therefore stored as quote + prefix + suffix + page
- * and located by their words:
+ * (plus optional start/end offsets) and located by their words:
  *
+ *   0. Resolve by offsets first when they still slice out the quote.
  *   1. Normalize both texts: collapse whitespace, rejoin hyphenated
  *      line breaks, unify Unicode forms (NFKC, curly quotes, dashes,
  *      ligatures, non-breaking spaces, soft hyphens).
@@ -280,8 +281,29 @@ function stripPunctuationText(text: string): string {
  */
 export function findAnchor(
   pageText: string,
-  anchor: Pick<TextAnchor, "quote" | "prefix" | "suffix">,
+  anchor: Pick<TextAnchor, "quote" | "prefix" | "suffix" | "start" | "end">,
 ): MatchRange | null {
+  // Offsets first (Phase 9): when the stored offsets are still valid
+  // and slice out the quote (modulo normalization), trust them over
+  // quote search — that resolves repeats deterministically. Stale
+  // offsets (text edited before the passage) fail this check and fall
+  // through to quote+context matching below.
+  const normalizedQuote = normalizeText(anchor.quote ?? "");
+  if (
+    normalizedQuote &&
+    anchor.start !== undefined &&
+    anchor.end !== undefined &&
+    Number.isInteger(anchor.start) &&
+    Number.isInteger(anchor.end) &&
+    anchor.start >= 0 &&
+    anchor.end >= anchor.start &&
+    anchor.end <= pageText.length &&
+    normalizeText(pageText.slice(anchor.start, anchor.end)) ===
+      normalizedQuote
+  ) {
+    return { start: anchor.start, end: anchor.end, partial: false };
+  }
+
   const page = normalizeWithMap(pageText);
   const quote = normalizeText(anchor.quote);
   const prefix = normalizeText(anchor.prefix ?? "");

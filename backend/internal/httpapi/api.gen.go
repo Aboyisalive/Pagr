@@ -677,15 +677,16 @@ type HealthResponseStatus string
 
 // Highlight defines model for Highlight.
 type Highlight struct {
-	Anchor    HighlightAnchor    `json:"anchor"`
-	Color     string             `json:"color"`
-	CreatedAt time.Time          `json:"created_at"`
-	Id        openapi_types.UUID `json:"id"`
-	Note      *string            `json:"note"`
-	Shared    bool               `json:"shared"`
-	SourceId  openapi_types.UUID `json:"source_id"`
-	UpdatedAt time.Time          `json:"updated_at"`
-	UserId    openapi_types.UUID `json:"user_id"`
+	Anchor      HighlightAnchor    `json:"anchor"`
+	Color       string             `json:"color"`
+	CreatedAt   time.Time          `json:"created_at"`
+	Id          openapi_types.UUID `json:"id"`
+	Note        *string            `json:"note"`
+	Shared      bool               `json:"shared"`
+	SourceId    openapi_types.UUID `json:"source_id"`
+	SourceTitle *string            `json:"source_title,omitempty"`
+	UpdatedAt   time.Time          `json:"updated_at"`
+	UserId      openapi_types.UUID `json:"user_id"`
 }
 
 // HighlightAnchor defines model for HighlightAnchor.
@@ -913,6 +914,7 @@ type RetrieveResponse struct {
 
 // RetrieveSelection A passage the user selected (specific replying / highlight). Its text leads the assembled context as priority context, and chunk_id/source_id boost matching hits in the ranking.
 type RetrieveSelection struct {
+	Anchor   *HighlightAnchor    `json:"anchor,omitempty"`
 	ChunkId  *openapi_types.UUID `json:"chunk_id,omitempty"`
 	SourceId *openapi_types.UUID `json:"source_id,omitempty"`
 	Text     *string             `json:"text,omitempty"`
@@ -1690,6 +1692,9 @@ type ServerInterface interface {
 	// GetGenerationContext Source text in sections for on-device generation (plan 6.1)
 	// (GET /api/v1/notebooks/{id}/generation-context)
 	GetGenerationContext(w http.ResponseWriter, r *http.Request, id NotebookID, params GetGenerationContextParams)
+	// ListNotebookHighlights List the signed-in user's highlights across a notebook's sources (personal only)
+	// (GET /api/v1/notebooks/{id}/highlights)
+	ListNotebookHighlights(w http.ResponseWriter, r *http.Request, id NotebookID)
 	// ListNotes List notes in a notebook (newest updated first)
 	// (GET /api/v1/notebooks/{id}/notes)
 	ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID)
@@ -1950,6 +1955,12 @@ func (_ Unimplemented) CreateChat(w http.ResponseWriter, r *http.Request, id Not
 // GetGenerationContext Source text in sections for on-device generation (plan 6.1)
 // (GET /api/v1/notebooks/{id}/generation-context)
 func (_ Unimplemented) GetGenerationContext(w http.ResponseWriter, r *http.Request, id NotebookID, params GetGenerationContextParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListNotebookHighlights List the signed-in user's highlights across a notebook's sources (personal only)
+// (GET /api/v1/notebooks/{id}/highlights)
+func (_ Unimplemented) ListNotebookHighlights(w http.ResponseWriter, r *http.Request, id NotebookID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3417,6 +3428,32 @@ func (siw *ServerInterfaceWrapper) GetGenerationContext(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ListNotebookHighlights operation middleware
+func (siw *ServerInterfaceWrapper) ListNotebookHighlights(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotebookHighlights(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListNotes operation middleware
 func (siw *ServerInterfaceWrapper) ListNotes(w http.ResponseWriter, r *http.Request) {
 
@@ -4651,6 +4688,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/notes", wrapper.CreateNote)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/highlights", wrapper.ListNotebookHighlights)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/notes/{id}", wrapper.DeleteNote)

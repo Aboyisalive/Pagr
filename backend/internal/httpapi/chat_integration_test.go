@@ -205,7 +205,9 @@ func TestIntegrationCitedChat(t *testing.T) {
 	defer pool.Close()
 	q := db.New(pool)
 
-	fake := &fakeChatProvider{response: "Mitochondria produce ATP [1]. Bogus claim [7]."}
+	// Phase 9: the first turn below sends a selection with source_id,
+	// so the selection is citation [1] and the chunk hit is [2].
+	fake := &fakeChatProvider{response: "Mitochondria produce ATP [2]. Bogus claim [7]."}
 	searcher := &fakeWebSearcher{results: mitoWebResults}
 	masterKey := make([]byte, 32)
 	for i := range masterKey {
@@ -314,10 +316,11 @@ func TestIntegrationCitedChat(t *testing.T) {
 	assert.Equal(t, "token", frames[0].Event)
 	assert.Equal(t, "citations", frames[len(frames)-2].Event)
 	assert.Equal(t, "done", frames[len(frames)-1].Event)
-	assert.Contains(t, sseText(frames), "Mitochondria produce ATP [1]")
+	assert.Contains(t, sseText(frames), "Mitochondria produce ATP [2]")
 	citations := lastFrame(t, frames, "citations")["items"].([]any)
-	require.Len(t, citations, 1, "invalid [7] marker dropped, [1] kept")
+	require.Len(t, citations, 1, "invalid [7] marker dropped, [2] (the chunk, after selection [1]) kept")
 	item := citations[0].(map[string]any)
+	assert.EqualValues(t, 2, item["n"])
 	assert.Equal(t, cellsChunk.ID.String(), item["chunk_id"])
 	assert.Equal(t, "Cells paper", item["source_title"])
 	assert.EqualValues(t, 4, item["page"])
@@ -348,8 +351,9 @@ func TestIntegrationCitedChat(t *testing.T) {
 	assert.Contains(t, lastReq.System, "Cells paper")
 	assert.NotContains(t, lastReq.System, "Plants paper", "unselected source must not reach the prompt")
 	assert.NotContains(t, lastReq.System, "Photosynthesis")
+	assert.Contains(t, lastReq.System, "[1] (Cells paper)\nSelected passage (the user is asking about this passage):\nselected ATP passage")
 	assert.Less(t, strings.Index(lastReq.System, "selected ATP passage"),
-		strings.Index(lastReq.System, "[1] (Cells paper"), "selection leads the context")
+		strings.Index(lastReq.System, "[2] (Cells paper"), "selection [1] leads the context, chunk hit is [2]")
 
 	// Persistence + title + events.
 	code, body = alice.do(http.MethodGet, messagesPath, "")
@@ -397,6 +401,8 @@ func TestIntegrationCitedChat(t *testing.T) {
 	assert.True(t, eventTypes["chat_answered"])
 
 	// --- MRU connection beats a newer never-used one. ---
+	// No selection on this turn, so the chunk hit is [1] again.
+	fake.set("Mitochondria produce ATP [1].", nil, false)
 	_ = connect(alice, "fake-3")
 	code, body = alice.do(http.MethodPost, messagesPath, `{"content":"mitochondria ATP again?"}`)
 	require.Equal(t, http.StatusOK, code, string(body))
