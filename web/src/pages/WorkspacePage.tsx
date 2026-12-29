@@ -355,6 +355,7 @@ export function WorkspacePage() {
                 notebookId={id}
                 enabledSourceIds={enabledSourceIds}
                 usable={usable}
+                language={notebook.data?.output_language}
                 onShowSource={openCitation}
                 onSaveToNote={saveToNote}
                 pendingSelection={pendingSelection}

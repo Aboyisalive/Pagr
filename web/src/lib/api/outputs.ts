@@ -4,12 +4,13 @@ import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
 import type { ProviderConnection } from "./connections";
 
 /**
- * Outputs API (Phase 7). Connected-model generation is server-side
- * now: POST /notebooks/{id}/outputs builds cited context, calls the
- * caller's connection, and persists a new version;
- * POST /outputs/{id}/regenerate makes the next version. On-device
+ * Outputs API (Phase 10). Connected-model generation is a server
+ * job: POST /notebooks/{id}/outputs validates and queues a
+ * GenerateOutput job on the caller's connection and returns the
+ * queued output (202); the panel polls the list for
+ * queued/running/ready/failed. Regenerate queues a new version
+ * linked by title+kind; retry re-queues a failed row. On-device
  * generation still saves through outputs/client (clientGeneration).
- * No localStorage mock remains.
  */
 
 export type OutputKind = "summary" | "study_guide" | "faq" | "briefing";
@@ -20,6 +21,8 @@ export interface NotebookOutput {
   kind: OutputKind;
   title: string;
   language: string;
+  focus: string;
+  error?: string;
   payload: { body: string; citations: Citation[] };
   source_ids: string[];
   model?: string;
@@ -40,6 +43,8 @@ type ServerOutput = {
   kind: OutputKind;
   title: string;
   language: string;
+  focus: string;
+  error?: string | null;
   payload: { body: string; citations?: Citation[] };
   source_ids: string[];
   model?: string | null;
@@ -54,6 +59,7 @@ export function toNotebookOutput(row: ServerOutput): NotebookOutput {
     ...row,
     payload: { body: row.payload.body, citations: row.payload.citations ?? [] },
     model: row.model ?? undefined,
+    error: row.error ?? undefined,
   };
 }
 
@@ -77,21 +83,18 @@ export async function deleteOutput(id: string): Promise<void> {
 }
 
 /**
- * Server-side generation. There is no token stream on this path
- * (one provider Complete call), so onToken fires once with the
- * finished body; the panel's generating state covers the wait.
- * `signal` aborts the fetch; the server request context cancels
- * with it.
+ * Queue server-side generation. Returns the queued output; the
+ * worker flips it running -> ready/failed and the panel polls.
+ * Language omitted means the notebook default.
  */
 export async function generateOutput(input: {
   notebookId: string;
   kind: OutputKind;
   title: string;
   language?: string;
+  focus?: string;
   sourceIds: string[];
   usable: { connection: ProviderConnection; model: string };
-  onToken?: (text: string) => void;
-  signal: AbortSignal;
 }): Promise<NotebookOutput> {
   const saved = unwrap(
     await api.POST("/api/v1/notebooks/{id}/outputs", {
@@ -99,26 +102,47 @@ export async function generateOutput(input: {
       body: {
         kind: input.kind,
         title: input.title,
-        language: input.language ?? "en",
+        ...(input.language ? { language: input.language } : {}),
+        ...(input.focus ? { focus: input.focus } : {}),
         source_ids: input.sourceIds,
         connection_id: input.usable.connection.id,
         model: input.usable.model,
       },
-      signal: input.signal,
     }),
   );
-  const output = toNotebookOutput(saved);
-  input.onToken?.(output.payload.body);
-  return output;
+  return toNotebookOutput(saved);
 }
 
-/** Regenerate as a new version (original kept), server-side. */
+/** Regenerate as a new queued version (original kept). */
 export async function regenerateOutput(
+  id: string,
+  usable?: { connection: ProviderConnection; model: string },
+  overrides?: { language?: string; focus?: string },
+): Promise<NotebookOutput> {
+  const saved = unwrap(
+    await api.POST("/api/v1/outputs/{id}/regenerate", {
+      params: { ...csrf, path: { id } },
+      body: {
+        ...(usable
+          ? { connection_id: usable.connection.id, model: usable.model }
+          : {}),
+        ...(overrides?.language ? { language: overrides.language } : {}),
+        ...(overrides?.focus !== undefined
+          ? { focus: overrides.focus }
+          : {}),
+      },
+    }),
+  );
+  return toNotebookOutput(saved);
+}
+
+/** Retry a failed output: same row back to queued. */
+export async function retryOutput(
   id: string,
   usable?: { connection: ProviderConnection; model: string },
 ): Promise<NotebookOutput> {
   const saved = unwrap(
-    await api.POST("/api/v1/outputs/{id}/regenerate", {
+    await api.POST("/api/v1/outputs/{id}/retry", {
       params: { ...csrf, path: { id } },
       body: usable
         ? { connection_id: usable.connection.id, model: usable.model }

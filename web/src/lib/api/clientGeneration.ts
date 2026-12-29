@@ -90,6 +90,7 @@ export async function saveClientOutput(input: {
   kind: OutputKind;
   title: string;
   language?: string;
+  focus?: string;
   body: string;
   citations: Citation[];
   sourceIds: string[];
@@ -101,7 +102,8 @@ export async function saveClientOutput(input: {
       body: {
         kind: input.kind,
         title: input.title,
-        language: input.language ?? "en",
+        ...(input.language ? { language: input.language } : {}),
+        ...(input.focus ? { focus: input.focus } : {}),
         payload: { body: input.body, citations: input.citations },
         source_ids: input.sourceIds,
         model: input.model,
@@ -117,6 +119,7 @@ export async function saveClientOutput(input: {
         citations: saved.payload.citations ?? [],
       },
       model: saved.model ?? undefined,
+      error: saved.error ?? undefined,
     },
   };
 }

@@ -45,6 +45,7 @@ import { useModelPaths } from "@/features/ondevice/useModelPath";
 import type { TextAnchor } from "@/lib/highlight/match";
 import { useOnline } from "@/lib/useOnline";
 import { useUiStore, type ModelPath } from "@/store/ui";
+import { LANGUAGES, languageCode } from "@/lib/languages";
 import { cn } from "@/lib/utils";
 
 interface LocalMessage {
@@ -374,6 +375,7 @@ export function ChatPanel({
   notebookId,
   enabledSourceIds,
   usable,
+  language,
   onShowSource,
   onSaveToNote,
   pendingSelection,
@@ -382,6 +384,7 @@ export function ChatPanel({
   notebookId: string;
   enabledSourceIds: string[];
   usable?: { connection: ProviderConnection; model: string };
+  language?: string;
   onShowSource: (citation: Citation) => void;
   pendingSelection?: {
     text: string;
@@ -405,6 +408,13 @@ export function ChatPanel({
   const queryClient = useQueryClient();
   const ids = useId();
   const [draft, setDraft] = useState("");
+  const [selectedLanguage, setSelectedLanguage] = useState(() =>
+    languageCode(language),
+  );
+  // Notebook default language; overridable per chat (Phase 10).
+  useEffect(() => {
+    setSelectedLanguage(languageCode(language));
+  }, [notebookId, language]);
   const [local, setLocal] = useState<LocalMessage[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [banner, setBanner] = useState<string | undefined>();
@@ -501,6 +511,7 @@ export function ChatPanel({
           notebookId,
           chatId,
           question: content,
+          language: selectedLanguage,
           sourceIds: enabledSourceIds,
           history,
           selection: pendingSelection
@@ -535,6 +546,7 @@ export function ChatPanel({
         chatId,
         {
           content,
+          language: selectedLanguage,
           sourceIds: enabledSourceIds,
           connectionId: usable?.connection.id,
           model: usable?.model,
@@ -745,6 +757,27 @@ export function ChatPanel({
           {activeModelLabel
             ? t("workspace.answeringWith", { model: activeModelLabel })
             : ""}
+          <span className="ml-auto inline-flex items-center gap-1.5">
+            <label htmlFor={`${ids}-language`}>
+              {t("workspace.chatLanguage")}
+            </label>
+            <select
+              id={`${ids}-language`}
+              value={selectedLanguage}
+              onChange={(e) =>
+                setSelectedLanguage(
+                  e.target.value as typeof selectedLanguage,
+                )
+              }
+              className="min-h-9 rounded-full border border-input bg-background px-2 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.name}
+                </option>
+              ))}
+            </select>
+          </span>
         </p>
         {available.length > 1 ? (
           <div

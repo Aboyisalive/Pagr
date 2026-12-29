@@ -27,40 +27,52 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-describe("outputs panel (server generation)", () => {
-  beforeEach(() => localStorage.clear());
-  afterEach(() => vi.unstubAllGlobals());
+function renderPanel(language?: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <OutputsPanel
+          notebookId="nb-1"
+          enabledSourceIds={["s1"]}
+          usable={{ connection, model: "free/model:free" }}
+          language={language}
+          onOpenCitation={() => {}}
+          onSaveToNote={async () => {}}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
 
-  it("generates versions that coexist, server-side, and regenerates", async () => {
-    const calls: string[] = [];
-    const saved: Record<string, unknown>[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url =
-          typeof input === "string"
-            ? input
-            : input instanceof Request
-              ? input.url
-              : input.toString();
-        const method =
-          init?.method ??
-          (input instanceof Request ? input.method : "GET");
-        calls.push(`${method} ${url}`);
-        if (url.endsWith("/outputs") && method === "POST") {
-          const body = JSON.parse(
-            input instanceof Request ? await input.text() : String(init?.body),
-          ) as Record<string, unknown>;
-          const n = saved.length + 1;
-          const output = {
-            id: `out-${n}`,
-            notebook_id: "nb-1",
-            kind: body.kind,
-            title: body.title,
-            language: body.language ?? "en",
-            payload: {
-              body: `Summary body ${n} [1]`,
-              citations: [
+type SavedOutput = Record<string, unknown> & {
+  id: string;
+  status: string;
+  payload: { body: string; citations: unknown[] };
+};
+
+/** Mock server: POST queues (202), GET shows the worker finished. */
+function mockServer() {
+  const calls: string[] = [];
+  const bodies: Record<string, unknown>[] = [];
+  const saved: SavedOutput[] = [];
+  const makeOutput = (body: Record<string, unknown>, status: string) => {
+    const n = saved.length + 1;
+    return {
+      id: `out-${n}`,
+      notebook_id: "nb-1",
+      kind: body.kind ?? "summary",
+      title: body.title ?? "Summary",
+      language: body.language ?? "en",
+      focus: body.focus ?? "",
+      error: null,
+      payload: {
+        body: status === "ready" ? `## Overview\nSummary body ${n} [1]` : "",
+        citations:
+          status === "ready"
+            ? [
                 {
                   n: 1,
                   chunk_id: "c1",
@@ -69,64 +81,130 @@ describe("outputs panel (server generation)", () => {
                   page: 2,
                   quote: "Cells divide",
                 },
-              ],
-            },
-            source_ids: body.source_ids ?? [],
-            model: body.model ?? null,
-            version: n,
-            status: "ready",
-            created_at: `2026-12-29T00:00:0${n}Z`,
-            updated_at: "2026-12-29T00:00:00Z",
+              ]
+            : [],
+      },
+      source_ids: body.source_ids ?? ["s1"],
+      model: "free/model:free",
+      version: n,
+      status,
+      created_at: `2026-12-29T00:00:0${n}Z`,
+      updated_at: "2026-12-29T00:00:00Z",
+    } as SavedOutput;
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof Request
+            ? input.url
+            : input.toString();
+      const method =
+        init?.method ?? (input instanceof Request ? input.method : "GET");
+      calls.push(`${method} ${url}`);
+      const readBody = async () =>
+        JSON.parse(
+          input instanceof Request ? await input.text() : String(init?.body),
+        ) as Record<string, unknown>;
+      if (url.endsWith("/outputs") && method === "POST") {
+        const body = await readBody();
+        bodies.push(body);
+        const queued = makeOutput(body, "queued");
+        // The worker finishes before the next list poll.
+        saved.unshift(makeOutput(body, "ready"));
+        saved[0].id = queued.id;
+        return json(queued, 202);
+      }
+      if (url.includes("/regenerate") && method === "POST") {
+        const body = await readBody();
+        bodies.push(body);
+        const queued = makeOutput(
+          { kind: "summary", title: "Summary", language: "yo" },
+          "queued",
+        );
+        saved.unshift(makeOutput({ kind: "summary" }, "ready"));
+        saved[0].id = queued.id;
+        return json(queued, 202);
+      }
+      if (url.includes("/retry") && method === "POST") {
+        const failed = saved.find((o) => o.status === "failed");
+        if (failed) {
+          failed.status = "ready";
+          failed.error = null;
+          failed.payload = {
+            body: "## Overview\nRetried body [1]",
+            citations: [
+              {
+                n: 1,
+                chunk_id: "c1",
+                source_id: "s1",
+                source_title: "Bio",
+                quote: "Cells divide",
+              },
+            ],
           };
-          saved.unshift(output);
-          return json(output, 201);
+          return json({ ...failed, status: "queued" }, 202);
         }
-        if (url.includes("/regenerate") && method === "POST") {
-          const n = saved.length + 1;
-          const output = {
-            ...(saved[0] as Record<string, unknown>),
-            id: `out-${n}`,
-            version: n,
-            payload: {
-              body: `Summary body ${n} [1]`,
-              citations: (
-                saved[0]?.payload as { citations: unknown[] }
-              ).citations,
-            },
-          };
-          saved.unshift(output);
-          return json(output, 201);
-        }
-        if (url.endsWith("/outputs") && method === "GET") {
-          return json({ items: saved });
-        }
-        if (method === "DELETE") return new Response(null, { status: 204 });
-        return json({ items: [] });
-      }),
-    );
+        return json({}, 409);
+      }
+      if (url.endsWith("/outputs") && method === "GET") {
+        return json({ items: saved });
+      }
+      if (method === "DELETE") return new Response(null, { status: 204 });
+      return json({ items: [] });
+    }),
+  );
+  return { calls, bodies, saved };
+}
 
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
+describe("outputs panel (Phase 10 queued generation)", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("queues with language + focus, polls to ready, regenerates, copies", async () => {
+    const { calls, bodies } = mockServer();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(window.navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
     });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <OutputsPanel
-            notebookId="nb-1"
-            enabledSourceIds={["s1"]}
-            usable={{ connection, model: "free/model:free" }}
-            onOpenCitation={() => {}}
-            onSaveToNote={async () => {}}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderPanel("yo");
+    const user = userEvent.setup();
+    // userEvent installs its own clipboard; override after setup.
+    Object.defineProperty(window.navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    // Notebook default language is preselected; override to French.
+    const languageSelect = await screen.findByLabelText("Language");
+    expect(languageSelect).toHaveValue("yo");
+    await user.selectOptions(languageSelect, "fr");
+    await user.type(
+      screen.getByLabelText("Focus (optional)"),
+      "exam traps",
     );
 
-    const user = userEvent.setup();
     await user.click(
-      await screen.findByRole("button", { name: "Generate Summary" }),
+      screen.getByRole("button", { name: "Generate Summary" }),
     );
     expect(await screen.findByText(/Summary body 1/)).toBeInTheDocument();
+    expect(bodies[0]).toMatchObject({
+      kind: "summary",
+      language: "fr",
+      focus: "exam traps",
+      source_ids: ["s1"],
+    });
+
+    await user.click(screen.getByRole("button", { name: "Copy Markdown" }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining("Summary body 1"),
+      ),
+    );
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Regenerate" }));
     expect(await screen.findByText(/Summary body 2/)).toBeInTheDocument();
@@ -139,6 +217,39 @@ describe("outputs panel (server generation)", () => {
     });
     // Server-side generation: no temporary chats are created.
     expect(calls.some((c) => c.includes("/chats"))).toBe(false);
+  });
+
+  it("shows failed outputs with error and retries them", async () => {
+    const { saved } = mockServer();
+    saved.push({
+      id: "out-failed",
+      notebook_id: "nb-1",
+      kind: "briefing",
+      title: "Briefing — Dec 29",
+      language: "en",
+      focus: "",
+      error: "provider exploded",
+      payload: { body: "", citations: [] },
+      source_ids: ["s1"],
+      model: "free/model:free",
+      version: 1,
+      status: "failed",
+      created_at: "2026-12-29T00:00:00Z",
+      updated_at: "2026-12-29T00:00:00Z",
+    } as SavedOutput);
+    renderPanel();
+    const user = userEvent.setup();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Open Briefing — Dec 29",
+      }),
+    );
+    expect(await screen.findByText(/Generation failed/)).toBeInTheDocument();
+    expect(screen.getByText("provider exploded")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/Retried body/)).toBeInTheDocument();
   });
 
   it("explains when no model is connected", async () => {
