@@ -45,6 +45,7 @@ import {
   type KeyConnectionKind,
   type ProviderConnection,
   type ProviderModel,
+  updateConnectionDefaultModel,
 } from "@/lib/api/connections";
 import { useOnline } from "@/lib/useOnline";
 import { cn } from "@/lib/utils";
@@ -519,18 +520,8 @@ export function ConnectPage() {
   const pickMutation = useMutation({
     mutationFn: async (model: ProviderModel) => {
       if (!picker) throw new Error("no picker");
-      if (picker.recreate) {
-        // No PATCH endpoint exists for default_model, so set it the
-        // only way the API allows: recreate with the default, then
-        // remove the provisional connection. The key never leaves
-        // memory except to the API that already stored it.
-        const created = await createKeyConnection({
-          ...picker.recreate,
-          defaultModel: model.id,
-        });
-        await deleteConnection(picker.connectionId).catch(() => undefined);
-        return { connectionId: created.id, model: model.id };
-      }
+      // Phase 7: PATCH default_model directly (no recreate hack).
+      await updateConnectionDefaultModel(picker.connectionId, model.id);
       return { connectionId: picker.connectionId, model: model.id };
     },
     onSuccess: async ({ connectionId, model }) => {

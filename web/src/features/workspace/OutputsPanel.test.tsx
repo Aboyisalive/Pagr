@@ -27,14 +27,13 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-describe("outputs panel (F7)", () => {
+describe("outputs panel (server generation)", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => vi.unstubAllGlobals());
 
-  it("generates versions that coexist, via a temporary chat", async () => {
+  it("generates versions that coexist, server-side, and regenerates", async () => {
     const calls: string[] = [];
-    let generation = 0;
-    const saved: unknown[] = [];
+    const saved: Record<string, unknown>[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -48,43 +47,52 @@ describe("outputs panel (F7)", () => {
           init?.method ??
           (input instanceof Request ? input.method : "GET");
         calls.push(`${method} ${url}`);
-        if (url.endsWith("/chats") && method === "POST") {
-          return json({
-            id: "chat-temp",
-            notebook_id: "nb-1",
-            title: "",
-            created_at: "2026-12-27T00:00:00Z",
-            updated_at: "2026-12-27T00:00:00Z",
-          });
-        }
-        if (url.includes("/messages") && method === "POST") {
-          generation += 1;
-          const sse =
-            `event: token\ndata: {"text":"Summary body ${generation} [1]"}\n\n` +
-            `event: citations\ndata: {"items":[{"n":1,"chunk_id":"c1","source_id":"s1","source_title":"Bio","page":2,"quote":"Cells divide"}]}\n\n` +
-            `event: done\ndata: {"message_id":"m1","user_message_id":"u1"}\n\n`;
-          return new Response(sse, {
-            status: 200,
-            headers: { "content-type": "text/event-stream" },
-          });
-        }
-        if (url.endsWith("/outputs/client") && method === "POST") {
+        if (url.endsWith("/outputs") && method === "POST") {
           const body = JSON.parse(
             input instanceof Request ? await input.text() : String(init?.body),
           ) as Record<string, unknown>;
+          const n = saved.length + 1;
           const output = {
-            id: `out-${saved.length + 1}`,
+            id: `out-${n}`,
             notebook_id: "nb-1",
             kind: body.kind,
             title: body.title,
             language: body.language ?? "en",
-            payload: body.payload,
+            payload: {
+              body: `Summary body ${n} [1]`,
+              citations: [
+                {
+                  n: 1,
+                  chunk_id: "c1",
+                  source_id: "s1",
+                  source_title: "Bio",
+                  page: 2,
+                  quote: "Cells divide",
+                },
+              ],
+            },
             source_ids: body.source_ids ?? [],
             model: body.model ?? null,
-            version: saved.length + 1,
+            version: n,
             status: "ready",
-            created_at: `2026-12-27T00:00:0${saved.length}Z`,
-            updated_at: "2026-12-27T00:00:00Z",
+            created_at: `2026-12-29T00:00:0${n}Z`,
+            updated_at: "2026-12-29T00:00:00Z",
+          };
+          saved.unshift(output);
+          return json(output, 201);
+        }
+        if (url.includes("/regenerate") && method === "POST") {
+          const n = saved.length + 1;
+          const output = {
+            ...(saved[0] as Record<string, unknown>),
+            id: `out-${n}`,
+            version: n,
+            payload: {
+              body: `Summary body ${n} [1]`,
+              citations: (
+                saved[0]?.payload as { citations: unknown[] }
+              ).citations,
+            },
           };
           saved.unshift(output);
           return json(output, 201);
@@ -120,12 +128,7 @@ describe("outputs panel (F7)", () => {
     );
     expect(await screen.findByText(/Summary body 1/)).toBeInTheDocument();
 
-    await user.click(
-      screen.getByRole("button", { name: "Back to outputs" }),
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Generate Summary" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Regenerate" }));
     expect(await screen.findByText(/Summary body 2/)).toBeInTheDocument();
 
     await waitFor(async () => {
@@ -134,8 +137,8 @@ describe("outputs panel (F7)", () => {
       expect(outputs.map((o) => o.version).sort()).toEqual([1, 2]);
       expect(outputs[0].payload.citations).toHaveLength(1);
     });
-    // Temporary generation chats are cleaned up.
-    expect(calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(2);
+    // Server-side generation: no temporary chats are created.
+    expect(calls.some((c) => c.includes("/chats"))).toBe(false);
   });
 
   it("explains when no model is connected", async () => {

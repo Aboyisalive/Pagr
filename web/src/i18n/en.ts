@@ -546,6 +546,8 @@ export const en = {
     deleteOutputConfirm: "Delete this output?",
     outputDeleteFailed: "Delete failed. Try again.",
     saveOutputToNote: "Save to note",
+    regenerateOutput: "Regenerate",
+    regenerateOutputHint: "Make a new version on your connected model. The current version stays.",
     outputTitle: "{{kind}} — {{date}}",
     pathConnection: "Your AI account",
     pathOnDevice: "On this device",

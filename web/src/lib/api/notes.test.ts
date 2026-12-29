@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createNote,
@@ -8,10 +8,70 @@ import {
   listNotes,
   textToDoc,
   updateNote,
+  type Note,
 } from "./notes";
 
-describe("notes mock store (F5, no backend endpoint yet)", () => {
-  beforeEach(() => localStorage.clear());
+// Phase 7: notes are server-backed; the fetch stub is a tiny
+// in-memory stand-in for the real endpoints (integration coverage
+// lives in the Go phase7 test).
+describe("notes API (server-backed)", () => {
+  let notes: Note[];
+
+  beforeEach(() => {
+    notes = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url);
+        const json = (body: unknown, status = 200) =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { "content-type": "application/json" },
+          });
+        if (request.method === "GET" && url.pathname.endsWith("/notes")) {
+          const notebookId = url.pathname.split("/")[4];
+          return json({
+            items: notes.filter((n) => n.notebook_id === notebookId),
+          });
+        }
+        if (request.method === "POST" && url.pathname.endsWith("/notes")) {
+          const body = (await request.json()) as Partial<Note>;
+          const now = new Date().toISOString();
+          const note: Note = {
+            id: `note-${notes.length + 1}`,
+            notebook_id: url.pathname.split("/")[4] as string,
+            author_id: "user-1",
+            title: body.title ?? "",
+            content: body.content ?? {},
+            plain_text: body.plain_text ?? "",
+            from_message_id: body.from_message_id,
+            created_at: now,
+            updated_at: now,
+          };
+          notes.unshift(note);
+          return json(note, 201);
+        }
+        const id = url.pathname.split("/").pop();
+        if (request.method === "PATCH") {
+          const body = (await request.json()) as Partial<Note>;
+          const index = notes.findIndex((n) => n.id === id);
+          if (index === -1) return json({ title: "Not Found" }, 404);
+          notes[index] = {
+            ...notes[index],
+            ...body,
+            updated_at: new Date().toISOString(),
+          } as Note;
+          return json(notes[index]);
+        }
+        if (request.method === "DELETE") {
+          notes = notes.filter((n) => n.id !== id);
+          return new Response(null, { status: 204 });
+        }
+        return json({ title: "Not Found" }, 404);
+      }),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
   it("creates, autosaves and lists notes with zero sources", async () => {
     const note = await createNote("nb-1");
@@ -22,8 +82,6 @@ describe("notes mock store (F5, no backend endpoint yet)", () => {
       plain_text: "Spread it out.\n\nMake it harder.",
     });
     expect(saved.updated_at >= note.updated_at).toBe(true);
-
-    // Survives a reload: a fresh read sees the same record.
     const listed = await listNotes("nb-1");
     expect(listed).toHaveLength(1);
     expect(listed[0].title).toBe("Revision");

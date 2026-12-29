@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { TextAnchor } from "@/lib/highlight/match";
-import { mockId, readMockList, writeMockList } from "./mockStore";
+import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
+import type { components } from "./schema";
 
 /**
- * Highlights API — MOCK (see mockStore.ts). No highlights endpoint in
- * api/openapi.yaml yet; records mirror the `highlights` table
- * (migration 0004): id, source_id, color, anchor (quote/prefix/
- * suffix/page per FRONTEND_PLAN 5.4), note, shared. Highlights are
- * personal (plan section 2): shared stays false until sharing UI
- * exists. They survive reload via localStorage.
+ * Highlights API (Phase 7): real server endpoints
+ * (GET/POST /sources/{id}/highlights, PATCH/DELETE
+ * /highlights/{id}), replacing the localStorage mock. Highlights
+ * are personal: the list returns only the signed-in user's own.
  */
 
 export interface Highlight {
@@ -22,21 +21,40 @@ export interface Highlight {
   updated_at: string;
 }
 
-const KEY = "pagr-mock-highlights-v1";
+const csrf = { header: { [CSRF_HEADER]: CSRF_VALUE } };
 
 export const highlightsQueryKey = (sourceId: string) =>
   ["sources", sourceId, "highlights"] as const;
 
-function all(): Highlight[] {
-  return readMockList<Highlight>(KEY);
+function toHighlight(row: components["schemas"]["Highlight"]): Highlight {
+  return {
+    id: row.id,
+    source_id: row.source_id,
+    color: row.color,
+    anchor: {
+      quote: row.anchor.quote,
+      prefix: row.anchor.prefix ?? "",
+      suffix: row.anchor.suffix ?? "",
+      page: row.anchor.page,
+      start: row.anchor.start,
+      end: row.anchor.end,
+    },
+    note: row.note ?? undefined,
+    shared: row.shared,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
 }
 
 export async function listHighlights(
   sourceId: string,
 ): Promise<Highlight[]> {
-  return all()
-    .filter((h) => h.source_id === sourceId)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const data = unwrap(
+    await api.GET("/api/v1/sources/{id}/highlights", {
+      params: { path: { id: sourceId } },
+    }),
+  );
+  return data.items.map(toHighlight);
 }
 
 export async function createHighlight(
@@ -44,23 +62,34 @@ export async function createHighlight(
   anchor: TextAnchor,
   color = "crimson",
 ): Promise<Highlight> {
-  const now = new Date().toISOString();
-  const highlight: Highlight = {
-    id: mockId(),
-    source_id: sourceId,
-    color,
-    anchor,
-    shared: false,
-    created_at: now,
-    updated_at: now,
-  };
-  writeMockList(KEY, [...all(), highlight]);
-  return highlight;
+  return toHighlight(
+    unwrap(
+      await api.POST("/api/v1/sources/{id}/highlights", {
+        params: { ...csrf, path: { id: sourceId } },
+        body: { color, anchor: { ...anchor }, shared: false },
+      }),
+    ),
+  );
+}
+
+export async function updateHighlight(
+  id: string,
+  patch: { color?: string; note?: string; shared?: boolean },
+): Promise<Highlight> {
+  return toHighlight(
+    unwrap(
+      await api.PATCH("/api/v1/highlights/{id}", {
+        params: { ...csrf, path: { id } },
+        body: patch,
+      }),
+    ),
+  );
 }
 
 export async function deleteHighlight(id: string): Promise<void> {
-  writeMockList(
-    KEY,
-    all().filter((h) => h.id !== id),
+  unwrap(
+    await api.DELETE("/api/v1/highlights/{id}", {
+      params: { ...csrf, path: { id } },
+    }),
   );
 }

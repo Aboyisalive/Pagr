@@ -32,6 +32,19 @@ export async function createOpenRouterConnection(input: {
   );
 }
 
+/** Set (or clear, with "") a connection's server-side default model. */
+export async function updateConnectionDefaultModel(
+  id: string,
+  defaultModel: string,
+): Promise<ProviderConnection> {
+  return unwrap(
+    await api.PATCH("/api/v1/connections/{id}", {
+      params: { ...csrf, path: { id } },
+      body: { default_model: defaultModel },
+    }),
+  );
+}
+
 export async function deleteConnection(id: string): Promise<void> {
   unwrap(
     await api.DELETE("/api/v1/connections/{id}", {
@@ -64,9 +77,8 @@ export async function listConnectionModels(
 /**
  * A connection is usable for chat when it is active and a model is
  * known: its server-side default_model, or the model picked on this
- * device (the API has no PATCH to set default_model after creation,
- * so picking a model for an existing connection is stored locally
- * and sent explicitly with each chat message).
+ * device (sent explicitly with each chat message; picking also
+ * PATCHes default_model so other devices agree).
  */
 export function usableConnection(
   connections: ProviderConnection[] | undefined,

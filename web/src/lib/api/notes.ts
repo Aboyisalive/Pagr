@@ -1,40 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { mockId, readMockList, writeMockList } from "./mockStore";
+import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
+import type { components } from "./schema";
 
 /**
- * Notes API — MOCK (see mockStore.ts). There is no notes endpoint in
- * api/openapi.yaml yet; records mirror the `notes` table (migration
- * 0004): id, notebook_id, title, content (TipTap JSON), plain_text,
- * from_message_id, timestamps. Replace the bodies with real calls
- * when `GET/POST /notebooks/{id}/notes` + `PATCH/DELETE /notes/{id}`
- * land; callers already treat every function as async server state.
+ * Notes API (Phase 7): real server endpoints
+ * (GET/POST /notebooks/{id}/notes, PATCH/DELETE /notes/{id}),
+ * replacing the localStorage mock. Notes sync and are shared with
+ * notebook members per role (edit_notes to mutate).
  */
 
-export interface Note {
-  id: string;
-  notebook_id: string;
-  title: string;
-  /** TipTap / ProseMirror document JSON. */
-  content: Record<string, unknown>;
-  plain_text: string;
+export type Note = Omit<components["schemas"]["Note"], "from_message_id"> & {
   from_message_id?: string;
-  created_at: string;
-  updated_at: string;
-}
+};
 
-const KEY = "pagr-mock-notes-v1";
+const csrf = { header: { [CSRF_HEADER]: CSRF_VALUE } };
 
 export const notesQueryKey = (notebookId: string) =>
   ["notebooks", notebookId, "notes"] as const;
 
-function all(): Note[] {
-  return readMockList<Note>(KEY);
+function toNote(row: components["schemas"]["Note"]): Note {
+  return { ...row, from_message_id: row.from_message_id ?? undefined };
 }
 
 export async function listNotes(notebookId: string): Promise<Note[]> {
-  return all()
-    .filter((n) => n.notebook_id === notebookId)
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const data = unwrap(
+    await api.GET("/api/v1/notebooks/{id}/notes", {
+      params: { path: { id: notebookId } },
+    }),
+  );
+  return data.items.map(toNote);
 }
 
 export async function createNote(
@@ -46,19 +40,24 @@ export async function createNote(
     from_message_id?: string;
   } = {},
 ): Promise<Note> {
-  const now = new Date().toISOString();
-  const note: Note = {
-    id: mockId(),
-    notebook_id: notebookId,
-    title: input.title ?? "",
-    content: input.content ?? { type: "doc", content: [{ type: "paragraph" }] },
-    plain_text: input.plain_text ?? "",
-    from_message_id: input.from_message_id,
-    created_at: now,
-    updated_at: now,
-  };
-  writeMockList(KEY, [note, ...all()]);
-  return note;
+  return toNote(
+    unwrap(
+      await api.POST("/api/v1/notebooks/{id}/notes", {
+        params: { ...csrf, path: { id: notebookId } },
+        body: {
+          title: input.title ?? "",
+          content: input.content ?? {
+            type: "doc",
+            content: [{ type: "paragraph" }],
+          },
+          plain_text: input.plain_text ?? "",
+          ...(input.from_message_id
+            ? { from_message_id: input.from_message_id }
+            : {}),
+        },
+      }),
+    ),
+  );
 }
 
 export async function updateNote(
@@ -69,23 +68,21 @@ export async function updateNote(
     plain_text?: string;
   },
 ): Promise<Note> {
-  const items = all();
-  const index = items.findIndex((n) => n.id === id);
-  if (index === -1) throw new Error("Note not found");
-  const updated: Note = {
-    ...items[index],
-    ...patch,
-    updated_at: new Date().toISOString(),
-  };
-  items[index] = updated;
-  writeMockList(KEY, items);
-  return updated;
+  return toNote(
+    unwrap(
+      await api.PATCH("/api/v1/notes/{id}", {
+        params: { ...csrf, path: { id } },
+        body: patch,
+      }),
+    ),
+  );
 }
 
 export async function deleteNote(id: string): Promise<void> {
-  writeMockList(
-    KEY,
-    all().filter((n) => n.id !== id),
+  unwrap(
+    await api.DELETE("/api/v1/notes/{id}", {
+      params: { ...csrf, path: { id } },
+    }),
   );
 }
 

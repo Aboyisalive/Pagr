@@ -408,12 +408,6 @@ export function NotesPanel({
           <div className="flex items-center justify-between gap-2 px-1">
             <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
               {t("workspace.notes")}
-              <span
-                title={t("workspace.onDeviceHint")}
-                className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal text-secondary-foreground"
-              >
-                {t("workspace.onDevice")}
-              </span>
             </h2>
             <Button
               type="button"
