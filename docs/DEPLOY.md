@@ -87,6 +87,21 @@ backups. Test a restore on a scratch host before you need it.
   retrieval (60/min) are limited per client in-process. Running
   multiple API replicas would need a shared limiter — not supported
   yet; run one API + one worker.
+- Web cross-reference (`PAGR_WEB_CROSS_REFERENCE`, default on):
+  grounded chat answers are cross-checked against DuckDuckGo web
+  search and questions the sources don't cover are answered from the
+  web, clearly labelled with `[Wn]` citations. Only the question
+  text leaves the server for search — never source content, notebook
+  instructions, or chat history. It needs outbound HTTPS to
+  `html.duckduckgo.com`; if search is unreachable or returns
+  nothing, answers degrade honestly (sources-only, or
+  general/unverified) instead of failing. Set
+  `PAGR_WEB_CROSS_REFERENCE=false` in `deploy/.env.prod` for
+  sources-only chat (below-threshold questions then get the
+  deterministic "sources don't cover this" refusal). The no-key
+  DuckDuckGo HTML endpoint is best-effort: markup changes or
+  anti-bot responses can make the web check unavailable until the
+  parser is updated.
 - Sign in with ChatGPT (`PAGR_CHATGPT_SIWC_ENABLED`) stays off
   until OpenAI approves the hosted deployment. OpenRouter sign-in
   works with the callback URL derived from `PAGR_DOMAIN`.

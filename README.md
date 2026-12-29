@@ -45,8 +45,13 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
 - **Cited chat** — hybrid retrieval (pgvector + full-text, RRF) over
   sub-chunk embeddings with large parent chunks kept for context; answers
   stream over SSE with citation chips that open the source viewer at the
-  exact passage. If the sources don't contain the answer, Pagr says so
-  instead of inventing one.
+  exact passage. Sources come first and are cross-checked against web
+  search (`[Wn]` web citations that link out, conflicts flagged
+  explicitly, sources stay primary); if the sources don't cover a
+  question, Pagr answers from the web instead of flat-refusing, clearly
+  labelled from-the-web. Only the question text is sent to the search
+  provider; `PAGR_WEB_CROSS_REFERENCE=false` turns this off for
+  sources-only chat.
 - **Source viewer + highlights** — PDF.js viewer; select text to
   Highlight, Ask, or Save to note. Highlights anchor by
   quote/prefix/suffix/page with whitespace/hyphen/Unicode-normalized
@@ -212,6 +217,12 @@ Built and tested is not the same as proven end-to-end. Current known gaps:
 - **Collections, Downloaded, camera, and mic** are labelled "Soon" /
   empty states — camera + voice capture is planned as F10 (see Features);
   Downloaded waits on public notebooks, which don't exist yet.
+- **Web cross-reference search is best-effort** — the default provider
+  is DuckDuckGo's no-key HTML endpoint, so markup changes or anti-bot
+  responses can make the web check unavailable (answers then degrade
+  honestly: sources-only, or general/unverified). Only the question
+  text is sent to DuckDuckGo. The on-device model path does not
+  web-check yet, and save-to-note does not carry web citations.
 - Full `docker compose up` has not been verified on every dev machine
   (some run podman without a compose provider and smoke-test services
   individually). The production Caddy image builds and its config

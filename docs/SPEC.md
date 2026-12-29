@@ -45,7 +45,7 @@ Primary audience: students and self-learners who want control over their AI and 
 - Source ingestion: PDF, URL, pasted text, YouTube transcript.
 - Per-source summary and key topics generated on add.
 - Source selection: toggle sources on or off per chat.
-- Source-grounded chat with streaming and citations linking to the exact passage.
+- Source-grounded chat with streaming and citations linking to the exact passage, cross-checked against web search; questions the sources don't cover are answered from the web, clearly labelled.
 - Per-notebook chat instructions (persona or goal for the assistant).
 - Manual notes: a notebook can exist with no sources.
 - Highlighting: colored overlays anchored to text ranges.
@@ -93,7 +93,7 @@ Upload or paste a source. A Go background worker sends the file to a small Pytho
 
 ### 4.2 Cited chat
 
-The user selects which sources are active. The backend retrieves the top chunks from those sources with hybrid search (pgvector similarity plus Postgres full-text search, merged by reciprocal rank fusion), builds the prompt (notebook instructions plus context plus question), and streams the answer over SSE. Every claim carries a citation that opens the source at the cited passage. If the sources do not contain the answer, the assistant says so instead of guessing.
+The user selects which sources are active. The backend retrieves the top chunks from those sources with hybrid search (pgvector similarity plus Postgres full-text search, merged by reciprocal rank fusion), builds the prompt (notebook instructions plus context plus question), and streams the answer over SSE. Every source claim carries a `[n]` citation that opens the source at the cited passage. Sources come first, but chat does not flat-refuse when they lack the answer: grounded answers are cross-checked against web search (distinct `[Wn]` citations with title and URL, linking out), conflicts between the web and the sources are flagged explicitly with the sources remaining primary for what the user's material says, and when no relevant source info exists the assistant answers from web search instead, clearly labelled not-from-sources/from-web. If web search fails or returns nothing, the answer degrades honestly — sources-only when grounded, general knowledge labelled unverified when not — and web citations are never fabricated. Only the question text is sent to the search provider (DuckDuckGo, no key, by default); operators can disable web cross-reference entirely (`PAGR_WEB_CROSS_REFERENCE=false`), which restores sources-only chat with a plain "your sources don't cover this" refusal. This is a single search per turn for verification, not Deep Research or source discovery (still Phase 2): no crawling, no research reports, and web results never become sources automatically.
 
 ### 4.3 Highlights and specific replying
 
