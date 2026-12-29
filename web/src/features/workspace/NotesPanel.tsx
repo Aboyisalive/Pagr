@@ -10,7 +10,11 @@ import {
 import {
   ArrowLeft,
   Bold,
+  Code,
   Heading2,
+  Heading3,
+  Link2,
+  SquareCode,
   Italic,
   List,
   ListOrdered,
@@ -25,6 +29,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,27 +41,76 @@ import {
   updateNote,
   type Note,
 } from "@/lib/api/notes";
+import { useOnline } from "@/lib/useOnline";
 import { cn } from "@/lib/utils";
 
 type SaveState = "idle" | "saving" | "saved" | "failed";
+
+export interface NoteDraft {
+  title: string;
+  content: Record<string, unknown>;
+  plain_text: string;
+}
+
+/** Offline draft key: unsaved edits survive reload/offline (Phase 8). */
+export const noteDraftKey = (noteId: string) => `pagr.noteDraft.${noteId}`;
+
+export function readNoteDraft(noteId: string): NoteDraft | undefined {
+  try {
+    const raw = localStorage.getItem(noteDraftKey(noteId));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as NoteDraft;
+    if (
+      typeof parsed.title === "string" &&
+      typeof parsed.plain_text === "string" &&
+      parsed.content &&
+      typeof parsed.content === "object"
+    ) {
+      return parsed;
+    }
+  } catch {
+    // Corrupt draft: ignore it rather than lose the server copy.
+  }
+  return undefined;
+}
+
+function writeNoteDraft(noteId: string, draft: NoteDraft) {
+  try {
+    localStorage.setItem(noteDraftKey(noteId), JSON.stringify(draft));
+  } catch {
+    // Storage full/blocked: the in-memory pending payload still retries.
+  }
+}
+
+function clearNoteDraft(noteId: string) {
+  try {
+    localStorage.removeItem(noteDraftKey(noteId));
+  } catch {
+    // Nothing to clear.
+  }
+}
 
 function ToolbarButton({
   label,
   active,
   disabled,
   onClick,
+  keyshortcuts,
   children,
 }: {
   label: string;
   active?: boolean;
   disabled?: boolean;
   onClick: () => void;
+  keyshortcuts?: string;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      title={label}
+      aria-keyshortcuts={keyshortcuts}
       aria-pressed={active}
       disabled={disabled}
       // Keep the editor selection: don't steal focus on mousedown.
@@ -85,25 +139,39 @@ function NoteEditor({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState(note.title);
-  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const navigate = useNavigate();
+  const online = useOnline();
+  // Restore an unsaved offline draft over the server copy, then
+  // flush it (below) so nothing typed offline is lost.
+  const [initialDraft] = useState<NoteDraft | undefined>(() => {
+    const draft = readNoteDraft(note.id);
+    return draft &&
+      (draft.title !== note.title || draft.plain_text !== note.plain_text)
+      ? draft
+      : undefined;
+  });
+  const [title, setTitle] = useState(initialDraft?.title ?? note.title);
+  const [saveState, setSaveState] = useState<SaveState>(
+    initialDraft ? "saving" : "idle",
+  );
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkError, setLinkError] = useState<string | undefined>();
+  const linkOpenRef = useRef(setLinkOpen);
+  linkOpenRef.current = setLinkOpen;
   const [savedAt, setSavedAt] = useState<string | undefined>();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | undefined>();
 
   // Latest unsaved payload; flushed on switch/unmount so autosave
   // never loses the last keystrokes to the debounce.
-  const pendingRef = useRef<{
-    title: string;
-    content: Record<string, unknown>;
-    plain_text: string;
-  } | null>(null);
+  const pendingRef = useRef<NoteDraft | null>(initialDraft ?? null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
   const noteIdRef = useRef(note.id);
   noteIdRef.current = note.id;
-  const titleRef = useRef(note.title);
+  const titleRef = useRef(initialDraft?.title ?? note.title);
 
   async function flush() {
     const pending = pendingRef.current;
@@ -112,6 +180,16 @@ function NoteEditor({
     setSaveState("saving");
     try {
       await updateNote(noteIdRef.current, pending);
+      // Only clear the draft this flush saved; a newer edit may
+      // already have replaced it while the request was in flight.
+      const stored = readNoteDraft(noteIdRef.current);
+      if (
+        stored &&
+        stored.title === pending.title &&
+        stored.plain_text === pending.plain_text
+      ) {
+        clearNoteDraft(noteIdRef.current);
+      }
       setSaveState("saved");
       setSavedAt(
         new Date().toLocaleTimeString([], {
@@ -131,27 +209,57 @@ function NoteEditor({
   const flushRef = useRef(flush);
   flushRef.current = flush;
 
-  function schedule(next: {
-    title: string;
-    content: Record<string, unknown>;
-    plain_text: string;
-  }) {
+  function schedule(next: NoteDraft) {
     pendingRef.current = next;
+    // Persist before the debounce fires: offline/reload keeps it.
+    writeNoteDraft(noteIdRef.current, next);
     setSaveState("saving");
     clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => void flushRef.current(), 600);
+    timerRef.current = setTimeout(() => void flushRef.current(), 1000);
   }
 
   const editor: Editor | null = useEditor({
     extensions: [
-      StarterKit,
+      StarterKit.configure({
+        link: {
+          openOnClick: false,
+          autolink: true,
+          HTMLAttributes: { rel: "noreferrer noopener" },
+        },
+      }),
       Placeholder.configure({ placeholder: t("workspace.notePlaceholder") }),
     ],
-    content: note.content,
+    content: initialDraft?.content ?? note.content,
     editorProps: {
       attributes: {
         class: "note-editor",
-        "aria-label": t("workspace.notes"),
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": t("workspace.noteBodyLabel"),
+      },
+      // Citation footnote links must actually work: internal links
+      // route in-app, external links open in a new tab. (TipTap's
+      // own openOnClick is off so editing clicks stay predictable;
+      // Mod-K edits links, arrow keys move into link text.)
+      handleClick: (_view, _pos, event) => {
+        const anchor = (event.target as HTMLElement).closest?.("a");
+        const href = anchor?.getAttribute("href");
+        if (!href) return false;
+        event.preventDefault();
+        if (href.startsWith("/")) {
+          void navigate(href);
+        } else if (/^https?:\/\//.test(href)) {
+          window.open(href, "_blank", "noopener,noreferrer");
+        }
+        return true;
+      },
+      handleKeyDown: (_view, event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          linkOpenRef.current(true);
+          return true;
+        }
+        return false;
       },
     },
     onUpdate: ({ editor: ed }) => {
@@ -163,7 +271,8 @@ function NoteEditor({
     },
   });
 
-  // Flush pending edits when leaving this note / unmounting.
+  // Flush pending edits when leaving this note / unmounting. The
+  // localStorage draft covers the case where that flush cannot land.
   useEffect(
     () => () => {
       clearTimeout(timerRef.current);
@@ -172,10 +281,22 @@ function NoteEditor({
     [],
   );
 
+  // Restored draft: save it straight away.
+  useEffect(() => {
+    if (initialDraft) void flushRef.current();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Back online with a pending draft: retry without user action.
+  useEffect(() => {
+    if (online && pendingRef.current) void flushRef.current();
+  }, [online]);
+
   const deleteMutation = useMutation({
     mutationFn: () => deleteNote(note.id),
     onSuccess: async () => {
       pendingRef.current = null;
+      clearNoteDraft(note.id);
       await queryClient.invalidateQueries({
         queryKey: notesQueryKey(notebookId),
       });
@@ -200,14 +321,28 @@ function NoteEditor({
           <ArrowLeft aria-hidden="true" />
         </Button>
         <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" aria-live="polite">
-          {saveState === "saving"
-            ? t("workspace.saving")
-            : saveState === "saved" && savedAt
-              ? t("workspace.savedAt", { time: savedAt })
-              : saveState === "failed"
-                ? t("workspace.noteSaveFailed")
-                : ""}
+          {!online && (saveState === "saving" || saveState === "failed")
+            ? t("workspace.noteOfflineDraft")
+            : saveState === "saving"
+              ? initialDraft && !savedAt
+                ? t("workspace.noteDraftRestored")
+                : t("workspace.saving")
+              : saveState === "saved" && savedAt
+                ? t("workspace.savedAt", { time: savedAt })
+                : saveState === "saved" || saveState === "idle"
+                  ? t("workspace.saved")
+                  : t("workspace.noteSaveFailed")}
         </p>
+        {saveState === "failed" ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => void flushRef.current()}
+          >
+            {t("workspace.noteSaveRetry")}
+          </Button>
+        ) : null}
         {confirmDelete ? (
           <>
             <span className="text-xs font-medium">
@@ -265,11 +400,11 @@ function NoteEditor({
           titleRef.current = e.target.value;
           schedule({
             title: e.target.value,
-            content: (editor?.getJSON() ?? note.content) as Record<
+            content: (editor?.getJSON() ?? initialDraft?.content ?? note.content) as Record<
               string,
               unknown
             >,
-            plain_text: editor?.getText() ?? note.plain_text,
+            plain_text: editor?.getText() ?? initialDraft?.plain_text ?? note.plain_text,
           });
         }}
         className="w-full bg-transparent px-1 pb-1 pt-2 text-lg font-bold tracking-tight text-foreground placeholder:text-muted-foreground focus-visible:outline-none"
@@ -277,11 +412,12 @@ function NoteEditor({
 
       <div
         role="toolbar"
-        aria-label={t("workspace.notes")}
+        aria-label={t("workspace.noteFormatting")}
         className="glass sticky top-0 z-10 flex items-center gap-0.5 overflow-x-auto rounded-full px-1.5 py-1"
       >
         <ToolbarButton
           label={t("workspace.formatBold")}
+          keyshortcuts="Control+B Meta+B"
           active={editor?.isActive("bold")}
           onClick={() => editor?.chain().focus().toggleBold().run()}
         >
@@ -325,6 +461,45 @@ function NoteEditor({
           <Quote aria-hidden="true" className="size-4" />
         </ToolbarButton>
         <ToolbarButton
+          label={t("workspace.formatHeading3")}
+          active={editor?.isActive("heading", { level: 3 })}
+          onClick={() =>
+            editor?.chain().focus().toggleHeading({ level: 3 }).run()
+          }
+        >
+          <Heading3 aria-hidden="true" className="size-4" />
+        </ToolbarButton>
+        <ToolbarButton
+          label={t("workspace.formatCode")}
+          keyshortcuts="Control+E Meta+E"
+          active={editor?.isActive("code")}
+          onClick={() => editor?.chain().focus().toggleCode().run()}
+        >
+          <Code aria-hidden="true" className="size-4" />
+        </ToolbarButton>
+        <ToolbarButton
+          label={t("workspace.formatCodeBlock")}
+          active={editor?.isActive("codeBlock")}
+          onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
+        >
+          <SquareCode aria-hidden="true" className="size-4" />
+        </ToolbarButton>
+        <ToolbarButton
+          label={t("workspace.formatLink")}
+          keyshortcuts="Control+K Meta+K"
+          active={editor?.isActive("link")}
+          onClick={() => {
+            setLinkUrl(
+              (editor?.getAttributes("link").href as string | undefined) ??
+                "",
+            );
+            setLinkError(undefined);
+            setLinkOpen((open) => !open);
+          }}
+        >
+          <Link2 aria-hidden="true" className="size-4" />
+        </ToolbarButton>
+        <ToolbarButton
           label={t("workspace.formatUndo")}
           disabled={!editor?.can().undo()}
           onClick={() => editor?.chain().focus().undo().run()}
@@ -339,6 +514,65 @@ function NoteEditor({
           <Redo2 aria-hidden="true" className="size-4" />
         </ToolbarButton>
       </div>
+
+      {linkOpen ? (
+        <form
+          className="flex flex-wrap items-center gap-2 px-1 pt-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const href = linkUrl.trim();
+            if (!/^(https?:\/\/|\/)/.test(href)) {
+              setLinkError(t("workspace.linkInvalid"));
+              return;
+            }
+            editor
+              ?.chain()
+              .focus()
+              .extendMarkRange("link")
+              .setLink({ href })
+              .run();
+            setLinkOpen(false);
+            setLinkError(undefined);
+          }}
+        >
+          <label className="sr-only" htmlFor={`note-link-${note.id}`}>
+            {t("workspace.linkUrlLabel")}
+          </label>
+          <Input
+            id={`note-link-${note.id}`}
+            value={linkUrl}
+            onChange={(e) => setLinkUrl(e.target.value)}
+            placeholder={t("workspace.linkUrlPlaceholder")}
+            inputMode="url"
+            autoFocus
+            className="min-w-0 flex-1 rounded-full"
+          />
+          <Button type="submit" size="sm">
+            {t("workspace.linkApply")}
+          </Button>
+          {editor?.isActive("link") ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                editor.chain().focus().unsetLink().run();
+                setLinkOpen(false);
+              }}
+            >
+              {t("workspace.linkRemove")}
+            </Button>
+          ) : null}
+          {linkError ? (
+            <p role="alert" className="w-full text-xs text-destructive-text">
+              {linkError}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+      <p className="hidden px-1 pt-1.5 text-[11px] text-muted-foreground sm:block">
+        {t("workspace.noteShortcutsHint")}
+      </p>
 
       <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-1 py-3">
         <EditorContent editor={editor} />
@@ -384,7 +618,15 @@ export function NotesPanel({
 
   const openNote = notes.data?.find((n) => n.id === openId);
   const query = search.trim().toLowerCase();
-  const visible = (notes.data ?? []).filter(
+  // Unsaved offline drafts show in the list too, not just the editor.
+  const withDrafts = (notes.data ?? []).map((note) => {
+    const draft = readNoteDraft(note.id);
+    return draft &&
+      (draft.title !== note.title || draft.plain_text !== note.plain_text)
+      ? { ...note, title: draft.title, plain_text: draft.plain_text }
+      : note;
+  });
+  const visible = withDrafts.filter(
     (n) =>
       !query ||
       n.title.toLowerCase().includes(query) ||

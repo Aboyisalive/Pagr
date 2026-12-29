@@ -3,10 +3,11 @@ import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
 import type { components } from "./schema";
 
 /**
- * Notes API (Phase 7): real server endpoints
- * (GET/POST /notebooks/{id}/notes, PATCH/DELETE /notes/{id}),
- * replacing the localStorage mock. Notes sync and are shared with
- * notebook members per role (edit_notes to mutate).
+ * Notes API (Phase 7/8): real server endpoints
+ * (GET/POST /notebooks/{id}/notes, PATCH/DELETE /notes/{id},
+ * POST /messages/{id}/save-as-note), replacing the localStorage
+ * mock. Notes sync and are shared with notebook members per role
+ * (edit_notes to mutate).
  */
 
 export type Note = Omit<components["schemas"]["Note"], "from_message_id"> & {
@@ -129,4 +130,23 @@ export function docPlainText(content: Record<string, unknown>): string {
   };
   walk(content);
   return parts.join("").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
+ * Save a chat answer as a note (Phase 8). The server builds the
+ * formatted document plus citation footnote links from the stored
+ * message, so web citations survive too.
+ */
+export async function saveMessageAsNote(
+  messageId: string,
+  title?: string,
+): Promise<Note> {
+  return toNote(
+    unwrap(
+      await api.POST("/api/v1/messages/{id}/save-as-note", {
+        params: { ...csrf, path: { id: messageId } },
+        body: title ? { title } : {},
+      }),
+    ),
+  );
 }

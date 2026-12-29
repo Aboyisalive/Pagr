@@ -35,7 +35,12 @@ import {
 } from "@/lib/api/connections";
 import type { Citation } from "@/lib/api/chat";
 import { getNotebook, notebookQueryKey } from "@/lib/api/notebooks";
-import { createNote, notesQueryKey, textToDoc } from "@/lib/api/notes";
+import {
+  createNote,
+  notesQueryKey,
+  saveMessageAsNote,
+  textToDoc,
+} from "@/lib/api/notes";
 import { listSources, sourcesQueryKey } from "@/lib/api/sources";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
@@ -132,6 +137,23 @@ export function WorkspacePage() {
     ? sources.data?.find((source) => source.id === viewer.sourceId)
     : undefined;
 
+  // Citation footnote links in saved notes land here with
+  // ?tab=sources&source=<id>: open that source once it loads.
+  const sourceParam = searchParams.get("source");
+  const [openedSourceParam, setOpenedSourceParam] = useState<string>();
+  useEffect(() => {
+    if (
+      sourceParam &&
+      sourceParam !== openedSourceParam &&
+      sources.data?.some((source) => source.id === sourceParam)
+    ) {
+      setOpenedSourceParam(sourceParam);
+      setHighlightedSourceId(sourceParam);
+      setViewer({ sourceId: sourceParam });
+      setTab("sources");
+    }
+  }, [sourceParam, openedSourceParam, sources.data]);
+
   async function saveToNote(input: {
     content: string;
     citations: Citation[];
@@ -146,12 +168,20 @@ export function WorkspacePage() {
       citationLines.length > 0
         ? `${input.content}\n\n${t("workspace.citationsHeading")}\n${citationLines.join("\n")}`
         : input.content;
-    const note = await createNote(id, {
-      title: input.title ?? t("workspace.savedAnswerTitle"),
-      content: textToDoc(body),
-      plain_text: body,
-      from_message_id: input.messageId,
-    });
+    // Chat answers go through the Phase 8 endpoint: the server
+    // formats the answer and adds citation footnote links (web
+    // citations included). Selections/outputs have no message, so
+    // they still create a note directly.
+    const note = input.messageId
+      ? await saveMessageAsNote(
+          input.messageId,
+          input.title ?? t("workspace.savedAnswerTitle"),
+        )
+      : await createNote(id, {
+          title: input.title ?? t("workspace.savedAnswerTitle"),
+          content: textToDoc(body),
+          plain_text: body,
+        });
     await queryClient.invalidateQueries({ queryKey: notesQueryKey(id) });
     setFocusNoteId(note.id);
     setRightView("notes");

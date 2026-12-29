@@ -470,6 +470,28 @@
   margin: 0 0 0.6em;
   color: var(--muted-foreground);
 }
+.note-editor h1 {
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0.9em 0 0.4em;
+}
+.note-editor a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}
+.note-editor pre {
+  background: var(--muted);
+  border-radius: 0.75rem;
+  padding: 0.75em 0.9em;
+  margin: 0 0 0.6em;
+  overflow-x: auto;
+  font-size: 0.85em;
+  line-height: 1.55;
+}
+.note-editor pre code { background: transparent; padding: 0; }
 .note-editor code {
   font-size: 0.88em;
   background: var(--muted);
