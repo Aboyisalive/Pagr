@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+!deploy/.env.prod.example
+backups/
 
 # Go
 /backend/bin/

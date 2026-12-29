@@ -445,7 +445,7 @@ func (s *Server) resolveChatProvider(w http.ResponseWriter, r *http.Request, use
 				Type:   "urn:pagr:chat-error:no_connection",
 				Status: http.StatusUnprocessableEntity,
 				Title:  "Unprocessable Entity",
-				Detail: "connect a model before chatting (no_connection)",
+				Detail: "connect a model first (no_connection)",
 			})
 			return nil, providers.ConnectionView{}, "", false
 		}
