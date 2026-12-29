@@ -136,7 +136,7 @@ side on desktop, stacked on mobile):
 2. **How do you want to connect?** Sign in (ChatGPT, OpenRouter —
    labelled as limited to a few providers) vs use an API key.
 3. **Use an API key:** provider dropdown (NVIDIA, Google, Meta, OpenAI,
-   OpenRouter, Custom OpenAI-compatible endpoint), paste the key, test,
+   OpenRouter, Anthropic, DeepSeek, Custom OpenAI-compatible endpoint), paste the key, test,
    then a model dropdown from the provider's model list (searchable,
    free first) with a typed model id fallback. The endpoint-on-your-own
    -machine form is an Advanced disclosure inside this path.

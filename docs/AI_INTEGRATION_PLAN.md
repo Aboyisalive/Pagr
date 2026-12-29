@@ -44,7 +44,7 @@ How do you want PAGR to think?
   - `unsupported`: the button is disabled, with copy "This device can't run it. Bring your own AI instead." and the other card is highlighted.
 - **Bring your own AI card.** One action into the Connect flow, where the second choice is **Sign in** vs **Use an API key**:
   - **Sign in** is limited to a few providers: Continue with ChatGPT (availability badge "Coming soon" when its flag is off, else "Preview") and Sign in with OpenRouter. The UI says plainly that sign-in only works with a few providers right now.
-  - **Use an API key** is a provider dropdown (NVIDIA, Google, Meta — "Preview" badge, OpenAI, OpenRouter, Custom OpenAI-compatible endpoint), then paste the key, then a model dropdown filled from the provider's `/models` list with a typed-model-id fallback. The endpoint-on-your-own-machine form lives under Advanced inside this path.
+  - **Use an API key** is a provider dropdown (NVIDIA, Google, Meta — "Preview" badge, OpenAI, OpenRouter, Anthropic, DeepSeek, Custom OpenAI-compatible endpoint), then paste the key, then a model dropdown filled from the provider's `/models` list with a typed-model-id fallback. The endpoint-on-your-own-machine form lives under Advanced inside this path.
   - The UI never advertises how many providers are supported; providers are added to the dropdown over time.
 - **Both can be configured.** The user can set up the on-device model and one or more provider connections. A default is chosen automatically (the most recently connected provider if any, else on-device) and can be changed in the model picker.
 
@@ -69,7 +69,7 @@ ready -> (provider error) -> error_banner with actions: retry | switch | disconn
 | Continue with ChatGPT | The user's existing ChatGPT plan | Sign in with ChatGPT (OAuth + PKCE) with ChatGPT plan usage | PAGR server calls the Responses API with the user's token | Behind a flag. Open-source and locally hosted apps are supported now. Hosted/commercial apps need OpenAI's approval (interest form) |
 | Sign in with OpenRouter | The user's OpenRouter credits (free models available) | OAuth PKCE returns a user-controlled API key | PAGR server | Yes |
 | Meta Muse Spark | The user's Meta Model API credits | API-key dropdown: Meta; paste a key from dev.meta.ai (not a login) | PAGR server | Yes, as Preview. Region limits may apply |
-| NVIDIA / Google / OpenAI / OpenRouter API key | The user (free tiers where offered) | API-key dropdown: pick provider, paste key, pick model from dropdown | PAGR server | Yes |
+| NVIDIA / Google / OpenAI / OpenRouter / Anthropic / DeepSeek API key | The user (free tiers where offered) | API-key dropdown: pick provider, paste key, pick model from dropdown | PAGR server | Yes |
 | Custom OpenAI-compatible endpoint | The user | API-key dropdown: Custom; adapter + base URL + key (Anthropic adapter also available) | PAGR server | Yes |
 | Endpoint on your own machine (Advanced) | The user | URL, such as Ollama on their own machine | **Browser** (see 5.5) | Yes |
 | Claude or Gemini consumer subscriptions | n/a | **Not supported** (providers prohibit third-party use) | n/a | No |
@@ -121,16 +121,16 @@ Shared shapes (`ChatRequest`, `StreamEvent`, error codes) are defined once in th
 
 | Adapter | Used for | Notes |
 |---|---|---|
-| `openai_chat` | NVIDIA, Google, Meta, OpenAI, OpenRouter presets, custom OpenAI-compatible endpoints | Chat Completions format, SSE streaming. Configurable base URL, headers, model id |
+| `openai_chat` | NVIDIA, Google, Meta, OpenAI, OpenRouter, DeepSeek presets, custom OpenAI-compatible endpoints | Chat Completions format, SSE streaming. Configurable base URL, headers, model id |
 | `openai_responses` | ChatGPT plan usage | Different request and stream format from Chat Completions. Needs its own adapter |
-| `anthropic` | Personal Anthropic API keys (Advanced) | Messages API, streaming |
+| `anthropic` | Anthropic API-key preset (and custom Anthropic endpoints) | Native Messages API (`x-api-key` + `anthropic-version` headers, `/v1/messages`, `/v1/models`), SSE streaming. No JSON-schema structured output: such requests fail as `unsupported_request` rather than being silently ignored |
 | `on_device` (browser) | On-device model | WebLLM engine in a Web Worker |
 | `local_endpoint` (browser) | Ollama and similar on the user's machine | Browser calls the endpoint directly |
 | `cli_bridge` | Desktop only, later | Reserved, not implemented |
 
 ### 4.3 Where each call runs
 
-- **Server side** (key stored encrypted): ChatGPT, OpenRouter, and every API-key dropdown provider (NVIDIA, Google, Meta, OpenAI, OpenRouter, custom). This lets River generation jobs run even if the user closes the tab.
+- **Server side** (key stored encrypted): ChatGPT, OpenRouter, and every API-key dropdown provider (NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom). This lets River generation jobs run even if the user closes the tab.
 - **Browser side**: on-device model and local endpoints. Generation for these runs in the browser, and the finished output is saved through the normal outputs API. Chat messages from these paths are saved through the normal messages API, and the server never calls a provider for them.
 
 ### 4.4 Routing and fallback
@@ -333,9 +333,9 @@ Error handling: `400` method mismatch, `403` invalid code or verifier or expired
 
 #### Provider presets (server side)
 
-- The client sends only a preset id (`provider`: `nvidia`, `google`, `meta`, `openai`, `openrouter`, `custom`) with the pasted key. Kind, adapter and base URL are chosen server-side from the preset registry (`backend/internal/providers`), so a named preset can never be pointed at a client-supplied host: a client adapter/base URL that disagrees with the preset is rejected.
-- Preset base URLs (OpenAI-compatible): NVIDIA `https://integrate.api.nvidia.com/v1`, Google `https://generativelanguage.googleapis.com/v1beta/openai`, Meta `https://api.meta.ai/v1` (deployment-configurable for preview), OpenAI `https://api.openai.com/v1`, OpenRouter `https://openrouter.ai/api/v1`.
-- Adding a provider later is one server preset plus one dropdown entry. Connection kinds in storage do not change (`api_key` for NVIDIA/Google/OpenAI/custom, `meta`, `openrouter`), so no migration is needed per provider.
+- The client sends only a preset id (`provider`: `nvidia`, `google`, `meta`, `openai`, `openrouter`, `anthropic`, `deepseek`, `custom`) with the pasted key. Kind, adapter and base URL are chosen server-side from the preset registry (`backend/internal/providers`), so a named preset can never be pointed at a client-supplied host: a client adapter/base URL that disagrees with the preset is rejected.
+- Preset base URLs: NVIDIA `https://integrate.api.nvidia.com/v1`, Google `https://generativelanguage.googleapis.com/v1beta/openai`, Meta `https://api.meta.ai/v1` (deployment-configurable for preview), OpenAI `https://api.openai.com/v1`, OpenRouter `https://openrouter.ai/api/v1`, DeepSeek `https://api.deepseek.com` (all OpenAI-compatible; the adapter appends `/models` and `/chat/completions`). Anthropic is the exception: base `https://api.anthropic.com/v1` on the native `anthropic` adapter (`x-api-key` + `anthropic-version` headers, `POST /messages`, `GET /models` for test/model list), not the OpenAI-compatible surface.
+- Adding a provider later is one server preset plus one dropdown entry. Connection kinds in storage do not change (`api_key` for NVIDIA/Google/OpenAI/Anthropic/DeepSeek/custom, `meta`, `openrouter`), so no migration is needed per provider.
 - After create, the connection is tested with `ListModels` (`GET /models` with the key); a key that does not test clean is deleted again rather than left broken. The returned models fill the model dropdown (free models first, searchable); when the list is empty or incomplete the user can type an exact model id instead. The chosen model is stored as the connection's default model.
 - Keys are stored encrypted, shown masked (last 4), and never returned or logged. A one-time consent card names the provider before the first key submit or sign-in for that provider.
 

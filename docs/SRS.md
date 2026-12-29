@@ -107,7 +107,8 @@ yet verified against real provider accounts.
   hosted use needs OpenAI approval) and Sign in with OpenRouter
   (OAuth PKCE).
 - FR-17: **API-key path:** provider dropdown (NVIDIA, Google, Meta,
-  OpenAI, OpenRouter, Custom OpenAI-compatible endpoint) -> paste
+  OpenAI, OpenRouter, Anthropic, DeepSeek, Custom
+  OpenAI-compatible endpoint) -> paste
   key -> test -> **model dropdown** filled from the provider's
   `/models` list (searchable, free models first), with a typed
   model-id fallback when the list is empty or incomplete. The
@@ -203,7 +204,7 @@ hosted default model, premium features.
 
 ## 8. Known gaps and risks (honest status, 2026-12-29)
 
-- Real provider keys (NVIDIA, Google, Meta, OpenAI, OpenRouter) and
+- Real provider keys (NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek) and
   real ChatGPT/OpenRouter OAuth end to end are **not yet verified**
   with live accounts; flows are covered by unit/integration tests
   and mocked UI states. Verify each preset with a real key before
