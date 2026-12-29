@@ -98,6 +98,9 @@ type Options struct {
 	// similarity (PAGR_RETRIEVAL_MIN_SCORE; see chat.Relevant). 0 means
 	// the 0.02 default; negative disables the threshold.
 	RetrievalMinScore float64
+	// RateLimits bounds chat/generation/retrieve per client;
+	// zero means defaults (see security.go).
+	RateLimits RateLimitConfig
 }
 
 // IngestEnqueuer queues ingestion jobs (ingest.Client in production).
@@ -133,6 +136,7 @@ type Server struct {
 	maxPDFBytes    int64
 	retriever      *retrieval.Service
 	retrievalMin   float64
+	clientLimiter  *clientLimiter
 	// userResolver, when set, replaces requireUser for the OAuth
 	// handlers. Test seam only: handler tests stub the authenticated
 	// user/session so they can run without a database while the
@@ -221,6 +225,7 @@ func NewServer(opts Options) *Server {
 		maxPDFBytes:    opts.MaxPDFBytes,
 		retriever:      retriever,
 		retrievalMin:   retrievalMin,
+		clientLimiter:  newClientLimiter(opts.RateLimits),
 	}
 }
 
@@ -237,8 +242,10 @@ func (s *Server) Router() http.Handler {
 	r.Use(requestLogger(s.logger))
 	r.Use(panicRecovery(s.logger))
 	r.Use(requestTimeout(s.requestTimeout))
+	r.Use(s.securityHeaders)
 	r.Use(devCORS(s.dev, s.corsOrigin))
 	r.Use(s.csrfProtect)
+	r.Use(s.rateLimit)
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		WriteNotFound(w, req)

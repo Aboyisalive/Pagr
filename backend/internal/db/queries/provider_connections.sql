@@ -45,3 +45,10 @@ RETURNING *;
 
 -- name: DeleteProviderConnection :exec
 DELETE FROM provider_connections WHERE id = $1;
+
+-- name: SetProviderConnectionDefaultModel :one
+UPDATE provider_connections
+SET default_model = $2,
+    updated_at    = now()
+WHERE id = $1
+RETURNING *;

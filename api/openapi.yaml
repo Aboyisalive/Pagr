@@ -336,6 +336,35 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateConnection
+      summary: Update a connection (default model)
+      description: >-
+        Sets or clears (empty string) the connection's default_model,
+        used when chat/generation does not name a model. Foreign or
+        missing connections are 404.
+      tags: [providers]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConnectionRequest"
+      responses:
+        "200":
+          description: The updated connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderConnection"
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /api/v1/connections/{id}/test:
     parameters:
       - $ref: "#/components/parameters/ConnectionID"
@@ -1192,6 +1221,39 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+    post:
+      operationId: generateOutput
+      summary: Generate an output server-side on the caller's connection
+      description: >-
+        Builds cited context from ready/enabled sources, calls the
+        caller's provider connection (explicit connection_id/model or
+        most-recently-used active connection + its default_model),
+        and persists a new version. No usable connection/model is a
+        422 problem (no_connection/no_model); nothing is persisted
+        then. Requires the generate role. Rate limited per user.
+      tags: [generation]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/GenerateOutputRequest"}
+      responses:
+        "201":
+          description: The generated output.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NotebookOutput"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/BadGateway"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /api/v1/outputs/{id}:
     parameters:
       - name: id
@@ -1220,6 +1282,228 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/outputs/{id}/regenerate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Output ID.
+        schema: {type: string, format: uuid}
+    post:
+      operationId: regenerateOutput
+      summary: Regenerate an output as a new version, server-side
+      description: >-
+        Re-runs generation for the output's kind/title/language/
+        source_ids (connection_id/model may be overridden) and
+        persists a new version; the original is kept. Requires the
+        generate role. Rate limited per user.
+      tags: [generation]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RegenerateOutputRequest"}
+      responses:
+        "201":
+          description: The regenerated output (new version).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NotebookOutput"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/BadGateway"}
+  /api/v1/notebooks/{id}/notes:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    get:
+      operationId: listNotes
+      summary: List notes in a notebook (newest updated first)
+      tags: [notes]
+      security: [{sessionCookie: []}]
+      responses:
+        "200":
+          description: Notes in the notebook.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NoteListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      operationId: createNote
+      summary: Create a note (requires edit_notes)
+      tags: [notes]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateNoteRequest"}
+      responses:
+        "201":
+          description: Note created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Note"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/notes/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Note ID.
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: updateNote
+      summary: Update a note (requires edit_notes on its notebook)
+      tags: [notes]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateNoteRequest"}
+      responses:
+        "200":
+          description: The updated note.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Note"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    delete:
+      operationId: deleteNote
+      summary: Delete a note (requires edit_notes on its notebook)
+      tags: [notes]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/sources/{id}/highlights:
+    parameters:
+      - $ref: "#/components/parameters/SourceID"
+    get:
+      operationId: listHighlights
+      summary: List the signed-in user's highlights on a source
+      description: Highlights are personal; only the caller's own are returned.
+      tags: [highlights]
+      security: [{sessionCookie: []}]
+      responses:
+        "200":
+          description: The caller's highlights on the source.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/HighlightListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      operationId: createHighlight
+      summary: Create a highlight (requires edit_notes on the notebook)
+      tags: [highlights]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateHighlightRequest"}
+      responses:
+        "201":
+          description: Highlight created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Highlight"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/highlights/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Highlight ID.
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: updateHighlight
+      summary: Update own highlight
+      tags: [highlights]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateHighlightRequest"}
+      responses:
+        "200":
+          description: The updated highlight.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Highlight"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    delete:
+      operationId: deleteHighlight
+      summary: Delete own highlight
+      tags: [highlights]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/sources/{id}/file:
+    parameters:
+      - $ref: "#/components/parameters/SourceID"
+    get:
+      operationId: getSourceFile
+      summary: Download the original uploaded source file
+      description: >-
+        Permission-checked (view role) original bytes from blob
+        storage: application/pdf for PDF sources, text/plain for
+        pasted-text sources. URL/YouTube sources have no original
+        file and answer 409. Served with Content-Disposition
+        attachment and nosniff.
+      tags: [sources]
+      security: [{sessionCookie: []}]
+      responses:
+        "200":
+          description: The original file bytes.
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+            text/plain:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
 components:
   securitySchemes:
     sessionCookie:
@@ -2394,3 +2678,127 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/NotebookOutput"
+
+    UpdateConnectionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        default_model:
+          type: string
+          maxLength: 200
+          description: New default model id; empty string clears it.
+    Note:
+      type: object
+      additionalProperties: false
+      required: [id, notebook_id, author_id, title, content, plain_text, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        notebook_id: {type: string, format: uuid}
+        author_id: {type: string, format: uuid}
+        title: {type: string}
+        content:
+          type: object
+          additionalProperties: true
+          description: TipTap/ProseMirror document JSON.
+        plain_text: {type: string}
+        from_message_id:
+          type: [string, "null"]
+          format: uuid
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    CreateNoteRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title: {type: string, maxLength: 200}
+        content: {type: object, additionalProperties: true}
+        plain_text: {type: string, maxLength: 100000}
+        from_message_id: {type: string, format: uuid}
+    UpdateNoteRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title: {type: string, maxLength: 200}
+        content: {type: object, additionalProperties: true}
+        plain_text: {type: string, maxLength: 100000}
+    NoteListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Note"}
+    HighlightAnchor:
+      type: object
+      additionalProperties: true
+      required: [quote, page]
+      properties:
+        quote: {type: string, maxLength: 10000}
+        prefix: {type: string, maxLength: 1000}
+        suffix: {type: string, maxLength: 1000}
+        page: {type: integer, format: int32}
+        start: {type: integer, format: int32}
+        end: {type: integer, format: int32}
+    Highlight:
+      type: object
+      additionalProperties: false
+      required: [id, source_id, user_id, color, anchor, shared, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        source_id: {type: string, format: uuid}
+        user_id: {type: string, format: uuid}
+        color: {type: string}
+        anchor: {$ref: "#/components/schemas/HighlightAnchor"}
+        note:
+          type: [string, "null"]
+        shared: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    CreateHighlightRequest:
+      type: object
+      additionalProperties: false
+      required: [anchor]
+      properties:
+        color: {type: string, maxLength: 32}
+        anchor: {$ref: "#/components/schemas/HighlightAnchor"}
+        note: {type: string, maxLength: 5000}
+        shared: {type: boolean}
+    UpdateHighlightRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        color: {type: string, maxLength: 32}
+        anchor: {$ref: "#/components/schemas/HighlightAnchor"}
+        note: {type: string, maxLength: 5000}
+        shared: {type: boolean}
+    HighlightListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Highlight"}
+    GenerateOutputRequest:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [summary, study_guide, faq, briefing]
+        title: {type: string, maxLength: 200}
+        language: {type: string, maxLength: 35}
+        source_ids:
+          type: array
+          maxItems: 100
+          items: {type: string, format: uuid}
+        connection_id: {type: string, format: uuid}
+        model: {type: string, maxLength: 200}
+    RegenerateOutputRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        connection_id: {type: string, format: uuid}
+        model: {type: string, maxLength: 200}

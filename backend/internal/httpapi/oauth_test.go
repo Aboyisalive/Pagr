@@ -69,6 +69,10 @@ func (s *stubConnService) Create(context.Context, pgtype.UUID, providers.CreateI
 func (s *stubConnService) Delete(context.Context, pgtype.UUID, pgtype.UUID) error {
 	return errors.New("stub: Delete not expected")
 }
+func (s *stubConnService) UpdateDefaultModel(_ context.Context, _, _ pgtype.UUID, model string) (providers.ConnectionView, error) {
+	return providers.ConnectionView{DefaultModel: model}, nil
+}
+
 func (s *stubConnService) TestConnection(context.Context, pgtype.UUID, pgtype.UUID) ([]providers.Model, error) {
 	return nil, errors.New("stub: TestConnection not expected")
 }

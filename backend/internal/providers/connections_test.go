@@ -115,6 +115,18 @@ func (f *fakeConnectionQuerier) UpdateProviderConnectionStatus(_ context.Context
 	return row, nil
 }
 
+func (f *fakeConnectionQuerier) SetProviderConnectionDefaultModel(_ context.Context, arg db.SetProviderConnectionDefaultModelParams) (db.ProviderConnection, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	row, ok := f.rows[arg.ID.String()]
+	if !ok {
+		return db.ProviderConnection{}, pgx.ErrNoRows
+	}
+	row.DefaultModel = arg.DefaultModel
+	f.rows[arg.ID.String()] = row
+	return row, nil
+}
+
 func (f *fakeConnectionQuerier) UpdateProviderConnection(_ context.Context, arg db.UpdateProviderConnectionParams) (db.ProviderConnection, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
