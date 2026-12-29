@@ -384,6 +384,8 @@ const providerHintKeys: Record<ProviderPresetId, string> = {
   meta: "connect2.providerHintMeta",
   openai: "connect2.providerHintOpenai",
   openrouter: "connect2.providerHintOpenrouter",
+  anthropic: "connect2.providerHintAnthropic",
+  deepseek: "connect2.providerHintDeepseek",
   custom: "connect2.providerHintCustom",
 };
 

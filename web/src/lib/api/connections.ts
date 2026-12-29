@@ -115,6 +115,8 @@ export const providerPresets = [
   { id: "meta", label: "Meta", kind: "meta" },
   { id: "openai", label: "OpenAI", kind: "api_key" },
   { id: "openrouter", label: "OpenRouter", kind: "openrouter" },
+  { id: "anthropic", label: "Anthropic", kind: "api_key" },
+  { id: "deepseek", label: "DeepSeek", kind: "api_key" },
   { id: "custom", label: "Custom", kind: "api_key" },
 ] as const;
 

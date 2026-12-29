@@ -142,7 +142,9 @@ func (e CreateConnectionRequestKind) Valid() bool {
 
 // Defines values for CreateConnectionRequestProvider.
 const (
+	CreateConnectionRequestProviderAnthropic  CreateConnectionRequestProvider = "anthropic"
 	CreateConnectionRequestProviderCustom     CreateConnectionRequestProvider = "custom"
+	CreateConnectionRequestProviderDeepseek   CreateConnectionRequestProvider = "deepseek"
 	CreateConnectionRequestProviderGoogle     CreateConnectionRequestProvider = "google"
 	CreateConnectionRequestProviderMeta       CreateConnectionRequestProvider = "meta"
 	CreateConnectionRequestProviderNvidia     CreateConnectionRequestProvider = "nvidia"
@@ -153,7 +155,11 @@ const (
 // Valid indicates whether the value is a known member of the CreateConnectionRequestProvider enum.
 func (e CreateConnectionRequestProvider) Valid() bool {
 	switch e {
+	case CreateConnectionRequestProviderAnthropic:
+		return true
 	case CreateConnectionRequestProviderCustom:
+		return true
+	case CreateConnectionRequestProviderDeepseek:
 		return true
 	case CreateConnectionRequestProviderGoogle:
 		return true

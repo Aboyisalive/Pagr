@@ -177,6 +177,10 @@ const (
 	MetaBaseURL       = "https://api.meta.ai/v1"
 	AnthropicBaseURL  = "https://api.anthropic.com/v1"
 	NvidiaBaseURL     = "https://integrate.api.nvidia.com/v1"
+	// DeepSeekBaseURL is DeepSeek's OpenAI-compatible endpoint;
+	// the adapter appends /models and /chat/completions to it
+	// (no /v1 suffix in DeepSeek's documented base URL).
+	DeepSeekBaseURL = "https://api.deepseek.com"
 	// GoogleBaseURL is Gemini's OpenAI-compatible endpoint; the
 	// adapter appends /models and /chat/completions to it.
 	GoogleBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
@@ -204,6 +208,11 @@ var providerPresets = []ProviderPreset{
 	{ID: "meta", Label: "Meta", Kind: ConnectionMeta, Adapter: KindOpenAIChat, BaseURL: MetaBaseURL},
 	{ID: "openai", Label: "OpenAI", Kind: ConnectionAPIKey, Adapter: KindOpenAIChat, BaseURL: OpenAIBaseURL},
 	{ID: "openrouter", Label: "OpenRouter", Kind: ConnectionOpenRouter, Adapter: KindOpenAIChat, BaseURL: OpenRouterBaseURL},
+	// Anthropic uses the native Messages adapter (x-api-key +
+	// anthropic-version headers, /v1/messages, /v1/models), not
+	// the OpenAI-compatible surface.
+	{ID: "anthropic", Label: "Anthropic", Kind: ConnectionAPIKey, Adapter: KindAnthropic, BaseURL: AnthropicBaseURL},
+	{ID: "deepseek", Label: "DeepSeek", Kind: ConnectionAPIKey, Adapter: KindOpenAIChat, BaseURL: DeepSeekBaseURL},
 	{ID: "custom", Label: "Custom", Kind: ConnectionAPIKey, Adapter: KindOpenAIChat},
 }
 
@@ -260,6 +269,15 @@ func AnthropicPreset(apiKey string) Config {
 	return Config{
 		Kind:    KindAnthropic,
 		BaseURL: AnthropicBaseURL,
+		APIKey:  apiKey,
+	}
+}
+
+// DeepSeekPreset returns the openai_chat Config for a DeepSeek key.
+func DeepSeekPreset(apiKey string) Config {
+	return Config{
+		Kind:    KindOpenAIChat,
+		BaseURL: DeepSeekBaseURL,
 		APIKey:  apiKey,
 	}
 }

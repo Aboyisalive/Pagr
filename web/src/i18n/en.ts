@@ -843,6 +843,10 @@ export const en = {
       "Create a key at platform.openai.com, then paste it here. Usage is billed to your OpenAI account.",
     providerHintOpenrouter:
       "Create a key at openrouter.ai, then paste it here. Free models are available; they may keep or learn from what you send, and daily limits apply.",
+    providerHintAnthropic:
+      "Create a key at platform.claude.com, then paste it here. Usage is billed to your Anthropic account.",
+    providerHintDeepseek:
+      "Create a key at platform.deepseek.com, then paste it here. Usage is billed to your DeepSeek account.",
     providerHintCustom:
       "Any OpenAI-compatible provider, or Anthropic. Stored encrypted on the server.",
     keyLabelFor: "{{provider}} API key",

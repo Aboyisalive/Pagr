@@ -435,14 +435,18 @@ func TestConnectionCreateProviderPresets(t *testing.T) {
 	cases := []struct {
 		provider string
 		kind     string
+		adapter  string
 		baseURL  string
 		label    string
 	}{
-		{"nvidia", "api_key", NvidiaBaseURL, "NVIDIA"},
-		{"google", "api_key", GoogleBaseURL, "Google"},
-		{"meta", "meta", MetaBaseURL, "Meta Muse Spark"},
-		{"openai", "api_key", OpenAIBaseURL, "OpenAI"},
-		{"openrouter", "openrouter", OpenRouterBaseURL, "OpenRouter"},
+		{"nvidia", "api_key", "openai_chat", NvidiaBaseURL, "NVIDIA"},
+		{"google", "api_key", "openai_chat", GoogleBaseURL, "Google"},
+		{"meta", "meta", "openai_chat", MetaBaseURL, "Meta Muse Spark"},
+		{"openai", "api_key", "openai_chat", OpenAIBaseURL, "OpenAI"},
+		{"openrouter", "openrouter", "openai_chat", OpenRouterBaseURL, "OpenRouter"},
+		// Anthropic is the native Messages adapter, not openai_chat.
+		{"anthropic", "api_key", "anthropic", AnthropicBaseURL, "Anthropic"},
+		{"deepseek", "api_key", "openai_chat", DeepSeekBaseURL, "DeepSeek"},
 	}
 	for _, tc := range cases {
 		view, err := svc.Create(context.Background(), user, CreateInput{
@@ -451,7 +455,7 @@ func TestConnectionCreateProviderPresets(t *testing.T) {
 		})
 		require.NoError(t, err, tc.provider)
 		assert.Equal(t, tc.kind, view.Kind, tc.provider)
-		assert.Equal(t, "openai_chat", view.Adapter, tc.provider)
+		assert.Equal(t, tc.adapter, view.Adapter, tc.provider)
 		assert.Equal(t, tc.baseURL, view.BaseURL, tc.provider)
 		assert.Equal(t, tc.label, view.Label, tc.provider)
 		assert.Equal(t, "4242", view.CredentialLast4, tc.provider)
@@ -468,6 +472,10 @@ func TestConnectionCreateProviderPresetRejectsClientHost(t *testing.T) {
 	for _, in := range []CreateInput{
 		{Kind: "api_key", Provider: "nvidia", APIKey: "k-1234", BaseURL: "https://public.example/v1"},
 		{Kind: "api_key", Provider: "google", APIKey: "k-1234", Adapter: "anthropic"},
+		{Kind: "api_key", Provider: "anthropic", APIKey: "k-1234", BaseURL: "https://public.example/v1"},
+		{Kind: "api_key", Provider: "anthropic", APIKey: "k-1234", Adapter: "openai_chat"},
+		{Kind: "api_key", Provider: "deepseek", APIKey: "k-1234", BaseURL: "https://public.example/v1"},
+		{Kind: "api_key", Provider: "deepseek", APIKey: "k-1234", Adapter: "anthropic"},
 		{Kind: "api_key", Provider: "bogus-provider", APIKey: "k-1234"},
 	} {
 		_, err := svc.Create(context.Background(), user, in)

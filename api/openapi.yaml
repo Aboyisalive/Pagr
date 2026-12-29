@@ -2011,6 +2011,8 @@ components:
             - meta
             - openai
             - openrouter
+            - anthropic
+            - deepseek
             - custom
           description: >-
             API-key provider preset chosen in the dropdown. The server

@@ -217,6 +217,8 @@ describe("launch paths (F8)", () => {
       "Meta",
       "OpenAI",
       "OpenRouter",
+      "Anthropic",
+      "DeepSeek",
       "Custom (OpenAI-compatible endpoint)",
     ]) {
       expect(screen.getByRole("option", { name })).toBeInTheDocument();
@@ -450,4 +452,89 @@ describe("launch paths (F8)", () => {
       default_model: "meta/llama-3.3-70b-instruct",
     });
   });
+
+  it.each([
+    {
+      provider: "anthropic",
+      label: "Anthropic",
+      key: "sk-ant-test",
+      model: "claude-test-model",
+    },
+    {
+      provider: "deepseek",
+      label: "DeepSeek",
+      key: "sk-deepseek-test",
+      model: "deepseek-test-model",
+    },
+  ])(
+    "connects a $label key through consent and the model dropdown",
+    async ({ provider, label, key, model }) => {
+      const bodies: unknown[] = [];
+      renderConnect(async (request: Request) => {
+        if (request.url.endsWith("/api/v1/config"))
+          return json(configComingSoon);
+        if (request.url.endsWith("/api/v1/usage/today"))
+          return json(usageZero);
+        if (request.method === "GET") return json({ items: [] });
+        if (request.url.endsWith("/test"))
+          return json({
+            ok: true,
+            models: [{ id: model, name: model, free: false }],
+          });
+        if (request.method === "PATCH") {
+          bodies.push(JSON.parse(await request.text()) as unknown);
+          return json({
+            ...base,
+            id: "00000000-0000-4000-8000-0000000000bb",
+            kind: "api_key",
+            label,
+            default_model: model,
+          });
+        }
+        bodies.push(JSON.parse(await request.text()) as unknown);
+        return json(
+          {
+            ...base,
+            id: "00000000-0000-4000-8000-0000000000bb",
+            kind: "api_key",
+            label,
+          },
+          201,
+        );
+      });
+      const actor = userEvent.setup();
+      await actor.selectOptions(
+        await screen.findByLabelText("Provider"),
+        provider,
+      );
+      await actor.type(screen.getByLabelText(`${label} API key`), key);
+      await actor.click(
+        screen.getByRole("button", { name: "Test and connect" }),
+      );
+      expect(
+        await screen.findByRole("dialog", {
+          name: new RegExp(`Before you connect ${label}`),
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(new RegExp(`sent to ${label}`)),
+      ).toBeInTheDocument();
+      await actor.click(screen.getByRole("button", { name: "Continue" }));
+      expect(await screen.findByLabelText("Model")).toHaveValue(model);
+      await actor.click(screen.getByRole("button", { name: "Use this model" }));
+      expect(
+        await screen.findByText(new RegExp(`${model} is ready`)),
+      ).toBeInTheDocument();
+      expect(bodies[0]).toMatchObject({
+        kind: "api_key",
+        provider,
+        api_key: key,
+      });
+      // No client-chosen host or adapter for a named preset.
+      expect(bodies[0]).not.toHaveProperty("base_url");
+      expect(bodies[0]).not.toHaveProperty("adapter");
+      expect(bodies[1]).toMatchObject({ default_model: model });
+    },
+    15000,
+  );
 });
