@@ -116,7 +116,6 @@ services:
     restart: unless-stopped
     environment:
       PAGR_DOMAIN: "${PAGR_DOMAIN:?set PAGR_DOMAIN}"
-      PAGR_ACME_EMAIL: "${PAGR_ACME_EMAIL:-}"
     ports:
       - "80:80"
       - "443:443"
