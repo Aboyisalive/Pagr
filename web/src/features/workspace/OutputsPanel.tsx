@@ -397,7 +397,7 @@ export function OutputsPanel({
               })}
               {openOutput.model ? ` · ${openOutput.model}` : ""}
               {openOutput.focus
-                ? ` · ${t("workspace.outputFocusLabel")}: ${openOutput.focus}`
+                ? ` · ${t("workspace.outputFocusMeta")}: ${openOutput.focus}`
                 : ""}
             </p>
           </div>

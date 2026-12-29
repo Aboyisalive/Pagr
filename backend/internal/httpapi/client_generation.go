@@ -15,6 +15,7 @@ import (
 
 	"github.com/Aboyisalive/Pagr/backend/internal/access"
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
+	"github.com/Aboyisalive/Pagr/backend/internal/events"
 	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
 )
 
@@ -372,6 +373,14 @@ func (s *Server) SaveClientOutput(w http.ResponseWriter, r *http.Request, id Not
 		s.internalError(w, r, "save client output", err)
 		return
 	}
+	eventPayload, _ := json.Marshal(map[string]any{
+		"output_id": row.ID.String(),
+		"kind":      row.Kind,
+		"language":  row.Language,
+		"version":   row.Version,
+		"client":    true,
+	})
+	_ = events.Log(r.Context(), s.queries, user.ID, notebookID, "output_generated", eventPayload)
 	out, err := toAPIOutput(row)
 	if err != nil {
 		s.internalError(w, r, "encode client output", err)

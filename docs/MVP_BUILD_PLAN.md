@@ -355,18 +355,20 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
 
 ### Phase 10: Generation, outputs, and languages (L)
 
-- [ ] **Generators** in `outputs/` as prompt templates plus output schema. Kinds: `summary`, `study_guide`, `faq`, `briefing`. Each takes: selected sources (default: all ready sources), language, optional focus text.
-- [ ] Context strategy: for small notebooks include the full text; otherwise use a map-reduce style (summarize per source, then combine) with a hard token budget. Always batch into the fewest provider calls possible.
-- [ ] Output format: Markdown with `[n]` citations plus a citations array (same shape as chat). Study guide sections: key concepts, glossary, review questions (open-ended), things to revisit. FAQ: 8 to 15 Q&As. Briefing: title, executive summary, key points, open questions.
-- [ ] River job `GenerateOutput` with statuses `queued`, `running`, `ready`, `failed`; UI shows progress and handles retries.
-- [ ] **Multiple saved outputs per notebook:** each generation creates a new row (never overwrites). "Regenerate" creates a new version linked by `title` and `kind`.
-- [ ] **Multi-language:** the notebook has a default `output_language`; every generation and chat can override. Language list: start with English, French, Spanish, Portuguese, German, Arabic, Hindi, Chinese, Yoruba, Igbo, Hausa (prompts say "Write in {language}" and keep citation markers unchanged). UI strings are already i18n-ready; add translation files for English now, others later.
-- [ ] Outputs panel: list, open in a reader view with citation chips, copy as Markdown, delete, "Save to notes".
-- [ ] Permission: `generate` only for owner and member. Generation runs on the triggering user's connection.
-- [ ] Events: `output_generated`.
-- [ ] Tests: schema validation of outputs, language injected into the prompt, multiple outputs coexist.
+- [x] **Generators** in `outputs/` as prompt templates plus output schema. Kinds: `summary`, `study_guide`, `faq`, `briefing`. Each takes: selected sources (default: all ready sources), language, optional focus text.
+- [x] Context strategy: for small notebooks include the full text; otherwise use a map-reduce style (summarize per source, then combine) with a hard token budget. Always batch into the fewest provider calls possible.
+- [x] Output format: Markdown with `[n]` citations plus a citations array (same shape as chat). Study guide sections: key concepts, glossary, review questions (open-ended), things to revisit. FAQ: 8 to 15 Q&As. Briefing: title, executive summary, key points, open questions.
+- [x] River job `GenerateOutput` with statuses `queued`, `running`, `ready`, `failed`; UI shows progress and handles retries.
+- [x] **Multiple saved outputs per notebook:** each generation creates a new row (never overwrites). "Regenerate" creates a new version linked by `title` and `kind`.
+- [x] **Multi-language:** the notebook has a default `output_language`; every generation and chat can override. Language list: start with English, French, Spanish, Portuguese, German, Arabic, Hindi, Chinese, Yoruba, Igbo, Hausa (prompts say "Write in {language}" and keep citation markers unchanged). UI strings are already i18n-ready; add translation files for English now, others later.
+- [x] Outputs panel: list, open in a reader view with citation chips, copy as Markdown, delete, "Save to notes".
+- [x] Permission: `generate` only for owner and member. Generation runs on the triggering user's connection.
+- [x] Events: `output_generated`.
+- [x] Tests: schema validation of outputs, language injected into the prompt, multiple outputs coexist.
 
 **Acceptance:** from a notebook with two sources, the user can generate each of the four output kinds in two different languages, and all are saved and viewable.
+
+> Status (2026-12-29, `feat/phase-10`, not merged): done — generators in `backend/internal/outputs` (Appendix B templates, per-kind schema validation counting structure so localized headings pass, full-text single call for small notebooks and map-reduce per source over an 8000-token hard budget otherwise), River `GenerateOutput` job (queued/running/ready/failed, 3 attempts, error kept for UI retry; connection/model/ready-sources validated before enqueue so 422s persist nothing), regenerate as a new version linked by title+kind, retry endpoint for failed rows, notebook `output_language` default with per-generation and per-chat overrides across the 11 launch languages ("Write in {language}", markers unchanged; English i18n file already existed, new strings added), outputs panel with language/focus controls, polling progress, reader with citation chips, copy Markdown, delete, Save to notes, `generate` owner+member only on the triggering user's connection, `output_generated` events. Verified: backend `go test ./...` 171 pass on throwaway pgvector incl. Phase 10 acceptance (2 sources, 4 kinds x 2 languages all ready/viewable/coexisting, recipient 403, member on own connection, failure -> failed -> retry -> ready, chat language override in prompt), web lint (0 errors) / typecheck / 78 tests / build, live stack screenshots desktop + mobile 360 (queued job on a fake-key connection failed honestly after retries with a scrubbed error). Not verified: real provider key generation in any language (mock provider only), on-device generation quality per language.
 
 ### Phase 11: Launch choice, AI connection UI, and per-notebook instructions (L)
 

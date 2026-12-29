@@ -613,6 +613,7 @@ export const en = {
     savedOutputs: "Saved outputs",
     outputLanguage: "Language",
     outputFocusLabel: "Focus (optional)",
+    outputFocusMeta: "Focus",
     outputFocusPlaceholder: "e.g. exam traps, chapter 3 only",
     outputFromSelected_one: "From {{count}} selected source",
     outputFromSelected_other: "From {{count}} selected sources",
