@@ -44,7 +44,9 @@ yet verified against real provider accounts.
   until public launch). A notebook may exist with no sources.
 - FR-3: Per-notebook settings: assistant instructions (max 2000
   characters, applied to chat and generation prompts) and output
-  language (launch languages, per-generation/per-chat override).
+  language (launch languages; set only in notebook Settings in the
+  left sources sidebar — chat and generation use it, with no
+  per-chat/per-generation selector).
 
 ### 3.2 Sources and ingestion
 
