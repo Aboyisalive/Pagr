@@ -4,7 +4,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -677,26 +676,26 @@ type HealthResponseStatus string
 
 // Highlight defines model for Highlight.
 type Highlight struct {
-	Anchor    HighlightAnchor    `json:"anchor"`
-	Color     string             `json:"color"`
-	CreatedAt time.Time          `json:"created_at"`
-	Id        openapi_types.UUID `json:"id"`
-	Note      *string            `json:"note"`
-	Shared    bool               `json:"shared"`
-	SourceId  openapi_types.UUID `json:"source_id"`
-	UpdatedAt time.Time          `json:"updated_at"`
-	UserId    openapi_types.UUID `json:"user_id"`
+	Anchor      HighlightAnchor    `json:"anchor"`
+	Color       string             `json:"color"`
+	CreatedAt   time.Time          `json:"created_at"`
+	Id          openapi_types.UUID `json:"id"`
+	Note        *string            `json:"note"`
+	Shared      bool               `json:"shared"`
+	SourceId    openapi_types.UUID `json:"source_id"`
+	SourceTitle *string            `json:"source_title,omitempty"`
+	UpdatedAt   time.Time          `json:"updated_at"`
+	UserId      openapi_types.UUID `json:"user_id"`
 }
 
 // HighlightAnchor defines model for HighlightAnchor.
 type HighlightAnchor struct {
-	End                  *int32         `json:"end,omitempty"`
-	Page                 int32          `json:"page"`
-	Prefix               *string        `json:"prefix,omitempty"`
-	Quote                string         `json:"quote"`
-	Start                *int32         `json:"start,omitempty"`
-	Suffix               *string        `json:"suffix,omitempty"`
-	AdditionalProperties map[string]any `json:"-"`
+	End    *int32  `json:"end,omitempty"`
+	Page   int32   `json:"page"`
+	Prefix *string `json:"prefix,omitempty"`
+	Quote  string  `json:"quote"`
+	Start  *int32  `json:"start,omitempty"`
+	Suffix *string `json:"suffix,omitempty"`
 }
 
 // HighlightListResponse defines model for HighlightListResponse.
@@ -913,6 +912,7 @@ type RetrieveResponse struct {
 
 // RetrieveSelection A passage the user selected (specific replying / highlight). Its text leads the assembled context as priority context, and chunk_id/source_id boost matching hits in the ranking.
 type RetrieveSelection struct {
+	Anchor   *HighlightAnchor    `json:"anchor,omitempty"`
 	ChunkId  *openapi_types.UUID `json:"chunk_id,omitempty"`
 	SourceId *openapi_types.UUID `json:"source_id,omitempty"`
 	Text     *string             `json:"text,omitempty"`
@@ -1456,145 +1456,6 @@ type CreateHighlightJSONRequestBody = CreateHighlightRequest
 // SaveClientSummaryJSONRequestBody defines body for SaveClientSummary for application/json ContentType.
 type SaveClientSummaryJSONRequestBody = ClientSummaryRequest
 
-// Getter for additional properties for HighlightAnchor. Returns the specified
-// element and whether it was found
-func (a HighlightAnchor) Get(fieldName string) (value any, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
-}
-
-// Setter for additional properties for HighlightAnchor
-func (a *HighlightAnchor) Set(fieldName string, value any) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]any)
-	}
-	a.AdditionalProperties[fieldName] = value
-}
-
-// Override default JSON handling for HighlightAnchor to handle AdditionalProperties
-func (a *HighlightAnchor) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := runtime.JSONUnmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["end"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.End)
-		if err != nil {
-			return fmt.Errorf("error reading 'end': %w", err)
-		}
-		delete(object, "end")
-	}
-
-	if raw, found := object["page"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Page)
-		if err != nil {
-			return fmt.Errorf("error reading 'page': %w", err)
-		}
-		delete(object, "page")
-	}
-
-	if raw, found := object["prefix"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Prefix)
-		if err != nil {
-			return fmt.Errorf("error reading 'prefix': %w", err)
-		}
-		delete(object, "prefix")
-	}
-
-	if raw, found := object["quote"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Quote)
-		if err != nil {
-			return fmt.Errorf("error reading 'quote': %w", err)
-		}
-		delete(object, "quote")
-	}
-
-	if raw, found := object["start"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Start)
-		if err != nil {
-			return fmt.Errorf("error reading 'start': %w", err)
-		}
-		delete(object, "start")
-	}
-
-	if raw, found := object["suffix"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Suffix)
-		if err != nil {
-			return fmt.Errorf("error reading 'suffix': %w", err)
-		}
-		delete(object, "suffix")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]any)
-		for fieldName, fieldBuf := range object {
-			var fieldVal any
-			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
-}
-
-// Override default JSON handling for HighlightAnchor to handle AdditionalProperties
-func (a HighlightAnchor) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
-
-	if a.End != nil {
-		object["end"], err = runtime.JSONMarshal(a.End)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'end': %w", err)
-		}
-	}
-
-	object["page"], err = runtime.JSONMarshal(a.Page)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'page': %w", err)
-	}
-
-	if a.Prefix != nil {
-		object["prefix"], err = runtime.JSONMarshal(a.Prefix)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'prefix': %w", err)
-		}
-	}
-
-	object["quote"], err = runtime.JSONMarshal(a.Quote)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'quote': %w", err)
-	}
-
-	if a.Start != nil {
-		object["start"], err = runtime.JSONMarshal(a.Start)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'start': %w", err)
-		}
-	}
-
-	if a.Suffix != nil {
-		object["suffix"], err = runtime.JSONMarshal(a.Suffix)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'suffix': %w", err)
-		}
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = runtime.JSONMarshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return runtime.JSONMarshal(object)
-}
-
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// Login Sign in and start a session
@@ -1690,6 +1551,9 @@ type ServerInterface interface {
 	// GetGenerationContext Source text in sections for on-device generation (plan 6.1)
 	// (GET /api/v1/notebooks/{id}/generation-context)
 	GetGenerationContext(w http.ResponseWriter, r *http.Request, id NotebookID, params GetGenerationContextParams)
+	// ListNotebookHighlights List the signed-in user's highlights across a notebook's sources (personal only)
+	// (GET /api/v1/notebooks/{id}/highlights)
+	ListNotebookHighlights(w http.ResponseWriter, r *http.Request, id NotebookID)
 	// ListNotes List notes in a notebook (newest updated first)
 	// (GET /api/v1/notebooks/{id}/notes)
 	ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID)
@@ -1950,6 +1814,12 @@ func (_ Unimplemented) CreateChat(w http.ResponseWriter, r *http.Request, id Not
 // GetGenerationContext Source text in sections for on-device generation (plan 6.1)
 // (GET /api/v1/notebooks/{id}/generation-context)
 func (_ Unimplemented) GetGenerationContext(w http.ResponseWriter, r *http.Request, id NotebookID, params GetGenerationContextParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListNotebookHighlights List the signed-in user's highlights across a notebook's sources (personal only)
+// (GET /api/v1/notebooks/{id}/highlights)
+func (_ Unimplemented) ListNotebookHighlights(w http.ResponseWriter, r *http.Request, id NotebookID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3417,6 +3287,32 @@ func (siw *ServerInterfaceWrapper) GetGenerationContext(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ListNotebookHighlights operation middleware
+func (siw *ServerInterfaceWrapper) ListNotebookHighlights(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotebookHighlights(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListNotes operation middleware
 func (siw *ServerInterfaceWrapper) ListNotes(w http.ResponseWriter, r *http.Request) {
 
@@ -4651,6 +4547,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/notes", wrapper.CreateNote)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/highlights", wrapper.ListNotebookHighlights)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/notes/{id}", wrapper.DeleteNote)

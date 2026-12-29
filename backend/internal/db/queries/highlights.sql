@@ -19,6 +19,14 @@ ORDER BY created_at;
 -- name: ListHighlightsByUser :many
 SELECT * FROM highlights WHERE user_id = $1 ORDER BY created_at DESC;
 
+-- name: ListHighlightsByNotebookForUser :many
+SELECT h.id, h.source_id, h.user_id, h.color, h.anchor, h.note, h.shared,
+       h.created_at, h.updated_at, s.title AS source_title
+FROM highlights h
+JOIN sources s ON s.id = h.source_id
+WHERE s.notebook_id = $1 AND h.user_id = $2
+ORDER BY h.created_at DESC;
+
 -- name: UpdateHighlight :one
 UPDATE highlights
 SET color      = $2,

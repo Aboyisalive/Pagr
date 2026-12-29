@@ -340,6 +340,43 @@ func (s *Server) ListHighlights(w http.ResponseWriter, r *http.Request, id Sourc
 	writeJSON(w, http.StatusOK, HighlightListResponse{Items: items})
 }
 
+// ListNotebookHighlights implements
+// GET /api/v1/notebooks/{id}/highlights (caller's own only, across
+// every source in the notebook, newest first).
+func (s *Server) ListNotebookHighlights(w http.ResponseWriter, r *http.Request, id NotebookID) {
+	user, _, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	if _, ok := s.authorizeNotebook(w, r, user, id, access.ActionView); !ok {
+		return
+	}
+	rows, err := s.queries.ListHighlightsByNotebookForUser(r.Context(), db.ListHighlightsByNotebookForUserParams{
+		NotebookID: pgtype.UUID{Bytes: id, Valid: true},
+		UserID:     user.ID,
+	})
+	if err != nil {
+		s.internalError(w, r, "list notebook highlights", err)
+		return
+	}
+	items := make([]Highlight, 0, len(rows))
+	for _, row := range rows {
+		hl, err := toAPIHighlight(db.Highlight{
+			ID: row.ID, SourceID: row.SourceID, UserID: row.UserID,
+			Color: row.Color, Anchor: row.Anchor, Note: row.Note,
+			Shared: row.Shared, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		})
+		if err != nil {
+			s.internalError(w, r, "encode highlight", err)
+			return
+		}
+		title := row.SourceTitle
+		hl.SourceTitle = &title
+		items = append(items, hl)
+	}
+	writeJSON(w, http.StatusOK, HighlightListResponse{Items: items})
+}
+
 // CreateHighlight implements POST /api/v1/sources/{id}/highlights.
 func (s *Server) CreateHighlight(w http.ResponseWriter, r *http.Request, id SourceID, _ CreateHighlightParams) {
 	user, _, ok := s.requireUser(w, r)

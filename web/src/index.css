@@ -506,6 +506,7 @@
   pointer-events: none;
 }
 mark.pagr-highlight {
+  /* Default/unknown colour = crimson (see lib/highlight/colors.ts). */
   background: rgb(200 16 46 / 0.32);
   color: inherit;
   border-radius: 0.2rem;
@@ -513,12 +514,43 @@ mark.pagr-highlight {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+mark.pagr-highlight[data-color="amber"] {
+  background: rgb(217 119 6 / 0.34);
+}
+mark.pagr-highlight[data-color="violet"] {
+  background: rgb(124 58 237 / 0.3);
+}
+mark.pagr-highlight[data-color="sky"] {
+  background: rgb(2 132 199 / 0.3);
+}
+mark.pagr-highlight[data-color="orange"] {
+  background: rgb(234 88 12 / 0.32);
+}
 :root[data-theme="light"] mark.pagr-highlight {
   background: rgb(200 16 46 / 0.22);
 }
-mark.pagr-highlight-citation {
+:root[data-theme="light"] mark.pagr-highlight[data-color="amber"] {
+  background: rgb(217 119 6 / 0.24);
+}
+:root[data-theme="light"] mark.pagr-highlight[data-color="violet"] {
+  background: rgb(124 58 237 / 0.2);
+}
+:root[data-theme="light"] mark.pagr-highlight[data-color="sky"] {
+  background: rgb(2 132 199 / 0.2);
+}
+:root[data-theme="light"] mark.pagr-highlight[data-color="orange"] {
+  background: rgb(234 88 12 / 0.22);
+}
+mark.pagr-highlight.pagr-highlight-citation {
   background: rgb(200 16 46 / 0.5);
   outline: 1px solid var(--primary);
+}
+mark.pagr-highlight[data-highlight-id] {
+  cursor: pointer;
+}
+mark.pagr-highlight[data-highlight-id]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
 }
 .pdf-page {
   background: #fff;
@@ -544,12 +576,29 @@ mark.pagr-highlight-citation {
 .pdf-text-layer ::selection { background: rgb(200 16 46 / 0.4); }
 .pdf-highlight-rect {
   position: absolute;
+  /* Default/unknown colour = crimson. Rects sit on the white page in
+     both themes, so one translucent fill per colour serves both. */
   background: rgb(200 16 46 / 0.32);
   border-radius: 2px;
-  pointer-events: none;
+  /* Auto (not none) so the rect joins the hit stack that
+     document.elementsFromPoint reports when the page is clicked;
+     the text layer still sits above it (z-index 2) for selection. */
+  pointer-events: auto;
   z-index: 1;
 }
-.pdf-highlight-rect-citation {
+.pdf-highlight-rect[data-color="amber"] {
+  background: rgb(217 119 6 / 0.34);
+}
+.pdf-highlight-rect[data-color="violet"] {
+  background: rgb(124 58 237 / 0.3);
+}
+.pdf-highlight-rect[data-color="sky"] {
+  background: rgb(2 132 199 / 0.3);
+}
+.pdf-highlight-rect[data-color="orange"] {
+  background: rgb(234 88 12 / 0.32);
+}
+.pdf-highlight-rect.pdf-highlight-rect-citation {
   background: rgb(200 16 46 / 0.5);
   outline: 1px solid var(--primary);
 }

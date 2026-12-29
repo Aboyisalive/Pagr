@@ -341,15 +341,17 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
 
 ### Phase 9: Highlighting and specific replying (L)
 
-- [ ] **Anchor model** (stored in `highlights.anchor`): `{quote, prefix, suffix, start, end, page}` where `start` and `end` are offsets in the source's extracted text and `quote`, `prefix`, `suffix` allow re-anchoring (W3C text-quote selector style). Resolve by offsets first, fall back to quote with context.
-- [ ] Selection toolbar in the source viewer: **Highlight** (choose from 5 colors), **Ask** (specific replying), **Save to note**.
-- [ ] Rendering: overlay marks on the PDF.js text layer and on plain-text views; clicking a highlight opens a small card (change color, add note, delete). Highlights are personal: always filtered by `user_id`.
-- [ ] Highlights panel: list per source and per notebook, click to jump.
-- [ ] **Specific replying:** pressing **Ask** attaches the selection (`source_id`, `quote`, anchor) to the composer as a removable chip. The backend places it in the prompt as priority context, and the answer's citations can point at the selection.
-- [ ] Mobile: long-press selection works; toolbar is touch-friendly.
-- [ ] Tests: anchor creation and re-anchoring (unit tests with text edits), Playwright test for highlight persistence after reload, test that the selection reaches the prompt.
+- [x] **Anchor model** (stored in `highlights.anchor`): `{quote, prefix, suffix, start, end, page}` where `start` and `end` are offsets in the source's extracted text and `quote`, `prefix`, `suffix` allow re-anchoring (W3C text-quote selector style). Resolve by offsets first, fall back to quote with context.
+- [x] Selection toolbar in the source viewer: **Highlight** (choose from 5 colors), **Ask** (specific replying), **Save to note**.
+- [x] Rendering: overlay marks on the PDF.js text layer and on plain-text views; clicking a highlight opens a small card (change color, add note, delete). Highlights are personal: always filtered by `user_id`.
+- [x] Highlights panel: list per source and per notebook, click to jump.
+- [x] **Specific replying:** pressing **Ask** attaches the selection (`source_id`, `quote`, anchor) to the composer as a removable chip. The backend places it in the prompt as priority context, and the answer's citations can point at the selection.
+- [x] Mobile: long-press selection works; toolbar is touch-friendly.
+- [x] Tests: anchor creation and re-anchoring (unit tests with text edits), Playwright test for highlight persistence after reload, test that the selection reaches the prompt.
 
 **Acceptance:** highlights persist across reloads and devices, stay personal, and **Ask** produces an answer about the selected passage.
+
+> Status (2026-12-29, `feat/phase-9-highlighting`, not merged): done — offsets-first anchor resolution with quote/prefix/suffix re-anchoring, 5-color selection toolbar (crimson/amber/violet/sky/orange, no green), text + PDF.js rect rendering per color, click/keyboard highlight card (recolour, note, Ask, Save to note, delete), per-source list and per-notebook Highlights panel (GET /notebooks/{id}/highlights, personal-only, click jumps to viewer + card), Ask carries source_id + quote + anchor to composer chip and backend, selection is citation target [1] in assembled context, mobile selectionchange capture with touch toolbar. Verified: backend go test ./... on pgvector incl. Phase 9 integration (personal notebook list, anchor persisted, foreign source/invalid anchor 400), web lint/typecheck/tests/build, Playwright (cached Chromium) highlight create in amber + note + reload persistence + panel + mobile 360 selection. Not verified: real-provider Ask answer (no key; selection-to-prompt covered by unit/integration tests), PDF rect click in a real PDF (implemented, jsdom cannot render PDF.js), notes-text highlighting (not in Phase 9 plan/spec; landing copy mentions it).
 
 ### Phase 10: Generation, outputs, and languages (L)
 

@@ -84,6 +84,7 @@ func (s *Server) RetrieveChunks(w http.ResponseWriter, r *http.Request, id Noteb
 	}
 	var boostChunks, boostSources []pgtype.UUID
 	selectionText := ""
+	var selectionCitation *retrieval.SelectionCitation
 	if req.Selection != nil {
 		if req.Selection.Text != nil {
 			selectionText = strings.TrimSpace(*req.Selection.Text)
@@ -92,11 +93,19 @@ func (s *Server) RetrieveChunks(w http.ResponseWriter, r *http.Request, id Noteb
 				return
 			}
 		}
+		if !validSelectionAnchor(w, r, req.Selection.Anchor) {
+			return
+		}
 		if req.Selection.ChunkId != nil {
 			boostChunks = append(boostChunks, pgtype.UUID{Bytes: *req.Selection.ChunkId, Valid: true})
 		}
 		if req.Selection.SourceId != nil {
 			boostSources = append(boostSources, pgtype.UUID{Bytes: *req.Selection.SourceId, Valid: true})
+		}
+		var ok bool
+		selectionCitation, ok = s.selectionCitationFor(w, r, req.Selection, pgtype.UUID{Bytes: id, Valid: true})
+		if !ok {
+			return
 		}
 	}
 
@@ -122,9 +131,10 @@ func (s *Server) RetrieveChunks(w http.ResponseWriter, r *http.Request, id Noteb
 	}
 
 	contextText, citations := retrieval.AssembleContext(hits, retrieval.ContextOptions{
-		BudgetChars:   budget,
-		MaxChunks:     maxChunks,
-		SelectionText: selectionText,
+		BudgetChars:       budget,
+		MaxChunks:         maxChunks,
+		SelectionText:     selectionText,
+		SelectionCitation: selectionCitation,
 	})
 
 	chunks := make([]RetrievedChunk, 0, len(hits))

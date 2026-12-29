@@ -44,6 +44,57 @@ func TestBuildPromptGrounded(t *testing.T) {
 	assert.Equal(t, providers.RoleUser, messages[2].Role)
 }
 
+func TestBuildPromptSelectionCitationCitesSelection(t *testing.T) {
+	// Phase 9: with a selection citation identity the selection is
+	// numbered block [1] in context, so the prompt must demand [n]
+	// citations (cite [1] for the passage), not the selection-only
+	// "no numbered sources" wording.
+	contextText, citations := retrieval.AssembleContext(nil, retrieval.ContextOptions{
+		SelectionText: "Mitochondria produce ATP.",
+		SelectionCitation: &retrieval.SelectionCitation{
+			SourceID:    pgtype.UUID{Bytes: [16]byte{9}, Valid: true},
+			SourceTitle: "Cells paper",
+			Page:        pgtype.Int4{Int32: 4, Valid: true},
+			CharStart:   0,
+			CharEnd:     25,
+		},
+	})
+	require.Len(t, citations, 1)
+	assert.Equal(t, 1, citations[0].N)
+
+	system, _ := BuildPrompt(PromptInput{
+		OutputLanguage: "en",
+		Date:           time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC),
+		Context:        contextText,
+		// SelectionOnly is false here: chat.go sets it only when
+		// grounded with no citation targets at all.
+		SelectionOnly: false,
+		Question:      "What does this passage say?",
+	})
+	assert.Contains(t, system, "[1] (Cells paper, page 4)")
+	assert.Contains(t, system, "Selected passage (the user is asking about this passage)")
+	assert.Contains(t, system, "Mitochondria produce ATP.")
+	assert.Contains(t, system, "Cite every claim with its source number in square brackets, like [1] or [2][3].")
+	assert.NotContains(t, system, "There are no numbered sources")
+	assert.NotContains(t, system, "do not invent citation markers")
+
+	// Contrast: the unnumbered legacy selection (no citation target)
+	// keeps the selection-only wording and demands no markers.
+	legacyContext, legacyCitations := retrieval.AssembleContext(nil, retrieval.ContextOptions{
+		SelectionText: "Mitochondria produce ATP.",
+	})
+	assert.Empty(t, legacyCitations)
+	system, _ = BuildPrompt(PromptInput{
+		OutputLanguage: "en",
+		Context:        legacyContext,
+		SelectionOnly:  true,
+		Question:       "What does this passage say?",
+	})
+	assert.Contains(t, system, "Mitochondria produce ATP.")
+	assert.Contains(t, system, "There are no numbered sources for this question")
+	assert.NotContains(t, system, "Cite every claim with its source number")
+}
+
 func TestBuildPromptNotFromSources(t *testing.T) {
 	system, _ := BuildPrompt(PromptInput{
 		OutputLanguage: "en",

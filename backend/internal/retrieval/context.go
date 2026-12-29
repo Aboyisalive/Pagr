@@ -25,6 +25,10 @@ const (
 	// QuoteChars is the citation quote length (Appendix C: first 200
 	// characters of the chunk).
 	QuoteChars = 200
+	// SelectionQuoteChars caps a selection citation's quote (Phase 9):
+	// the full selected passage up to 1000 characters, so the viewer
+	// can mark it (no ellipsis — the quote must stay markable text).
+	SelectionQuoteChars = 1000
 )
 
 // Citation is one entry of the Appendix C citation map: marker [N] in
@@ -43,6 +47,19 @@ type Citation struct {
 	CharEnd   int32
 }
 
+// SelectionCitation identifies a selected passage as a citation
+// target (Phase 9 specific replying): the source it came from and
+// where in that source it sits. The chunk is not a retrieved hit, so
+// ChunkID stays the zero UUID; SourceID/Page/CharStart/CharEnd are
+// what the viewer needs to mark the passage.
+type SelectionCitation struct {
+	SourceID    pgtype.UUID
+	SourceTitle string
+	Page        pgtype.Int4
+	CharStart   int32
+	CharEnd     int32
+}
+
 // ContextOptions controls AssembleContext.
 type ContextOptions struct {
 	// BudgetChars caps the assembled context length in runes;
@@ -51,9 +68,13 @@ type ContextOptions struct {
 	// MaxChunks caps included blocks; 0 means all hits.
 	MaxChunks int
 	// SelectionText is the passage the user selected (specific
-	// replying). It is placed first, unnumbered, as priority context;
-	// it is not a citation target unless its chunk is also a hit.
+	// replying). Without SelectionCitation it is placed first,
+	// unnumbered, as priority context and is not a citation target.
 	SelectionText string
+	// SelectionCitation, when present (and SelectionText non-empty),
+	// makes the selection the numbered citation target [1] — see
+	// AssembleContext. Nil keeps the unnumbered legacy behaviour.
+	SelectionCitation *SelectionCitation
 }
 
 // AssembleContext renders hits as numbered source blocks in the
@@ -68,6 +89,10 @@ type ContextOptions struct {
 // stops. The first block is always included (trimmed to the budget).
 // The returned citations cover exactly the included blocks, numbered
 // from 1 in order, so every [n] marker resolves to a real chunk.
+// When opts.SelectionCitation is present the selected passage is
+// block [1] (a citation with a zero ChunkID, its SourceID and offsets
+// identifying the passage) and hits number from [2]; without an
+// identity the selection stays the legacy unnumbered priority block.
 func AssembleContext(hits []Hit, opts ContextOptions) (string, []Citation) {
 	budget := opts.BudgetChars
 	if budget <= 0 {
@@ -85,18 +110,49 @@ func AssembleContext(hits []Hit, opts ContextOptions) (string, []Citation) {
 		used += len([]rune(s))
 	}
 
+	citations := make([]Citation, 0, maxChunks+1)
+
 	if sel := strings.TrimSpace(opts.SelectionText); sel != "" {
 		// The selection gets priority but at most half the budget, so
 		// numbered sources still fit after it.
-		header := "Selected passage (the user is asking about this passage):\n"
-		allowance := budget/2 - len([]rune(header))
-		if allowance < 0 {
-			allowance = 0
+		if sc := opts.SelectionCitation; sc != nil && sc.SourceID.Valid {
+			// Phase 9: the selection is citation target [1]; hits
+			// number from [2]. The quote keeps the full passage
+			// (up to SelectionQuoteChars runes, no ellipsis) so the
+			// viewer can mark it.
+			header := selectionHeader(sc) +
+				"Selected passage (the user is asking about this passage):\n"
+			allowance := budget/2 - len([]rune(header))
+			if allowance < 0 {
+				allowance = 0
+			}
+			write(header + trimRunes(sel, allowance) + "\n\n")
+			quote := sel
+			if runes := []rune(quote); len(runes) > SelectionQuoteChars {
+				quote = string(runes[:SelectionQuoteChars])
+			}
+			citations = append(citations, Citation{
+				N: 1,
+				// Zero UUID (valid, so it serializes as
+				// 00000000-0000-0000-0000-000000000000): the
+				// selection is not a retrieved chunk.
+				ChunkID:     pgtype.UUID{Valid: true},
+				SourceID:    sc.SourceID,
+				SourceTitle: sc.SourceTitle,
+				Page:        sc.Page,
+				Quote:       quote,
+				CharStart:   sc.CharStart,
+				CharEnd:     sc.CharEnd,
+			})
+		} else {
+			header := "Selected passage (the user is asking about this passage):\n"
+			allowance := budget/2 - len([]rune(header))
+			if allowance < 0 {
+				allowance = 0
+			}
+			write(header + trimRunes(sel, allowance) + "\n\n")
 		}
-		write(header + trimRunes(sel, allowance) + "\n\n")
 	}
-
-	citations := make([]Citation, 0, maxChunks)
 	for i := 0; i < maxChunks; i++ {
 		h := hits[i]
 		n := len(citations) + 1
@@ -130,6 +186,13 @@ func AssembleContext(hits []Hit, opts ContextOptions) (string, []Citation) {
 		})
 	}
 	return strings.TrimRight(b.String(), "\n"), citations
+}
+
+func selectionHeader(sc *SelectionCitation) string {
+	if sc.Page.Valid {
+		return fmt.Sprintf("[1] (%s, page %d)\n", sc.SourceTitle, sc.Page.Int32)
+	}
+	return fmt.Sprintf("[1] (%s)\n", sc.SourceTitle)
 }
 
 func blockHeader(n int, h Hit) string {
