@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
+import { useUiStore } from "@/store/ui";
 import { ConnectPage } from "./ConnectPage";
 
 function json(body: unknown, status = 200): Response {
@@ -25,7 +26,10 @@ const base = {
   updated_at: "2026-12-27T00:00:00Z",
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  useUiStore.setState({ consentKinds: [] });
+});
 
 describe("connect a model (F3)", () => {
   it("pastes a key, tests it, and picks a model as the default", async () => {
@@ -116,8 +120,18 @@ describe("connect a model (F3)", () => {
       "sk-or-test-key",
     );
     await actor.click(
-      screen.getAllByRole("button", { name: "Test and connect" })[0] as HTMLElement,
+      screen.getAllByRole("button", {
+        name: "Test and connect",
+      })[0] as HTMLElement,
     );
+    // One-time consent card naming the destination (Phase 11).
+    expect(
+      await screen.findByRole("dialog", {
+        name: /Before you connect OpenRouter/,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/sent to OpenRouter/)).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Continue" }));
 
     await actor.click(
       await screen.findByRole("button", { name: "Use Free Model" }),
@@ -190,8 +204,11 @@ describe("launch paths (F8)", () => {
     expect(chatgpt).toBeDisabled();
     expect(screen.getByText("Coming soon")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Sign in with OpenRouter" }),
-    ).toHaveAttribute("href", "/api/v1/connections/openrouter/start");
+      screen.getByRole("button", { name: "Sign in with OpenRouter" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "ChatGPT usage settings" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Preview")).toBeInTheDocument();
     expect(screen.getByLabelText("Meta API key")).toBeInTheDocument();
     expect(await screen.findByText("0 requests today")).toBeInTheDocument();
@@ -214,21 +231,39 @@ describe("launch paths (F8)", () => {
         return json({
           ok: true,
           models: [
-            { id: "muse-spark-1.1", name: "Muse Spark", free: false, context_length: 128000 },
+            {
+              id: "muse-spark-1.1",
+              name: "Muse Spark",
+              free: false,
+              context_length: 128000,
+            },
           ],
         });
       }
-      if (request.method === "DELETE") return new Response(null, { status: 204 });
+      if (request.method === "DELETE")
+        return new Response(null, { status: 204 });
       bodies.push(JSON.parse(await request.text()) as unknown);
       return json(
-        { ...base, id: "00000000-0000-4000-8000-000000000009", kind: "meta", label: "Meta" },
+        {
+          ...base,
+          id: "00000000-0000-4000-8000-000000000009",
+          kind: "meta",
+          label: "Meta",
+        },
         201,
       );
     });
     const actor = userEvent.setup();
-    await actor.type(await screen.findByLabelText("Meta API key"), "meta-key-1");
+    await actor.type(
+      await screen.findByLabelText("Meta API key"),
+      "meta-key-1",
+    );
     const buttons = screen.getAllByRole("button", { name: "Test and connect" });
     await actor.click(buttons[1] as HTMLElement);
+    expect(
+      await screen.findByRole("dialog", { name: /Before you connect Meta/ }),
+    ).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Continue" }));
     expect(
       await screen.findByRole("button", { name: "Use Muse Spark" }),
     ).toBeInTheDocument();
@@ -248,9 +283,7 @@ describe("launch paths (F8)", () => {
       return json({ items: [] });
     });
     const actor = userEvent.setup();
-    await actor.click(
-      await screen.findByRole("button", { name: /Advanced/ }),
-    );
+    await actor.click(await screen.findByRole("button", { name: /Advanced/ }));
     await actor.type(
       screen.getByLabelText("Endpoint URL"),
       "http://localhost:11434",
@@ -258,8 +291,71 @@ describe("launch paths (F8)", () => {
     await actor.type(screen.getByLabelText("Model"), "llama3.2");
     await actor.click(screen.getByRole("button", { name: "Test and save" }));
     expect(
-      await screen.findByText(/llama3\.2 at http:\/\/localhost:11434\/v1 is ready/),
+      await screen.findByText(
+        /llama3\.2 at http:\/\/localhost:11434\/v1 is ready/,
+      ),
     ).toBeInTheDocument();
-    expect(seen.some((u) => u === "http://localhost:11434/v1/models")).toBe(true);
+    expect(seen.some((u) => u === "http://localhost:11434/v1/models")).toBe(
+      true,
+    );
+  });
+
+  it("sets a connection as default and toggles auto-summarize (Phase 11)", async () => {
+    const patches: { url: string; body: string }[] = [];
+    let autoSummarize = false;
+    renderConnect(async (request: Request) => {
+      if (request.url.endsWith("/api/v1/config")) return json(configComingSoon);
+      if (request.url.endsWith("/api/v1/usage/today")) return json(usageZero);
+      if (request.url.endsWith("/api/v1/me")) {
+        if (request.method === "PATCH") {
+          const body = await request.text();
+          patches.push({ url: request.url, body });
+          autoSummarize = JSON.parse(body).auto_summarize;
+        }
+        return json({
+          id: "00000000-0000-4000-8000-0000000000aa",
+          email: "a@example.com",
+          display_name: "A",
+          ui_language: "en",
+          auto_summarize: autoSummarize,
+          created_at: "2026-12-27T00:00:00Z",
+          updated_at: "2026-12-27T00:00:00Z",
+        });
+      }
+      return json({
+        items: [
+          {
+            ...base,
+            id: "00000000-0000-4000-8000-000000000001",
+            default_model: "free/model:free",
+          },
+          {
+            ...base,
+            id: "00000000-0000-4000-8000-000000000002",
+            label: "Second",
+            default_model: "other/model",
+          },
+        ],
+      });
+    });
+    const actor = userEvent.setup();
+    const setDefaults = await screen.findAllByRole("button", {
+      name: "Set as default",
+    });
+    await actor.click(setDefaults[0] as HTMLElement);
+    expect(await screen.findByText("Default")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Reconnect" }).length).toBe(2);
+
+    expect(
+      await screen.findByText(/one request on your connection/),
+    ).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Off" }));
+    expect(
+      await screen.findByRole("button", { name: "On" }),
+    ).toBeInTheDocument();
+    expect(patches).toHaveLength(1);
+    expect(JSON.parse(patches[0]?.body ?? "{}")).toMatchObject({
+      auto_summarize: true,
+    });
   });
 });

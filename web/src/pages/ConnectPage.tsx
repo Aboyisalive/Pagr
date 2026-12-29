@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   CheckCircle2,
@@ -28,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { OnDevicePanel } from "@/features/ondevice/OnDevicePanel";
+import { fetchMe, meQueryKey, updateMe } from "@/lib/api/auth";
 import { ApiProblemError } from "@/lib/api/client";
 import { appConfigQueryKey, fetchAppConfig } from "@/lib/api/config";
 import {
@@ -124,6 +121,52 @@ function UsageMeter() {
       <p className="mt-1 text-sm text-muted-foreground">
         {t("connect2.usageBody")} {t("connect2.usageFreeNote")}
       </p>
+    </section>
+  );
+}
+
+function AutoSummarizeSetting() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const me = useQuery({ queryKey: meQueryKey, queryFn: fetchMe });
+  const [failed, setFailed] = useState(false);
+  const toggle = useMutation({
+    mutationFn: (next: boolean) => updateMe({ auto_summarize: next }),
+    onSuccess: async () => {
+      setFailed(false);
+      await queryClient.invalidateQueries({ queryKey: meQueryKey });
+    },
+    onError: () => setFailed(true),
+  });
+  if (!me.data) return null;
+  const on = Boolean(me.data.auto_summarize);
+  return (
+    <section
+      aria-label={t("connect2.autoSummarizeTitle")}
+      className="glass app-panel mt-6 p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 max-w-xl">
+          <h2 className="font-semibold">{t("connect2.autoSummarizeTitle")}</h2>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            {t("connect2.autoSummarizeBody")}
+          </p>
+          {failed ? (
+            <p role="alert" className="mt-2 text-sm text-destructive-text">
+              {t("connect2.autoSummarizeFailed")}
+            </p>
+          ) : null}
+        </div>
+        <Button
+          type="button"
+          variant={on ? "default" : "outline"}
+          aria-pressed={on}
+          disabled={toggle.isPending}
+          onClick={() => toggle.mutate(!on)}
+        >
+          {on ? t("connect2.autoSummarizeOn") : t("connect2.autoSummarizeOff")}
+        </Button>
+      </div>
     </section>
   );
 }
@@ -437,6 +480,16 @@ function LocalEndpointForm() {
   );
 }
 
+function kindLabelFor(kind: string): string {
+  return kind === "meta"
+    ? "Meta"
+    : kind === "openrouter"
+      ? "OpenRouter"
+      : kind === "chatgpt_plan"
+        ? "ChatGPT"
+        : "your provider";
+}
+
 export function ConnectPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -468,15 +521,32 @@ export function ConnectPage() {
   const [modelSearch, setModelSearch] = useState("");
   const [savedModel, setSavedModel] = useState<string | undefined>();
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const consentKinds = useUiStore((s) => s.consentKinds);
+  const acceptConsent = useUiStore((s) => s.acceptConsent);
+  const [pendingConsent, setPendingConsent] = useState<
+    { kind: string; provider: string; action: () => void } | undefined
+  >();
+  const requireConsent = (
+    kind: string,
+    provider: string,
+    action: () => void,
+  ) => {
+    if (consentKinds.includes(kind)) action();
+    else setPendingConsent({ kind, provider, action });
+  };
+  const submitKey = (input: KeyInput) =>
+    requireConsent(input.kind, kindLabelFor(input.kind), () =>
+      connectMutation.mutate(input),
+    );
 
   const connectedParam = searchParams.get("connected");
   const connectionErrorParam = searchParams.get("connection_error");
 
   useEffect(() => {
-    if (location.hash === "#on-device") {
-      document
-        .getElementById("on-device")
-        ?.scrollIntoView({ block: "start" });
+    if (location.hash === "#advanced") setAdvancedOpen(true);
+    const target = location.hash.replace("#", "");
+    if (["on-device", "meta", "advanced"].includes(target)) {
+      document.getElementById(target)?.scrollIntoView({ block: "start" });
     }
   }, [location.hash]);
 
@@ -616,7 +686,10 @@ export function ConnectPage() {
             role="status"
             className="glass app-panel mt-6 flex items-start gap-2.5 px-4 py-3 text-sm font-medium"
           >
-            <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <CheckCircle2
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0"
+            />
             {t("connect2.connectedBanner")}
           </p>
         ) : null}
@@ -625,7 +698,10 @@ export function ConnectPage() {
             role="alert"
             className="mt-6 flex items-start gap-2.5 rounded-2xl bg-destructive px-4 py-3 text-sm font-medium text-destructive-foreground"
           >
-            <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <AlertCircle
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0"
+            />
             {connectionErrorParam === "disabled"
               ? t("connect2.connectionErrorDisabled")
               : t("connect2.connectionError")}
@@ -637,7 +713,10 @@ export function ConnectPage() {
             role="alert"
             className="mt-6 flex items-start gap-2.5 rounded-2xl bg-destructive px-4 py-3 text-sm font-medium text-destructive-foreground"
           >
-            <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <AlertCircle
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0"
+            />
             {error}
           </p>
         ) : null}
@@ -645,7 +724,10 @@ export function ConnectPage() {
         {savedModel ? (
           <div className="glass app-panel mt-6 space-y-3 p-5" role="status">
             <p className="flex items-start gap-2.5 text-sm font-medium">
-              <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              <CheckCircle2
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
               {t("connect.modelSaved", { model: savedModel })}
             </p>
             <Button asChild>
@@ -655,6 +737,46 @@ export function ConnectPage() {
         ) : null}
 
         <UsageMeter />
+        <AutoSummarizeSetting />
+
+        {pendingConsent ? (
+          <section
+            role="dialog"
+            aria-label={t("connect2.consentTitle", {
+              provider: pendingConsent.provider,
+            })}
+            className="glass-strong app-panel mt-6 space-y-3 p-5"
+          >
+            <h2 className="text-lg font-semibold">
+              {t("connect2.consentTitle", {
+                provider: pendingConsent.provider,
+              })}
+            </h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {t("connect2.consentBody", { provider: pendingConsent.provider })}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                onClick={() => {
+                  acceptConsent(pendingConsent.kind);
+                  const action = pendingConsent.action;
+                  setPendingConsent(undefined);
+                  action();
+                }}
+              >
+                {t("connect2.consentContinue")}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setPendingConsent(undefined)}
+              >
+                {t("connect2.consentCancel")}
+              </Button>
+            </div>
+          </section>
+        ) : null}
 
         {connections.isPending ? (
           <p
@@ -685,13 +807,19 @@ export function ConnectPage() {
             <ul className="mt-3 space-y-3">
               {connections.data.map((connection) => {
                 const isUsable = usable?.connection.id === connection.id;
-                const inUse = isUsable && modelPath !== "on-device" && modelPath !== "local-endpoint";
+                const inUse =
+                  isUsable &&
+                  modelPath !== "on-device" &&
+                  modelPath !== "local-endpoint";
                 return (
                   <li key={connection.id} className="glass app-panel p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="flex flex-wrap items-center gap-2 font-semibold">
-                          <PlugZap aria-hidden="true" className="size-4 shrink-0" />
+                          <PlugZap
+                            aria-hidden="true"
+                            className="size-4 shrink-0"
+                          />
                           <span className="truncate">
                             {connection.label || kindLabel(connection)}
                           </span>
@@ -723,9 +851,15 @@ export function ConnectPage() {
                         )}
                       >
                         {connection.status === "active" ? (
-                          <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                          <CheckCircle2
+                            aria-hidden="true"
+                            className="size-3.5"
+                          />
                         ) : (
-                          <AlertCircle aria-hidden="true" className="size-3.5" />
+                          <AlertCircle
+                            aria-hidden="true"
+                            className="size-3.5"
+                          />
                         )}
                         {connection.status === "active"
                           ? t("connect.statusActive")
@@ -746,6 +880,44 @@ export function ConnectPage() {
                         </Button>
                       ) : null}
                       {inUse ? <Badge>{t("connect2.inUse")}</Badge> : null}
+                      {selectedConnectionId === connection.id ? (
+                        <Badge>{t("connect2.defaultBadge")}</Badge>
+                      ) : connection.status === "active" &&
+                        connection.default_model ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setSelectedModel(
+                              connection.id,
+                              connection.default_model as string,
+                            );
+                            setModelPath("connection");
+                          }}
+                        >
+                          {t("connect2.setDefault")}
+                        </Button>
+                      ) : null}
+                      {connection.kind !== "chatgpt_plan" ? (
+                        <Button asChild variant="ghost" size="sm">
+                          <a
+                            href={
+                              connection.kind === "meta"
+                                ? "#meta"
+                                : connection.kind === "api_key"
+                                  ? "#advanced"
+                                  : "#sign-in"
+                            }
+                            onClick={() => {
+                              if (connection.kind === "api_key")
+                                setAdvancedOpen(true);
+                            }}
+                          >
+                            {t("connect2.reconnect")}
+                          </a>
+                        </Button>
+                      ) : null}
                       {connection.kind === "chatgpt_plan" &&
                       connection.status === "needs_reconnect" &&
                       !chatgptComingSoon ? (
@@ -764,7 +936,10 @@ export function ConnectPage() {
                         onClick={() => testExistingMutation.mutate(connection)}
                       >
                         {testExistingMutation.isPending ? (
-                          <Loader2 aria-hidden="true" className="animate-spin" />
+                          <Loader2
+                            aria-hidden="true"
+                            className="animate-spin"
+                          />
                         ) : null}
                         {connection.default_model || isUsable
                           ? t("connect.testAgain")
@@ -865,7 +1040,10 @@ export function ConnectPage() {
               </ul>
             )}
             {pickMutation.isPending ? (
-              <p aria-busy="true" className="mt-3 text-sm text-muted-foreground">
+              <p
+                aria-busy="true"
+                className="mt-3 text-sm text-muted-foreground"
+              >
                 {t("connect.savingModel")}
               </p>
             ) : null}
@@ -873,6 +1051,7 @@ export function ConnectPage() {
         ) : (
           <>
             <section
+              id="sign-in"
               aria-label={t("connect2.signInTitle")}
               className="glass-strong app-panel mt-6 space-y-5 p-5"
             >
@@ -886,18 +1065,20 @@ export function ConnectPage() {
                       {t("connect2.chatgpt")}
                     </Button>
                   ) : (
-                    <Button asChild>
-                      <a
-                        href={chatGptSignInUrl(chatgptNeedsReconnect?.id)}
-                        aria-disabled={!online || undefined}
-                        onClick={(e) => {
-                          if (!online) e.preventDefault();
-                        }}
-                      >
-                        {chatgptNeedsReconnect
-                          ? t("connect2.chatgptReconnect")
-                          : t("connect2.chatgpt")}
-                      </a>
+                    <Button
+                      type="button"
+                      disabled={!online}
+                      onClick={() =>
+                        requireConsent("chatgpt_plan", "ChatGPT", () => {
+                          window.location.assign(
+                            chatGptSignInUrl(chatgptNeedsReconnect?.id),
+                          );
+                        })
+                      }
+                    >
+                      {chatgptNeedsReconnect
+                        ? t("connect2.chatgptReconnect")
+                        : t("connect2.chatgpt")}
                     </Button>
                   )}
                   <Badge>
@@ -909,20 +1090,29 @@ export function ConnectPage() {
                 <p className="text-sm text-muted-foreground">
                   {chatgptComingSoon
                     ? t("connect2.chatgptComingSoon")
-                    : t("connect2.chatgptBody")}
+                    : t("connect2.chatgptBody")}{" "}
+                  <a
+                    href="https://chatgpt.com/#settings"
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="font-semibold underline underline-offset-4"
+                  >
+                    {t("connect2.chatgptUsageSettings")}
+                  </a>
                 </p>
               </div>
               <div className="space-y-2">
-                <Button asChild variant="outline">
-                  <a
-                    href={openRouterSignInUrl()}
-                    aria-disabled={!online || undefined}
-                    onClick={(e) => {
-                      if (!online) e.preventDefault();
-                    }}
-                  >
-                    {t("connect2.openrouterSignIn")}
-                  </a>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!online}
+                  onClick={() =>
+                    requireConsent("openrouter", "OpenRouter", () => {
+                      window.location.assign(openRouterSignInUrl());
+                    })
+                  }
+                >
+                  {t("connect2.openrouterSignIn")}
                 </Button>
                 <p className="text-sm text-muted-foreground">
                   {t("connect2.openrouterBody")}
@@ -937,15 +1127,21 @@ export function ConnectPage() {
                   keyLabel={t("connect.keyLabel")}
                   keyPlaceholder={t("connect.keyPlaceholder")}
                   pending={connectMutation.isPending}
-                  onSubmit={(input) => connectMutation.mutate(input)}
+                  onSubmit={submitKey}
                 />
               </div>
             </section>
 
             <section
+              id="meta"
               aria-label={t("connect2.metaTitle")}
-              className="glass app-panel mt-6 p-5"
+              className="glass app-panel mt-6 scroll-mt-24 p-5"
             >
+              <ol className="mb-4 space-y-1 text-sm text-muted-foreground">
+                <li>{t("connect2.metaGuide1")}</li>
+                <li>{t("connect2.metaGuide2")}</li>
+                <li>{t("connect2.metaGuide3")}</li>
+              </ol>
               <KeyForm
                 kind="meta"
                 title={t("connect2.metaTitle")}
@@ -954,7 +1150,7 @@ export function ConnectPage() {
                 keyLabel={t("connect2.metaKeyLabel")}
                 keyPlaceholder={t("connect2.metaKeyPlaceholder")}
                 pending={connectMutation.isPending}
-                onSubmit={(input) => connectMutation.mutate(input)}
+                onSubmit={submitKey}
               />
             </section>
 
@@ -974,8 +1170,9 @@ export function ConnectPage() {
             </section>
 
             <section
+              id="advanced"
               aria-label={t("connect2.advancedTitle")}
-              className="glass app-panel mt-6 p-5"
+              className="glass app-panel mt-6 scroll-mt-24 p-5"
             >
               <button
                 type="button"
@@ -1009,7 +1206,7 @@ export function ConnectPage() {
                     keyPlaceholder={t("connect.keyPlaceholder")}
                     advancedFields
                     pending={connectMutation.isPending}
-                    onSubmit={(input) => connectMutation.mutate(input)}
+                    onSubmit={submitKey}
                   />
                   <div className="border-t border-[var(--glass-border)] pt-6">
                     <LocalEndpointForm />

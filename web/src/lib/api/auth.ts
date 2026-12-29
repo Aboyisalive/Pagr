@@ -45,4 +45,12 @@ export async function fetchMe(): Promise<User> {
   return unwrap(await api.GET("/api/v1/me"));
 }
 
+/** Update profile settings, e.g. auto_summarize (Phase 11). */
+export async function updateMe(input: {
+  auto_summarize?: boolean;
+  display_name?: string;
+}): Promise<User> {
+  return unwrap(await api.PATCH("/api/v1/me", { ...csrfParams, body: input }));
+}
+
 export const meQueryKey = ["me"] as const;
