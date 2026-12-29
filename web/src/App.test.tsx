@@ -2,12 +2,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
 import App from "./App";
 
 describe("App", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("renders the sign-in screen at /sign-in", () => {
     const queryClient = new QueryClient();
     render(
@@ -21,5 +23,45 @@ describe("App", () => {
       screen.getByRole("heading", { name: "Sign in" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "PaGR" })).toBeInTheDocument();
+  });
+
+  it("gates /app behind sign-in (no guest bypass)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ title: "Unauthorized", status: 401 }),
+          { status: 401, headers: { "content-type": "application/problem+json" } },
+        ),
+      ),
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/app"]}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Sign in" }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders terms and privacy pages", () => {
+    const queryClient = new QueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/privacy"]}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(
+      screen.getByRole("heading", { name: "Privacy" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/encrypted at rest/)).toBeInTheDocument();
   });
 });

@@ -21,7 +21,7 @@ describe("LandingPage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("link", { name: /start free/i })[0],
-    ).toHaveAttribute("href", "/app");
+    ).toHaveAttribute("href", "/sign-up");
     expect(
       screen.getByRole("region", { name: "PaGR features" }),
     ).toBeInTheDocument();
