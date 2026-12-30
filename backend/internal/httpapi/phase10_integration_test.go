@@ -347,7 +347,7 @@ func TestIntegrationPhase10(t *testing.T) {
 	// Recipient cannot generate; member can, on his own connection.
 	code, _ = bob.do(http.MethodPost, "/api/v1/notebooks/"+nb.ID+"/outputs", `{"kind":"summary"}`)
 	assert.Equal(t, http.StatusForbidden, code)
-	code, body = dave.do(http.MethodPost, "/api/v1/notebooks/"+nb.ID+"/outputs", `{"kind":"summary"}`)
+	code, _ = dave.do(http.MethodPost, "/api/v1/notebooks/"+nb.ID+"/outputs", `{"kind":"summary"}`)
 	assert.Equal(t, http.StatusUnprocessableEntity, code,
 		"member without a connection: generation runs on the triggering user")
 	code, body = dave.do(http.MethodPost, "/api/v1/connections",

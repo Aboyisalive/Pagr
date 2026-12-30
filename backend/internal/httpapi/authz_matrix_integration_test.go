@@ -756,7 +756,7 @@ func (f *authzMatrix) assertSecretsNeverLeak() {
 		key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprintf(w, `{"error":{"message":"invalid api key %s for this account"}}`, key)
+		_, _ = fmt.Fprintf(w, `{"error":{"message":"invalid api key %s for this account"}}`, key)
 	}))
 	defer upstream.Close()
 
