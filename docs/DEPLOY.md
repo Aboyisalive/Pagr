@@ -35,7 +35,7 @@ and worker start. Check:
 
 ```sh
 curl https://$PAGR_DOMAIN/healthz   # {"status":"ok"}
-curl https://$PAGR_DOMAIN/readyz    # database reachable
+curl https://$PAGR_DOMAIN/readyz    # {"status":"ok","checks":{"database":"ok","sidecar":"ok","blobs":"ok"}}
 ```
 
 Then open `https://$PAGR_DOMAIN`, sign up, and connect a model
@@ -79,14 +79,74 @@ starts everything again. Copy backups off the host; schedule
 `deploy/backup.sh` from cron/systemd-timer if you want regular
 backups. Test a restore on a scratch host before you need it.
 
+### Restore test (throwaway databases only)
+
+`scripts/restore-test.sh` exercises the same dump format on
+throwaway databases: it seeds a marker row, `pg_dump`s the source,
+restores into a second database, and verifies the marker row and
+the `vector` extension survive. It cleans up after itself (target
+database, marker, container/dump file) on both pass and fail, and
+**refuses to run against any database whose name does not contain
+`test`, `restore` or `tmp`** — never point it at a dev or prod
+database (`pagr`, `pagr_prod`, `postgres`, ... are all refused).
+
+Throwaway container (podman preferred, docker fallback; no host
+Postgres client tools needed — commands run inside the container):
+
+```sh
+scripts/restore-test.sh
+# overrides if needed:
+PAGR_CONTAINER_RUNTIME=podman \
+PAGR_RESTORE_TEST_IMAGE=docker.io/pgvector/pgvector:pg16 \
+scripts/restore-test.sh
+```
+
+Existing throwaway server (needs `psql`, `pg_dump`, `pg_restore`
+on PATH):
+
+```sh
+podman run -d --name pagr-restore-pg \
+  -e POSTGRES_USER=pagr -e POSTGRES_PASSWORD=pagr_test_pw \
+  -e POSTGRES_DB=pagr_test \
+  -p 127.0.0.1:55432:5432 docker.io/pgvector/pgvector:pg16
+PAGR_TEST_DATABASE_URL='postgres://pagr:pagr_test_pw@127.0.0.1:55432/pagr_test?sslmode=disable' \
+  scripts/restore-test.sh
+podman rm -f pagr-restore-pg
+```
+
+Note the source database in the URL example is `pagr_test` (name
+contains `test`), and the script creates the restore target as a
+second database on the same server, then drops it. The script
+does not test blob-file restore — that path is the tar in
+`deploy/restore.sh`, exercised only by a real restore.
+
 ## Operations notes
 
 - Logs: `docker compose -f deploy/docker-compose.prod.yml logs -f api worker caddy`
   (structured JSON; secrets are scrubbed by the API logger).
-- Rate limits: auth, chat (30/min), generation (10/min), and
-  retrieval (60/min) are limited per client in-process. Running
+- Readiness (`/readyz`): 200 only when every configured dependency
+  answers, each within 2s — Postgres (required; unconfigured means
+  not-ready), the sidecar, and the blob store. Unconfigured
+  sidecar/blob store report `not_configured` and do not fail
+  readiness. The JSON body is `{"status":..., "checks":{...}}`
+  with per-dependency `ok`/`failed`/`not_configured`; underlying
+  errors are logged, never returned. `/healthz` is liveness only
+  and always answers `{"status":"ok"}`.
+- Rate limits (per client, in-process, fixed 1-minute window):
+  auth per IP/email (own limiter), chat 30/min, generation
+  10/min, retrieval 60/min, source ingestion 20/min. Exceeding a
+  limit returns 429 problem details with `Retry-After`. Running
   multiple API replicas would need a shared limiter — not supported
-  yet; run one API + one worker.
+  yet; run one API + one worker. Expect the limiter to be the
+  first ceiling you hit in any load test (see
+  `docs/PERFORMANCE.md`).
+- Timeouts: requests default to 30s; the chat streaming route and
+  output-generation enqueue get 10 minutes (a long model answer is
+  not killed at the default deadline, and a client disconnect
+  still cancels immediately). River job attempts are bounded too:
+  ingestion 5 min, source summarise 3 min, output generation
+  5 min, 3 attempts with backoff. The sidecar web-search check in
+  chat times out after 8s and degrades instead of hanging.
 - Web cross-reference (`PAGR_WEB_CROSS_REFERENCE`, default on):
   grounded chat answers are cross-checked against DuckDuckGo web
   search and questions the sources don't cover are answered from the
