@@ -30,7 +30,9 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
 > source-file download, and queued server-side output generation
 > are real backend endpoints (no localStorage mocks), the guest
 > entry is removed, and production deployment (Compose + Caddy
-> HTTPS, backup/restore) is in `deploy/` and `docs/DEPLOY.md`. See
+> HTTPS, backup/restore) is in `deploy/` and `docs/DEPLOY.md`. Phase 12
+> hardening is on `feat/phase-12` (see the Phase 12 status note in
+> `docs/MVP_BUILD_PLAN.md`). See
 > [Honest gaps](#honest-gaps) for what is not yet verified or wired, and
 > `docs/MVP_BUILD_PLAN.md` / `docs/SPEC.md` / `docs/FRONTEND_PLAN.md` for
 > the plans.
@@ -163,8 +165,9 @@ cd web && npm ci && npm run dev   # http://localhost:5173
 
 `pagr serve` does not run migrations: `/healthz` always answers
 `{"status":"ok"}`, and `/readyz` returns 200 only when the database
-answers (it also probes the sidecar and blob store when configured —
-see `docs/DEPLOY.md`); until then it returns 503 with per-dependency
+answers and any configured sidecar/blob store probes pass (unconfigured
+sidecar/blob report `not_configured` without failing readiness — see
+`docs/DEPLOY.md`); until then it returns 503 with per-dependency
 `checks` (so: migrate first, then serve). Migrations live in
 `backend/internal/migrations` (0001–0012) plus River's own.
 

@@ -4,9 +4,9 @@ Operator-facing notes for the Phase 12 performance pass: what the
 retrieval queries look like, which indexes they should use, how
 list pagination behaves, how static assets are cached, and how to
 run a small load test. This document describes recipes and
-expected shapes — it does not claim benchmark results on any
-particular machine. Run the queries below on your own data before
-tuning anything.
+expected shapes — it claims no benchmark results beyond the dated
+synthetic/dev measurements at the end. Run the queries below on
+your own data before tuning anything.
 
 ## Hybrid retrieval
 
@@ -234,3 +234,26 @@ latency is dominated by the user's own provider, which Pagr
 does not control. A k6 `http.post` against the SSE chat endpoint
 reads the stream to completion — use it for whole-answer time
 only, and the curl TTFB loop above for first-token feel.
+
+## Measured results (2026-12-30, synthetic/dev only)
+
+Reviewer measurements, 2026-12-30. These are synthetic/dev-stack
+sanity checks, not production benchmarks: the EXPLAIN run used a
+throwaway database with 5000 synthetic chunks/embeddings, and the
+load sanity ran against the dev stack. Chat/ingestion load with a
+real provider was NOT run.
+
+### EXPLAIN (throwaway DB, 5000 synthetic chunks/embeddings)
+
+- Vector search uses `chunk_embeddings_embedding_hnsw_idx` Index
+  Scan, 0.49ms execution.
+- The FTS query matching all rows seq-scans (30ms; planner-correct
+  at that scale).
+- `chunks_tsv_gin_idx` verified usable with `enable_seqscan=off`
+  (Bitmap Index Scan).
+
+### Small load sanity (dev stack, 200 requests, concurrency 20)
+
+- `healthz` p95 28.6ms, all 200s.
+- `readyz` p95 102ms, all 200s.
+- web p95 61.7ms, all 200s.

@@ -228,3 +228,9 @@ hosted default model, premium features.
   as provider errors; copy must stay honest about them.
 - Temporary guest Start-free bypass (straight into /app without
   signing in) must be removed before alpha invites.
+- Phase 12 hardening (2026-12-30, `feat/phase-12`): the Privacy
+  requirement above is now implemented — account data export and
+  account deletion endpoints exist and are covered by integration
+  tests. See the Phase 12 status note in `docs/MVP_BUILD_PLAN.md`
+  for the measured evidence and remaining gaps (including the
+  documented pip-audit pillow exception).
