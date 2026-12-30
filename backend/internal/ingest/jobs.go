@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -82,6 +83,12 @@ func RunWorkers(ctx context.Context, pool *pgxpool.Pool, svc *Service, gen *outp
 		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}},
 		Workers: workers,
 		Logger:  logger,
+		// Phase 12: River's 1m default job timeout is shorter than
+		// the sidecar's 120s extraction budget, so long PDFs were
+		// cancelled mid-flight. Per-worker Timeout methods refine
+		// this; stuck jobs are rescued after 15m.
+		JobTimeout:           10 * time.Minute,
+		RescueStuckJobsAfter: 15 * time.Minute,
 	})
 	if err != nil {
 		return fmt.Errorf("ingest: river worker client: %w", err)

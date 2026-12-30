@@ -32,13 +32,14 @@ func (testDiscardWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func TestReadyz(t *testing.T) {
 	cases := []struct {
-		name       string
-		db         DBPinger
-		wantStatus int
+		name        string
+		db          DBPinger
+		wantStatus  int
+		wantDBCheck string
 	}{
-		{"ready", fakePinger{}, http.StatusOK},
-		{"ping fails", fakePinger{err: errors.New("connection refused")}, http.StatusServiceUnavailable},
-		{"no database", nil, http.StatusServiceUnavailable},
+		{"ready", fakePinger{}, http.StatusOK, "ok"},
+		{"ping fails", fakePinger{err: errors.New("connection refused")}, http.StatusServiceUnavailable, "failed"},
+		{"no database", nil, http.StatusServiceUnavailable, "not_configured"},
 	}
 
 	for _, tc := range cases {
@@ -49,17 +50,19 @@ func TestReadyz(t *testing.T) {
 			router.ServeHTTP(rec, req)
 
 			assert.Equal(t, tc.wantStatus, rec.Code)
+			// Phase 12 readyz: both outcomes are the health JSON
+			// shape with per-dependency checks (never problem
+			// details, never underlying error text).
+			assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+			var body healthResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+			assert.Equal(t, tc.wantDBCheck, body.Checks["database"])
 			if tc.wantStatus == http.StatusOK {
-				var body healthResponse
-				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 				assert.Equal(t, "ok", body.Status)
 			} else {
-				assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
-				var problem ProblemDetails
-				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &problem))
-				assert.Equal(t, tc.wantStatus, problem.Status)
-				assert.NotContains(t, problem.Detail, "connection refused")
+				assert.Equal(t, "not_ready", body.Status)
 			}
+			assert.NotContains(t, rec.Body.String(), "connection refused")
 		})
 	}
 }
