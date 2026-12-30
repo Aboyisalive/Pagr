@@ -168,11 +168,11 @@ export function LandingPage() {
       <TunnelCanvas />
 
       <header className="sticky top-3 z-30 mx-auto w-[calc(100%-2rem)] max-w-6xl sm:top-4">
-        <div className="glass-strong flex items-center justify-between gap-3 rounded-full py-2 pl-4 pr-2 sm:pl-5">
+        <div className="glass-strong flex items-center justify-between gap-2 rounded-full py-2 pl-3 pr-1.5 sm:gap-3 sm:pl-5 sm:pr-2">
           <a
             href="/"
             aria-label={t("landing.backToTop")}
-            className="inline-flex min-h-11 items-center rounded-full"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-full"
             onClick={(event) => {
               event.preventDefault();
               window.history.replaceState(
@@ -189,7 +189,14 @@ export function LandingPage() {
               });
             }}
           >
-            <Logo />
+            <img
+              src="/logo-icon.png"
+              alt=""
+              width={299}
+              height={319}
+              className="h-8 w-auto shrink-0 rounded-md object-contain sm:hidden"
+            />
+            <Logo className="hidden sm:inline-flex" />
           </a>
           <nav
             aria-label={t("landing.navLabel")}
@@ -208,10 +215,10 @@ export function LandingPage() {
               {t("landing.navHow")}
             </a>
             <ThemeToggle />
-            <Button asChild variant="ghost" className="min-h-11 rounded-full">
+            <Button asChild variant="ghost" className="min-h-9 rounded-full px-2.5 text-[13px] sm:min-h-11 sm:px-4 sm:text-sm">
               <Link to="/sign-in">{t("auth.signIn")}</Link>
             </Button>
-            <Button asChild className="min-h-11 rounded-full">
+            <Button asChild className="min-h-9 rounded-full px-3 text-[13px] sm:min-h-11 sm:px-4 sm:text-sm">
               <Link to="/sign-up">{t("landing.ctaPrimary")}</Link>
             </Button>
           </nav>
