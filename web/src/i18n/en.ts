@@ -869,6 +869,34 @@ export const en = {
     autoSummarizeOff: "Off",
     autoSummarizeFailed: "Couldn't save that setting. Try again.",
   },
+  account: {
+    title: "Your account",
+    exportTitle: "Export your data",
+    exportBody:
+      "Download a JSON copy of your notebooks, sources, notes, highlights, outputs and chats. AI connections and keys are not included.",
+    exportAction: "Export my data",
+    exporting: "Preparing export…",
+    exportDone: "Your export has downloaded.",
+    exportFailed: "We couldn't prepare your export. Try again.",
+    deleteTitle: "Delete account",
+    deleteBody:
+      "Permanently delete your account and all your data. This cannot be undone.",
+    deleteAction: "Delete account",
+    dialogTitle: "Delete your account?",
+    dialogBody:
+      "This permanently deletes your account and removes your notebooks, sources, notes, highlights, outputs and connections. This cannot be undone.",
+    passwordLabel: "Current password",
+    confirmLabel:
+      "I understand this permanently deletes my account and all my data.",
+    cancel: "Cancel",
+    close: "Close dialog",
+    confirming: "Deleting…",
+    deleteConfirm: "Delete account",
+    passwordRequired: "Enter your current password.",
+    wrongPassword:
+      "That password isn't correct. Nothing was deleted — try again.",
+    deleteFailed: "We couldn't delete your account. Try again.",
+  },
   ondevice: {
     title: "On this device",
     body: "Runs on your phone or computer. No AI account needed. No cost. Answers are simpler.",
