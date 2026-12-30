@@ -170,7 +170,10 @@ export function OnDevicePanel() {
   if (state === "unsupported") {
     return (
       <div className="mt-4 space-y-2">
-        <p role="status" className="flex items-start gap-2.5 text-sm font-medium">
+        <p
+          role="status"
+          className="flex items-start gap-2.5 text-sm font-medium"
+        >
           <Smartphone aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           {verdict?.reason === "storage"
             ? t("ondevice.storageLow")
@@ -318,7 +321,10 @@ export function OnDevicePanel() {
               role="alert"
               className="flex items-start gap-2.5 text-sm text-destructive-text"
             >
-              <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              <AlertCircle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
               {t("ondevice.failed")}
             </p>
           ) : null}

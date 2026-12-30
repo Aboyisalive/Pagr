@@ -41,7 +41,9 @@ describe("on-device engine routing", () => {
       ),
     ).toBe(true);
     expect(
-      isWasmCacheUrl("http://localhost:5173/assets/ort-wasm-simd-threaded-abc.wasm"),
+      isWasmCacheUrl(
+        "http://localhost:5173/assets/ort-wasm-simd-threaded-abc.wasm",
+      ),
     ).toBe(true);
     expect(isWasmCacheUrl("https://example.com/other-model.onnx")).toBe(false);
   });

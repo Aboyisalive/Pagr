@@ -112,18 +112,15 @@ async function generate(
   const transformers = await import("@huggingface/transformers");
   const pipe = await load(repoId);
   let answer = "";
-  const streamer = new transformers.TextStreamer(
-    pipe.tokenizer as never,
-    {
-      skip_prompt: true,
-      skip_special_tokens: true,
-      callback_function: (text: string) => {
-        if (!text) return;
-        answer += text;
-        post({ type: "token", id: request.id, text });
-      },
+  const streamer = new transformers.TextStreamer(pipe.tokenizer as never, {
+    skip_prompt: true,
+    skip_special_tokens: true,
+    callback_function: (text: string) => {
+      if (!text) return;
+      answer += text;
+      post({ type: "token", id: request.id, text });
     },
-  );
+  });
   const output = (await pipe(request.messages, {
     max_new_tokens: request.maxTokens,
     do_sample: true,

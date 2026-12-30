@@ -105,7 +105,7 @@ export async function probeDevice(): Promise<DeviceVerdict> {
     if (estimate?.quota !== undefined) {
       freeStorageMB = Math.max(
         0,
-        Math.round(((estimate.quota - (estimate.usage ?? 0)) / 1024 / 1024)),
+        Math.round((estimate.quota - (estimate.usage ?? 0)) / 1024 / 1024),
       );
     }
   } catch {

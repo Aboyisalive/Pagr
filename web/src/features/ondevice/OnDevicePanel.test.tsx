@@ -44,7 +44,9 @@ describe("on-device panel without WebGPU (Firefox)", () => {
     render(<OnDevicePanel />);
 
     expect(
-      await screen.findByText(/including Firefox: the model runs on the processor/),
+      await screen.findByText(
+        /including Firefox: the model runs on the processor/,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/slower and simpler/)).toBeInTheDocument();
     // Size is up front in the status copy, the model card and the button.
@@ -55,7 +57,9 @@ describe("on-device panel without WebGPU (Firefox)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Balanced/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Larger/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Chrome, Edge or Safari/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Chrome, Edge or Safari/),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/local model/i)).not.toBeInTheDocument();
 
     const actor = userEvent.setup();
@@ -92,6 +96,8 @@ describe("on-device panel without WebGPU (Firefox)", () => {
       await screen.findByText("Not enough free storage for the download."),
     ).toBeInTheDocument();
     expect(screen.getByText(/Free up some storage/)).toBeInTheDocument();
-    expect(screen.queryByText(/Chrome, Edge or Safari/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Chrome, Edge or Safari/),
+    ).not.toBeInTheDocument();
   });
 });

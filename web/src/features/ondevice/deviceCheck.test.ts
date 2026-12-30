@@ -60,7 +60,9 @@ describe("device check (F9)", () => {
   });
 
   it("limited on low memory and iOS, with the small tier", () => {
-    expect(classifyDevice({ ...base, deviceMemoryGB: 4 }).model?.tier).toBe("S");
+    expect(classifyDevice({ ...base, deviceMemoryGB: 4 }).model?.tier).toBe(
+      "S",
+    );
     expect(classifyDevice({ ...base, isIOS: true }).classification).toBe(
       "limited",
     );
@@ -68,7 +70,9 @@ describe("device check (F9)", () => {
 
   it("good devices get the balanced tier, roomy ones the larger", () => {
     expect(classifyDevice(base).model?.tier).toBe("M");
-    expect(classifyDevice({ ...base, deviceMemoryGB: 8 }).model?.tier).toBe("L");
+    expect(classifyDevice({ ...base, deviceMemoryGB: 8 }).model?.tier).toBe(
+      "L",
+    );
     expect(classifyDevice(base).model?.runtime).toBe("webgpu");
   });
 });

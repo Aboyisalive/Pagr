@@ -28,7 +28,13 @@ const base = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  useUiStore.setState({ consentKinds: [] });
+  useUiStore.setState({
+    consentKinds: [],
+    onDeviceDownloaded: false,
+    onDeviceModelId: undefined,
+    localEndpoint: undefined,
+    modelPath: undefined,
+  });
 });
 
 describe("connect a model (F3)", () => {
@@ -473,8 +479,7 @@ describe("launch paths (F8)", () => {
       renderConnect(async (request: Request) => {
         if (request.url.endsWith("/api/v1/config"))
           return json(configComingSoon);
-        if (request.url.endsWith("/api/v1/usage/today"))
-          return json(usageZero);
+        if (request.url.endsWith("/api/v1/usage/today")) return json(usageZero);
         if (request.method === "GET") return json({ items: [] });
         if (request.url.endsWith("/test"))
           return json({
@@ -537,4 +542,31 @@ describe("launch paths (F8)", () => {
     },
     15000,
   );
+  it("does not claim no model is connected when on-device is ready", async () => {
+    // The panel trusts the cache over the flag, so give it the
+    // downloaded fallback weights a real ready device would have.
+    vi.stubGlobal("caches", {
+      open: async () => ({
+        keys: async () => [
+          new Request(
+            "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct/resolve/main/onnx/model_q4.onnx",
+          ),
+        ],
+      }),
+    });
+    useUiStore.setState({
+      onDeviceDownloaded: true,
+      onDeviceModelId: "wasm:HuggingFaceTB/SmolLM2-360M-Instruct-q4",
+      modelPath: "on-device",
+    });
+    renderConnect(async (request: Request) => {
+      if (request.url.endsWith("/api/v1/config")) return json(configComingSoon);
+      if (request.url.endsWith("/api/v1/usage/today")) return json(usageZero);
+      return json({ items: [] });
+    });
+    expect(await screen.findByText("0 requests today")).toBeInTheDocument();
+    expect(
+      screen.queryByText("No model connected yet"),
+    ).not.toBeInTheDocument();
+  });
 });

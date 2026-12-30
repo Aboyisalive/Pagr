@@ -68,13 +68,13 @@ export default defineConfig({
         ],
         navigateFallbackDenylist: [/^\/api\//],
         // NetworkOnly for every method, not just GET.
-        runtimeCaching: (["GET", "POST", "PUT", "PATCH", "DELETE"] as const).map(
-          (method) => ({
-            urlPattern: /^https?:\/\/[^/]+\/api\//,
-            handler: "NetworkOnly" as const,
-            method,
-          }),
-        ),
+        runtimeCaching: (
+          ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
+        ).map((method) => ({
+          urlPattern: /^https?:\/\/[^/]+\/api\//,
+          handler: "NetworkOnly" as const,
+          method,
+        })),
       },
     }),
   ],

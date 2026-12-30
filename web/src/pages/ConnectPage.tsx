@@ -595,6 +595,8 @@ export function ConnectPage() {
   const clearSelectedModel = useUiStore((s) => s.clearSelectedModel);
   const modelPath = useUiStore((s) => s.modelPath);
   const setModelPath = useUiStore((s) => s.setModelPath);
+  const onDeviceDownloaded = useUiStore((s) => s.onDeviceDownloaded);
+  const localEndpoint = useUiStore((s) => s.localEndpoint);
 
   const connections = useQuery({
     queryKey: connectionsQueryKey,
@@ -1079,7 +1081,7 @@ export function ConnectPage() {
               })}
             </ul>
           </section>
-        ) : (
+        ) : onDeviceDownloaded || localEndpoint ? null : (
           <div className="glass app-panel mt-8 p-5">
             <h2 className="font-semibold">{t("connect.noConnectionTitle")}</h2>
             <p className="mt-1 text-sm text-muted-foreground">
