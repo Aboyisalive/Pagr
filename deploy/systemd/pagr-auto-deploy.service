@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+[Unit]
+Description=Pagr auto-deploy (poll origin/main, rebuild prod stack)
+
+[Service]
+Type=oneshot
+ExecStart=%h/Pagr/deploy/auto-deploy.sh

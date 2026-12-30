@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# boxd override: HTTPS is terminated by the boxd proxy, which
+# forwards plain HTTP to VM port 8000. Caddy therefore serves
+# :80 only (no ACME inside the VM).
+#   docker compose -f deploy/docker-compose.prod.yml \
+#     -f deploy/docker-compose.boxd.yml \
+#     --env-file deploy/.env.prod up -d --build
+services:
+  caddy:
+    ports: !override
+      - "8000:80"
+    environment:
+      PAGR_DOMAIN: ":80"

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+[Unit]
+Description=Poll for new Pagr main commits every 2 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+Unit=pagr-auto-deploy.service
+
+[Install]
+WantedBy=timers.target
