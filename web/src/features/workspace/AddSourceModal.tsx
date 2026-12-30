@@ -168,7 +168,7 @@ export function AddSourceModal({
   // trap this fixed overlay inside the sources column.
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"
+      className="app-scope fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -177,7 +177,7 @@ export function AddSourceModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${ids}-title`}
-        className="app-panel max-h-[92dvh] w-full max-w-lg overflow-y-auto border border-[var(--glass-border)] bg-background p-5 shadow-2xl"
+        className="app-panel max-h-[92dvh] w-full max-w-lg overflow-y-auto border border-[var(--glass-border)] bg-card p-5 text-card-foreground shadow-2xl sm:p-6"
       >
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
@@ -240,7 +240,7 @@ export function AddSourceModal({
               onDragLeave={() => setDragOver(false)}
               onDrop={onDrop}
               className={cn(
-                "rounded-2xl border-2 border-dashed p-6 text-center transition-colors",
+                "rounded-2xl border-2 border-dashed bg-background/60 p-6 text-center transition-colors",
                 dragOver
                   ? "border-primary bg-muted"
                   : "border-[var(--glass-border)]",

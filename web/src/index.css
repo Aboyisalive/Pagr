@@ -73,7 +73,8 @@
    (not the earlier Raycast frosted-glass treatment). The landing
    follows the app theme toggle; dark is the default. */
 .landing,
-.app-shell {
+.app-shell,
+.app-scope {
   --glass-bg: rgb(255 255 255 / 0.82);
   --glass-strong-bg: rgb(255 255 255 / 0.92);
   --glass-border: rgb(26 5 8 / 0.08);
@@ -117,11 +118,22 @@
       transparent 66%
     ),
     linear-gradient(180deg, #fdfaf7 0%, #faf4f1 52%, #f7edea 100%);
+}
+/* .app-scope carries only the app tokens (no page background) for
+   portalled UI such as modals, which render under <body> outside
+   .app-shell and would otherwise fall back to the maroon root
+   tokens in tokens.css instead of the app neutrals. */
+.landing,
+.app-shell {
   background: var(--background);
   color: var(--foreground);
 }
+.app-scope {
+  color: var(--foreground);
+}
 :root[data-theme="light"] .landing,
-:root[data-theme="light"] .app-shell {
+:root[data-theme="light"] .app-shell,
+:root[data-theme="light"] .app-scope {
   color-scheme: light;
   --background: #fbf8f5;
   --foreground: #1a0508;
@@ -136,7 +148,8 @@
   --ring: #a50d26;
 }
 :root[data-theme="dark"] .landing,
-:root[data-theme="dark"] .app-shell {
+:root[data-theme="dark"] .app-shell,
+:root[data-theme="dark"] .app-scope {
   color-scheme: dark;
   --background: #09090b;
   --foreground: #edeae6;
