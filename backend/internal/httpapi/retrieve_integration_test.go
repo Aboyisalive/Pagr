@@ -75,7 +75,7 @@ func TestIntegrationRetrieveChunks(t *testing.T) {
 	anon := &client{t: t, router: router}
 
 	code, body := alice.do(http.MethodPost, "/api/v1/auth/signup",
-		`{"email":"alice@example.com","password":"correct horse battery","display_name":"Alice"}`)
+		`{"email":"alice@example.com","password":"not-a-real-password-test-fixture","display_name":"Alice"}`)
 	require.Equal(t, http.StatusCreated, code, string(body))
 	code, body = alice.do(http.MethodPost, "/api/v1/notebooks", `{"title":"Biology"}`)
 	require.Equal(t, http.StatusCreated, code, string(body))
@@ -169,14 +169,14 @@ func TestIntegrationRetrieveChunks(t *testing.T) {
 	code, _ = anon.do(http.MethodPost, retrieve, `{"query":"mitochondria"}`)
 	assert.Equal(t, http.StatusUnauthorized, code)
 	code, _ = carol.do(http.MethodPost, "/api/v1/auth/signup",
-		`{"email":"carol@example.com","password":"carol password 123"}`)
+		`{"email":"carol@example.com","password":"not-a-real-carol-password-test-fixture"}`)
 	require.Equal(t, http.StatusCreated, code)
 	code, _ = carol.do(http.MethodPost, retrieve, `{"query":"mitochondria"}`)
 	assert.Equal(t, http.StatusNotFound, code)
 
 	// Recipient role may retrieve (ActionUse).
 	code, _ = bob.do(http.MethodPost, "/api/v1/auth/signup",
-		`{"email":"bob@example.com","password":"bob password 123"}`)
+		`{"email":"bob@example.com","password":"not-a-real-bob-password-test-fixture"}`)
 	require.Equal(t, http.StatusCreated, code)
 	bobUser, err := q.GetUserByEmail(ctx, "bob@example.com")
 	require.NoError(t, err)

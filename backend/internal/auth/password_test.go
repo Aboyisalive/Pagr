@@ -23,7 +23,7 @@ func TestDefaultPasswordParamsMatchPlan(t *testing.T) {
 }
 
 func TestHashAndVerifyPassword(t *testing.T) {
-	hash, err := HashPassword("correct horse battery staple", testParams())
+	hash, err := HashPassword("not-a-real-password-test-fixture", testParams())
 	require.NoError(t, err)
 
 	// PHC format with the cost parameters encoded.
@@ -32,7 +32,7 @@ func TestHashAndVerifyPassword(t *testing.T) {
 	require.Len(t, parts, 6)
 	assert.NotContains(t, hash, "correct horse")
 
-	ok, err := VerifyPassword("correct horse battery staple", hash)
+	ok, err := VerifyPassword("not-a-real-password-test-fixture", hash)
 	require.NoError(t, err)
 	assert.True(t, ok)
 

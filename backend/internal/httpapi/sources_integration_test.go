@@ -145,7 +145,7 @@ func TestIntegrationSources(t *testing.T) {
 	alice := &client{t: t, router: router}
 	bob := &client{t: t, router: router}
 	code, _ := alice.do(http.MethodPost, "/api/v1/auth/signup",
-		`{"email":"alice@example.com","password":"correct horse battery"}`)
+		`{"email":"alice@example.com","password":"not-a-real-password-test-fixture"}`)
 	require.Equal(t, http.StatusCreated, code)
 	code, body := alice.do(http.MethodPost, "/api/v1/notebooks", `{"title":"Bio"}`)
 	require.Equal(t, http.StatusCreated, code, string(body))
@@ -225,7 +225,7 @@ func TestIntegrationSources(t *testing.T) {
 
 	// Bob: 404 everywhere.
 	code, _ = bob.do(http.MethodPost, "/api/v1/auth/signup",
-		`{"email":"bob@example.com","password":"bob password 123"}`)
+		`{"email":"bob@example.com","password":"not-a-real-bob-password-test-fixture"}`)
 	require.Equal(t, http.StatusCreated, code)
 	code, _ = bob.do(http.MethodGet, sourcesPath, "")
 	assert.Equal(t, http.StatusNotFound, code)

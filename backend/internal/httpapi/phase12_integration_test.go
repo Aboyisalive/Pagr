@@ -37,8 +37,8 @@ import (
 // survive). Same harness as the other phase integration tests.
 
 const (
-	phase12AlicePassword = "alice password 123"
-	phase12BobPassword   = "bob password 456"
+	phase12AlicePassword = "not-a-real-alice-password-test-fixture"
+	phase12BobPassword   = "not-a-real-bob-password-test-fixture"
 )
 
 // phase12ModelProvider is a stub provider whose model catalogue is

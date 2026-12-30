@@ -82,7 +82,7 @@ func TestIntegrationPhase7(t *testing.T) {
 	carol := &client{t: t, router: router} // no access
 	signup := func(c *client, email string) string {
 		code, body := c.do(http.MethodPost, "/api/v1/auth/signup",
-			fmt.Sprintf(`{"email":%q,"password":"correct horse battery"}`, email))
+			fmt.Sprintf(`{"email":%q,"password":"not-a-real-password-test-fixture"}`, email))
 		require.Equal(t, http.StatusCreated, code, string(body))
 		var u struct {
 			ID string `json:"id"`
