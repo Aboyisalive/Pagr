@@ -48,7 +48,7 @@ export function LaunchPage() {
       })
       .catch(() => {
         if (live)
-          setVerdict({ classification: "unsupported", reason: "no-webgpu" });
+          setVerdict({ classification: "unsupported", reason: "unknown" });
       });
     return () => {
       live = false;
@@ -112,9 +112,11 @@ export function LaunchPage() {
                 ? t("launch.deviceChecking")
                 : verdict.classification === "good"
                   ? t("launch.deviceGood")
-                  : verdict.classification === "limited"
-                    ? t("launch.deviceLimited")
-                    : t("launch.deviceUnsupported")}
+                  : verdict.reason === "wasm"
+                    ? t("launch.deviceWasm")
+                    : verdict.classification === "limited"
+                      ? t("launch.deviceLimited")
+                      : t("launch.deviceUnsupported")}
             </p>
             <Button
               type="button"

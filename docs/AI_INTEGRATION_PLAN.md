@@ -65,7 +65,7 @@ ready -> (provider error) -> error_banner with actions: retry | switch | disconn
 
 | Option | Who pays | How the user connects | Where requests run | Availability at launch |
 |---|---|---|---|---|
-| On-device model | Nobody | None (device check, then model download) | In the user's browser (WebGPU, Web Worker) | Yes, if the device supports it |
+| On-device model | Nobody | None (device check, then model download) | In the user's browser (WebGPU Web Worker preferred; WASM/CPU fallback worker without WebGPU, e.g. Firefox on Linux) | Yes; slower fallback where WebGPU is missing |
 | Continue with ChatGPT | The user's existing ChatGPT plan | Sign in with ChatGPT (OAuth + PKCE) with ChatGPT plan usage | PAGR server calls the Responses API with the user's token | Behind a flag. Open-source and locally hosted apps are supported now. Hosted/commercial apps need OpenAI's approval (interest form) |
 | Sign in with OpenRouter | The user's OpenRouter credits (free models available) | OAuth PKCE returns a user-controlled API key | PAGR server | Yes |
 | Meta Muse Spark | The user's Meta Model API credits | API-key dropdown: Meta; paste a key from dev.meta.ai (not a login) | PAGR server | Yes, as Preview. Region limits may apply |
@@ -124,7 +124,7 @@ Shared shapes (`ChatRequest`, `StreamEvent`, error codes) are defined once in th
 | `openai_chat` | NVIDIA, Google, Meta, OpenAI, OpenRouter, DeepSeek presets, custom OpenAI-compatible endpoints | Chat Completions format, SSE streaming. Configurable base URL, headers, model id |
 | `openai_responses` | ChatGPT plan usage | Different request and stream format from Chat Completions. Needs its own adapter |
 | `anthropic` | Anthropic API-key preset (and custom Anthropic endpoints) | Native Messages API (`x-api-key` + `anthropic-version` headers, `/v1/messages`, `/v1/models`), SSE streaming. No JSON-schema structured output: such requests fail as `unsupported_request` rather than being silently ignored |
-| `on_device` (browser) | On-device model | WebLLM engine in a Web Worker |
+| `on_device` (browser) | On-device model | WebLLM engine in a Web Worker where WebGPU exists; Transformers.js WASM/CPU engine in its own worker otherwise. One `streamOnDevice` surface, routed by the stored model id |
 | `local_endpoint` (browser) | Ollama and similar on the user's machine | Browser calls the endpoint directly |
 | `cli_bridge` | Desktop only, later | Reserved, not implemented |
 
@@ -154,17 +154,18 @@ Shared shapes (`ChatRequest`, `StreamEvent`, error codes) are defined once in th
 
 ### 5.1 On-device model
 
-**What it is:** a small open model that runs on the user's own phone or computer inside the browser or installed PWA, using WebGPU. No account, no server cost, works offline after the first download.
+**What it is:** a small open model that runs on the user's own phone or computer inside the browser or installed PWA. WebGPU is preferred (faster, stronger tiers); browsers without WebGPU get a WASM/CPU fallback that is slower with simpler answers but actually runs there. No account, no server cost, works offline after the first download.
 
 **Facts (verified December 2026, re-check at implementation):**
 - WebLLM (`@mlc-ai/web-llm`, version 0.2.85 at the time) is WebGPU-only, offers an OpenAI-shaped `chat.completions.create()` API, and ships about 163 prebuilt model builds.
-- WebGPU support: Chrome and Edge 113+ on desktop, Chrome on Android 121+, Safari 26 on macOS and iOS, Samsung Internet 25, Firefox 141+ on Windows.
+- WebGPU support: Chrome and Edge 113+ on desktop, Chrome on Android 121+, Safari 26 on macOS and iOS, Samsung Internet 25, Firefox 141+ on Windows and 145/147+ on Apple Silicon Macs. **Firefox stable on Linux does not enable WebGPU by default** (Nightly only), and WebLLM has no WASM path — so without a fallback, Firefox/Linux users were told to switch browsers. That is the gap the fallback closes.
+- WASM fallback (implemented 2026-12-30, `feat/phase-11`): `@huggingface/transformers` 4.4.0, dynamically imported inside its own Web Worker (`wasmWorker.ts`), out of the main bundle and PWA precache like WebLLM. One model only: `HuggingFaceTB/SmolLM2-360M-Instruct`, dtype `q4`, device `wasm`, about 388 MB download, stored under a distinct `wasm:`-prefixed id so routing is explicit and a downloaded WebGPU model is unaffected. ONNX Runtime WASM binaries are self-hosted (not the library's CDN default) and excluded from the precache; weights are cached by the library in the Cache API (`transformers-cache`), and remove deletes those entries. Expect single-digit to low-teens tokens/second on a typical laptop CPU (single-threaded without cross-origin isolation) — honest `limited` copy, never a speed promise. Real Firefox download/generation timing on representative hardware is still owed.
 - Rough sizes (4-bit): Qwen3 0.6B about 335 MB download and about 1.4 GB GPU memory; Llama 3.2 1B about 695 MB download and about 880 MB GPU memory; Qwen3.5 2B about 1.06 GB download and about 2.2 GB GPU memory. Llama 3.2 3B and similar are larger.
 - Weights are cached in the browser (IndexedDB or Cache API), so the download happens once.
 
 #### 5.1.1 Setup steps (implementation)
 
-1. Add `@mlc-ai/web-llm`. Run the engine inside a **dedicated Web Worker** (WebLLM supports this) so the UI never freezes.
+1. Add `@mlc-ai/web-llm`. Run the engine inside a **dedicated Web Worker** (WebLLM supports this) so the UI never freezes. Add `@huggingface/transformers` for the no-WebGPU fallback, likewise in its own worker, with token streaming (`TextStreamer`), temperature 0.3, the same max-token caps, and abort/cancel by terminating the worker.
 2. Wrap the engine in the `BrowserProvider` interface (streaming tokens, abort via `AbortSignal`).
 3. Put the model list in a **config file** (`web/src/config/ondevice-models.ts`), not in code paths:
 
@@ -187,19 +188,21 @@ Classify the device before offering the option:
 ```
 checks:
   hasWebGPU = 'gpu' in navigator
-  adapter   = await navigator.gpu.requestAdapter()   // null means unsupported
+  adapter   = await navigator.gpu.requestAdapter()   // null means processor fallback
   limits    = adapter.limits (maxBufferSize, maxStorageBufferBindingSize)
   memory    = navigator.deviceMemory (approximate, may be missing)
   storage   = (await navigator.storage.estimate()).quota - usage
   benchmark = optional: tiny matmul or 1-token generation timing after model load
 
 classification:
-  unsupported: no WebGPU, no adapter, or storage under model size + 500 MB
-  limited:     deviceMemory <= 4, or benchmark under ~5 tokens/s, or iOS (per-tab memory risk)
+  unsupported: storage under the offered model's size + 500 MB (the only hard floor)
+  limited:     no WebGPU or no adapter (processor fallback, reason `wasm`),
+               deviceMemory <= 4, benchmark under ~5 tokens/s, or iOS (per-tab memory risk)
   good:        otherwise
 tier selection:
   unsupported -> none
-  limited     -> tier S (or M if memory allows)
+  limited     -> fallback model when reason is `wasm` (the only choice offered there;
+                 never WebGPU tiers that cannot run), else tier S (or M if memory allows)
   good        -> tier M by default; tier L if memory >= 8 and benchmark is high
 ```
 
@@ -218,7 +221,7 @@ Thresholds are starting points. Record real-world results in `events` (`ondevice
 
 - Unit: device classification with mocked capabilities.
 - Contract: the on-device provider passes the same provider contract suite as remote providers (streaming, abort, error mapping).
-- E2E: Playwright with a mocked engine. Manual matrix: recent Chrome on Android, Safari 26 on iPhone, one low-end Android phone, Chrome on desktop.
+- E2E: Playwright with a mocked engine. Manual matrix: recent Chrome on Android, Safari 26 on iPhone, one low-end Android phone, Chrome on desktop, Firefox on Linux (fallback setup offered, download, warm-up, answer, remove).
 
 ---
 

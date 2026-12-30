@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { ONDEVICE_MODELS, type OnDeviceModel } from "@/config/ondevice-models";
+import {
+  ONDEVICE_MODELS,
+  WASM_FALLBACK_MODEL,
+  type OnDeviceModel,
+} from "@/config/ondevice-models";
 
 /**
  * Device check (AI integration plan 5.1.2). Ordinary users never see
@@ -22,7 +26,7 @@ export interface DeviceVerdict {
   classification: DeviceClass;
   /** Recommended tier; undefined when unsupported. */
   model?: OnDeviceModel;
-  reason: "ok" | "no-webgpu" | "no-adapter" | "storage" | "memory" | "ios";
+  reason: "ok" | "wasm" | "storage" | "memory" | "ios" | "unknown";
 }
 
 const STORAGE_HEADROOM_MB = 500;
@@ -33,11 +37,24 @@ export function classifyDevice(caps: DeviceCapabilities): DeviceVerdict {
     OnDeviceModel,
     OnDeviceModel,
   ];
-  if (!caps.hasWebGpu) {
-    return { classification: "unsupported", reason: "no-webgpu" };
-  }
-  if (!caps.hasAdapter) {
-    return { classification: "unsupported", reason: "no-adapter" };
+  // No WebGPU (Firefox on Linux today: WebGPU is Windows and Apple
+  // Silicon Mac only there) no longer means unsupported. WebLLM is
+  // WebGPU-only, so those browsers get the WASM/CPU fallback model:
+  // limited, slower, simpler — but it runs. Storage is still a hard
+  // floor either way.
+  if (!caps.hasWebGpu || !caps.hasAdapter) {
+    if (
+      caps.freeStorageMB !== undefined &&
+      caps.freeStorageMB <
+        WASM_FALLBACK_MODEL.approxDownloadMB + STORAGE_HEADROOM_MB
+    ) {
+      return { classification: "unsupported", reason: "storage" };
+    }
+    return {
+      classification: "limited",
+      model: WASM_FALLBACK_MODEL,
+      reason: "wasm",
+    };
   }
   if (
     caps.freeStorageMB !== undefined &&

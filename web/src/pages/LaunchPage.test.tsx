@@ -81,16 +81,31 @@ describe("launch choice (Phase 11)", () => {
   it("disables on-device setup when the device is unsupported", async () => {
     vi.mocked(probeDevice).mockResolvedValue({
       classification: "unsupported",
-      reason: "no-webgpu",
+      reason: "storage",
     });
     renderLaunch();
     expect(
       await screen.findByText(
-        "This device can't run it. Bring your own AI instead.",
+        "On-device setup isn't available here right now. Bring your own AI instead.",
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Set up on this device/ }),
     ).toBeDisabled();
+  });
+  it("enables setup in a browser without WebGPU via the processor fallback", async () => {
+    vi.mocked(probeDevice).mockResolvedValue({
+      classification: "limited",
+      reason: "wasm",
+    });
+    renderLaunch();
+    expect(
+      await screen.findByText(
+        "This browser can run it on the processor, including Firefox. Answers will be slower and simpler.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Set up \(may be slow\)/ }),
+    ).toBeEnabled();
   });
 });

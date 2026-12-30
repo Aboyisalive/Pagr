@@ -61,7 +61,7 @@ The schema may include tables for some of these (marked below) so migrations sta
 | Database | Postgres 16+ with `pgvector` and full-text search |
 | Jobs | River (`riverqueue/river`, pgx driver) |
 | Sidecar | Python 3.12 FastAPI service for extraction and embeddings (PyMuPDF/`pymupdf4llm`, `fastembed`, `yt-dlp`). Python is only for separate services needing deep logic or ML. Core API stays in Go |
-| Frontend | Vite, React, TypeScript, TanStack Query, Zustand, Tailwind, shadcn/ui, `vite-plugin-pwa`, PDF.js, TipTap, `react-i18next`, `@mlc-ai/web-llm` (on-device model via WebGPU, in a Web Worker) |
+| Frontend | Vite, React, TypeScript, TanStack Query, Zustand, Tailwind, shadcn/ui, `vite-plugin-pwa`, PDF.js, TipTap, `react-i18next`, `@mlc-ai/web-llm` (on-device model via WebGPU, in a Web Worker; preferred) + `@huggingface/transformers` (WASM/CPU fallback in its own worker for browsers without WebGPU, e.g. Firefox on Linux) |
 | Mobile | Installable PWA now; native Android in Kotlin after launch; desktop later |
 | Realtime | SSE for chat streaming (WebSockets and Yjs come later) |
 | Storage | Local disk behind a `BlobStore` interface; S3-compatible implementation (Garage or MinIO) |
@@ -402,15 +402,15 @@ Read `AI_INTEGRATION_PLAN.md` section 5.1 first. Goal: the default path. A small
 
 - [ ] Add `@mlc-ai/web-llm`. Run the engine in a **dedicated Web Worker**. Wrap it in the TypeScript `BrowserProvider` interface (streaming tokens, abort via `AbortSignal`, same contract tests as server providers).
 - [ ] **Model config file** (`web/src/config/ondevice-models.ts`) with tiers S, M, L, each with model id, approximate download size, minimum memory and context length. Verify ids, sizes and licenses against the current WebLLM model list. No ids in code paths.
-- [ ] **Device check:** WebGPU present, adapter available, memory estimate, free storage, optional timing benchmark. Classify as `good`, `limited` or `unsupported`; pick a tier. Log results to `events` (`ondevice_check`) for tuning. Treat iPhones as `limited` by default because of per-tab memory limits, and retry with a smaller tier if the page is killed.
+- [ ] **Device check:** WebGPU present, adapter available, memory estimate, free storage, optional timing benchmark. Classify as `good`, `limited` or `unsupported`; pick a tier. No WebGPU or no adapter (Firefox on Linux, where WebGPU is not on by default and WebLLM has no non-WebGPU path) is `limited` with the WASM/CPU fallback model (SmolLM2 360M Instruct q4, about 388 MB, `@huggingface/transformers` in a worker), not unsupported; only storage under the download plus headroom is unsupported. Log results to `events` (`ondevice_check`) for tuning. Treat iPhones as `limited` by default because of per-tab memory limits, and retry with a smaller tier if the page is killed.
 - [ ] **Download manager:** show size first, recommend Wi-Fi, progress bar, pause and resume where possible, retry, persistent storage request, "Remove downloaded model" in Settings, storage-low warning. Warm-up generation after download.
 - [ ] **Small-model prompting:** top 3 to 4 chunks, trimmed; strict grounded instructions with `[n]` citations; low temperature; max output length. Long outputs (study guide, briefing) are generated per section and stitched in the browser, then saved through the outputs API.
 - [ ] Use the on-device flow of Phase 5 (`/retrieve` then `/messages/client`) and the outputs API for generation results.
 - [ ] Battery and heat: pause when the tab is hidden for long; warn on low battery where the Battery API exists. Be honest in the UI that answers on this path are simpler and some languages are best effort.
-- [ ] Test matrix: recent Chrome on Android, Safari 26 on iPhone, one low-end Android phone (fallback path), Chrome on desktop.
+- [ ] Test matrix: recent Chrome on Android, Safari 26 on iPhone, one low-end Android phone (fallback path), Chrome on desktop, Firefox on Linux (processor fallback: setup offered, download, warm-up, cited answer, remove).
 - [ ] Tests: device classification with mocked capabilities, provider contract tests, Playwright with a mocked engine.
 
-**Acceptance:** on a supported phone, a user with no accounts can add a source, ask a question, and get a streamed answer with citations from the on-device model; on an unsupported device the app steers cleanly to bring-your-own.
+**Acceptance:** on a supported phone, a user with no accounts can add a source, ask a question, and get a streamed answer with citations from the on-device model; in Firefox on Linux the same journey works via the slower processor fallback; only a device that cannot hold the download steers cleanly to bring-your-own.
 
 ### Phase 12: Hardening (L)
 
@@ -451,7 +451,7 @@ Full detail lives in `docs/AI_INTEGRATION_PLAN.md`. Summary:
 
 **Launch**
 
-1. **On-device model (default).** WebGPU in a Web Worker; no account, no cost (Phase 11A).
+1. **On-device model (default).** WebGPU in a Web Worker where available, WASM/CPU fallback worker otherwise (Firefox on Linux); no account, no cost (Phase 11A).
 2. **Bring your own AI:** Continue with ChatGPT (official Sign in with ChatGPT plan usage; open-source and self-hosted now, hosted site after OpenAI approval), Sign in with OpenRouter (OAuth PKCE), Meta Muse Spark (API key, public preview).
 3. **Advanced:** personal API key for any provider; custom or local endpoint called from the browser.
 

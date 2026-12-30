@@ -158,7 +158,7 @@ Rule of thumb: generation is allowed only on notebooks the user owns or is a mem
 | Doc viewer and editor | PDF.js, TipTap |
 | Diagrams | D3; Three.js for curated 3D |
 | Proxy and packaging | Caddy, Docker and docker-compose |
-| On-device model | WebLLM (WebGPU) in a Web Worker in the browser, with a matching TypeScript provider interface; device check before it is offered |
+| On-device model | WebLLM (WebGPU) in a Web Worker in the browser where WebGPU is available (preferred: faster, stronger tiers); browsers without WebGPU — Firefox on Linux today, where WebGPU is not enabled by default — get a WASM/CPU fallback (`@huggingface/transformers`, SmolLM2 360M Instruct q4, about 388 MB) in its own worker, slower with simpler answers. Matching TypeScript provider interface either way; device check before it is offered, and only storage too low for the download is unsupported |
 
 Go is the main backend language. Python is used for separate services where deep logic, heavy parsing or ML work calls for it, decided per component, and never for the core API. Repo layout: `/backend` (Go), `/web` (React), `/sidecar` (Python extractor), `/api` (OpenAPI spec).
 

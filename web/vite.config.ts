@@ -54,10 +54,16 @@ export default defineConfig({
           "**/three.module-*.js",
           "**/pdf-*.js",
           "**/pdf.worker*.js",
-          // On-device engine (F9): large, lazy, and its weights are
-          // cached by the engine itself — never precache it.
+          // On-device engines (F9): large, lazy, and their weights
+          // are cached by the engines themselves — never precache
+          // them. That covers the WebGPU engine, the WASM/CPU
+          // fallback for browsers without WebGPU (Firefox on Linux),
+          // both workers, and the ONNX Runtime WASM binaries.
           "**/web-llm*.js",
+          "**/transformers*.js",
           "**/worker-*.js",
+          "**/wasmWorker-*.js",
+          "**/ort-wasm-*.mjs",
           "**/*.wasm",
         ],
         navigateFallbackDenylist: [/^\/api\//],
@@ -78,10 +84,15 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        // Name the lazy on-device engine chunk so the PWA precache
-        // exclusion above can target it exactly.
+        // Name the lazy on-device engine chunks so the PWA precache
+        // exclusion above can target them exactly.
         manualChunks: (id: string) =>
-          id.includes("@mlc-ai/web-llm") ? "web-llm" : undefined,
+          id.includes("@mlc-ai/web-llm")
+            ? "web-llm"
+            : id.includes("@huggingface/transformers") ||
+                id.includes("onnxruntime-web")
+              ? "transformers"
+              : undefined,
       },
     },
   },

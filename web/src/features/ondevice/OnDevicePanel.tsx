@@ -10,7 +10,12 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ONDEVICE_MODELS, onDeviceModel } from "@/config/ondevice-models";
+import {
+  ONDEVICE_MODELS,
+  WASM_FALLBACK_MODEL,
+  isWasmModelId,
+  onDeviceModel,
+} from "@/config/ondevice-models";
 import { Button } from "@/components/ui/button";
 import { useOnline } from "@/lib/useOnline";
 import { cn } from "@/lib/utils";
@@ -57,6 +62,7 @@ export function OnDevicePanel() {
   const [state, setState] = useState<PanelState>("checking");
   const [progress, setProgress] = useState(0);
   const mounted = useRef(true);
+  const cancelled = useRef(false);
 
   const selected = onDeviceModel(selectedId);
   const isReady = downloaded && storedModelId === selectedId;
@@ -70,17 +76,26 @@ export function OnDevicePanel() {
       setState("unsupported");
       return;
     }
-    if (result.model && !storedModelId) setSelectedId(result.model.id);
+    // The verdict decides what can run here: without WebGPU only the
+    // processor fallback is offered, even if a WebGPU model was
+    // downloaded in another browser; with WebGPU, a downloaded
+    // fallback model is offered an upgrade to the recommended tier.
+    const wasm = result.reason === "wasm";
+    const effectiveId = wasm
+      ? WASM_FALLBACK_MODEL.id
+      : storedModelId && !isWasmModelId(storedModelId)
+        ? storedModelId
+        : (result.model?.id ?? selectedId);
+    setSelectedId(effectiveId);
     // Trust the cache, not just our flag: site data may have been
     // cleared since the download.
-    const cached = await hasModelCached(storedModelId ?? selectedId);
+    const cached = await hasModelCached(effectiveId);
     if (!mounted.current) return;
-    if (downloaded && !cached) {
+    const readyHere = downloaded && storedModelId === effectiveId && cached;
+    if (downloaded && storedModelId === effectiveId && !cached) {
       clearOnDevice();
-      setState("idle");
-    } else {
-      setState(downloaded ? "ready" : "idle");
     }
+    setState(readyHere ? "ready" : "idle");
   }, [clearOnDevice, downloaded, selectedId, storedModelId]);
 
   useEffect(() => {
@@ -94,6 +109,7 @@ export function OnDevicePanel() {
   }, []);
 
   async function download() {
+    cancelled.current = false;
     setState("downloading");
     setProgress(0);
     try {
@@ -114,7 +130,8 @@ export function OnDevicePanel() {
       setModelPath("on-device");
       setState("ready");
     } catch {
-      if (mounted.current) setState("failed");
+      // A cancelled download is the user's choice, not a failure.
+      if (mounted.current && !cancelled.current) setState("failed");
     }
   }
 
@@ -166,6 +183,8 @@ export function OnDevicePanel() {
   }
 
   const ready = isReady || state === "ready";
+  const wasm = verdict?.reason === "wasm";
+  const models = wasm ? [WASM_FALLBACK_MODEL] : ONDEVICE_MODELS;
 
   return (
     <div className="mt-4 space-y-4">
@@ -178,9 +197,13 @@ export function OnDevicePanel() {
         <span>
           {ready
             ? `${t("ondevice.ready")} · ${t("ondevice.chosenModel", { model: selected.name })}`
-            : verdict?.classification === "limited"
-              ? t("ondevice.limited")
-              : t("ondevice.good")}
+            : wasm
+              ? t("ondevice.wasmLimited", {
+                  size: sizeLabel(WASM_FALLBACK_MODEL.approxDownloadMB),
+                })
+              : verdict?.classification === "limited"
+                ? t("ondevice.limited")
+                : t("ondevice.good")}
           {modelPath === "on-device" && ready
             ? ` · ${t("connect2.inUse")}`
             : ""}
@@ -189,8 +212,8 @@ export function OnDevicePanel() {
 
       <fieldset>
         <legend className="sr-only">{t("ondevice.title")}</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {ONDEVICE_MODELS.map((model) => {
+        <div className={cn("grid gap-2", !wasm && "sm:grid-cols-3")}>
+          {models.map((model) => {
             const active = model.id === selectedId;
             return (
               <button
@@ -212,11 +235,13 @@ export function OnDevicePanel() {
                 )}
               >
                 <span className="block text-sm font-semibold">
-                  {model.tier === "S"
-                    ? t("ondevice.modelSmall")
-                    : model.tier === "M"
-                      ? t("ondevice.modelMedium")
-                      : t("ondevice.modelLarge")}
+                  {model.runtime === "wasm"
+                    ? t("ondevice.modelCpu")
+                    : model.tier === "S"
+                      ? t("ondevice.modelSmall")
+                      : model.tier === "M"
+                        ? t("ondevice.modelMedium")
+                        : t("ondevice.modelLarge")}
                 </span>
                 <span
                   className={cn(
@@ -262,6 +287,7 @@ export function OnDevicePanel() {
             type="button"
             variant="ghost"
             onClick={() => {
+              cancelled.current = true;
               cancelEngineLoad();
               setState("idle");
             }}
@@ -305,7 +331,11 @@ export function OnDevicePanel() {
                 })}
           </Button>
           <p className="text-sm text-muted-foreground">
-            {online ? t("ondevice.downloadNote") : t("connect2.offlineNote")}
+            {!online
+              ? t("connect2.offlineNote")
+              : wasm
+                ? t("ondevice.wasmDownloadNote")
+                : t("ondevice.downloadNote")}
           </p>
         </div>
       )}

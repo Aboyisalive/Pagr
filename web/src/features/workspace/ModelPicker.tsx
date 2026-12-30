@@ -4,6 +4,7 @@ import { ChevronDown, Cpu, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { onDeviceModel } from "@/config/ondevice-models";
 import { Input } from "@/components/ui/input";
 import {
   connectionsQueryKey,
@@ -118,7 +119,7 @@ export function ModelPicker({
               {t("workspace.thisDevice")}
               {onDeviceModelId ? (
                 <span className="truncate text-xs text-muted-foreground">
-                  {onDeviceModelId}
+                  {onDeviceModel(onDeviceModelId).name}
                 </span>
               ) : null}
             </button>

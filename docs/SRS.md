@@ -102,7 +102,12 @@ yet verified against real provider accounts.
   (plus device check result and Decide later).
 - FR-15: On-device path: device check (good / limited /
   unsupported), model download, answers in the browser. Simpler
-  answers, no account, no cost.
+  answers, no account, no cost. WebGPU is preferred; a browser
+  without it (Firefox on Linux today) is `limited`, not
+  unsupported, and gets the WASM/CPU fallback model (SmolLM2 360M
+  Instruct q4, about 388 MB) with plain copy that it runs on the
+  processor and answers will be slower and simpler. Only storage
+  too low for the download is unsupported.
 - FR-16: **BYO second choice: Sign in vs Use an API key.**
   Sign-in is limited to a few providers and labelled as such:
   Continue with ChatGPT (plan usage; Coming soon/Preview per flag;
@@ -175,7 +180,8 @@ Go backend (chi, pgx, sqlc, goose; one binary, `serve` + `worker`),
 Postgres + pgvector, River job queue, Python extraction sidecar,
 OpenAPI contract with generated Go/TypeScript clients, React +
 TypeScript + Vite PWA frontend, WebLLM (WebGPU) on-device provider
-in a Web Worker. Provider layer: one Go `Provider` interface with
+in a Web Worker, with a Transformers.js WASM/CPU fallback worker
+for browsers without WebGPU (Firefox on Linux). Provider layer: one Go `Provider` interface with
 `openai_chat` (all dropdown presets + custom), `openai_responses`
 (ChatGPT plan) and `anthropic` adapters; reserved on-device /
 own-endpoint kinds run in the browser.
@@ -212,7 +218,10 @@ hosted default model, premium features.
   and mocked UI states. Verify each preset with a real key before
   inviting beta users who depend on it.
 - On-device model setup/answers need real-device verification
-  (Phase 11A); headless checks report unsupported.
+  (Phase 11A). Browsers without WebGPU no longer report
+  unsupported: they get the slower processor fallback (see FR-15),
+  which still needs real Firefox download/generation timing on
+  representative hardware before its speed is promised anywhere.
 - Hosted Sign in with ChatGPT needs OpenAI approval; until then it
   stays Coming soon/Preview on hosted deployments.
 - Free-tier rate limits and Meta preview region limits will surface

@@ -16,8 +16,10 @@ cited responses anchored to the exact source text.
 
 Two ways to run the AI, and Pagr never pays for model usage either way:
 
-- **On-device** — a small model runs in your browser (WebLLM). No AI account
-  needed, no cost, simpler answers.
+- **On-device** — a small model runs in your browser (WebLLM on WebGPU
+  where available; Firefox and other browsers without WebGPU get a
+  slower processor fallback, SmolLM2 360M, about a 388 MB one-time
+  download). No AI account needed, no cost, simpler answers.
 - **Bring your own AI** — sign in with ChatGPT or OpenRouter, paste a Meta
   API key, or point Pagr at your own key / local endpoint (e.g. Ollama).
   Provider credentials are encrypted at rest (AES-256-GCM) and never

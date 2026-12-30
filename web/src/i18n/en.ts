@@ -697,7 +697,10 @@ export const en = {
     onDeviceLimitedAction: "Set up (may be slow)",
     deviceGood: "Good news: this device should handle it well.",
     deviceLimited: "This device can try, but answers may be slow.",
-    deviceUnsupported: "This device can't run it. Bring your own AI instead.",
+    deviceWasm:
+      "This browser can run it on the processor, including Firefox. Answers will be slower and simpler.",
+    deviceUnsupported:
+      "On-device setup isn't available here right now. Bring your own AI instead.",
     deviceChecking: "Checking this device…",
     metaAction: "Use Meta (Muse Spark)",
     moreOptions: "More options",
@@ -873,7 +876,10 @@ export const en = {
     checking: "Checking…",
     good: "This device should handle it well.",
     limited: "This device can try, but answers may be slow.",
-    unsupported: "This device can't run it. Bring your own AI instead.",
+    wasmLimited:
+      "This browser works too, including Firefox: the model runs on the processor instead of the graphics chip. Answers will be slower and simpler. One-time download of about {{size}}.",
+    unsupported:
+      "On-device setup isn't available here right now. Bring your own AI instead.",
     storageLow: "Not enough free storage for the download.",
     download: "Download (about {{size}})",
     downloading: "Downloading… {{percent}}%",
@@ -886,6 +892,7 @@ export const en = {
     retry: "Try again",
     failed: "The download didn't finish. Check your connection and try again.",
     warmup: "Warming up…",
+    modelCpu: "Processor mode — slowest, simplest answers",
     modelSmall: "Small — fastest, simplest answers",
     modelMedium: "Balanced — recommended",
     modelLarge: "Larger — better answers, slower",
@@ -893,8 +900,10 @@ export const en = {
     sizeGb: "{{size}} GB",
     chosenModel: "Model: {{model}}",
     notDownloaded: "Not downloaded yet",
+    wasmDownloadNote:
+      "One-time download. Wi-Fi is recommended. You can remove it any time here. In a browser with graphics support, a faster and stronger model is offered instead.",
     unsupportedHint:
-      "Try a recent Chrome, Edge or Safari. Your notebooks still work with a connected AI account.",
+      "Free up some storage, then check again. Your notebooks still work with a connected AI account.",
   },
   shell: {
     loading: "Loading PaGR…",
