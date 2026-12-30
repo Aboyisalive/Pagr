@@ -701,6 +701,39 @@ def _extract_with_libreoffice(data: bytes, extension: str) -> str:
         return converted.decode("utf-8", errors="replace")
 
 
+def _convert_via_service(converter_url: str, filename: str, data: bytes) -> str:
+    import base64
+    import json
+    import urllib.error
+    import urllib.request
+
+    payload = json.dumps(
+        {"filename": filename, "content_b64": base64.b64encode(data).decode()}
+    ).encode()
+    request = urllib.request.Request(
+        converter_url + "/convert",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "X-Pagr-Sidecar-Secret": os.environ.get("PAGR_SIDECAR_SECRET", ""),
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            return str(json.loads(response.read())["text"])
+    except urllib.error.HTTPError as exc:
+        if exc.code == 413:
+            raise ApiError(413, "too_large", "document text exceeds the extraction limit") from exc
+        if exc.code in (400, 422):
+            raise _invalid(
+                "document could not be converted (it may be damaged or protected)"
+            ) from exc
+        raise ApiError(503, "converter_unavailable", "document converter unavailable") from exc
+    except OSError as exc:
+        raise ApiError(503, "converter_unavailable", "document converter unavailable") from exc
+
+
 def extract_document_text(filename: str, data: bytes) -> dict[str, Any]:
     """Extract one pseudo-page of text from an uploaded document."""
     if not data:
@@ -741,8 +774,12 @@ def extract_document_text(filename: str, data: bytes) -> dict[str, Any]:
 
                 if struct.unpack("<I", data[-4:])[0] > MAX_UNCOMPRESSED_BYTES:
                     raise ApiError(413, "too_large", "document expands beyond the extraction limit")
-            with _LIBREOFFICE_SEMAPHORE:
-                text = _extract_with_libreoffice(data, extension)
+            converter_url = os.environ.get("PAGR_CONVERTER_URL", "").rstrip("/")
+            if converter_url:
+                text = _convert_via_service(converter_url, filename, data)
+            else:
+                with _LIBREOFFICE_SEMAPHORE:
+                    text = _extract_with_libreoffice(data, extension)
     except ApiError:
         raise
     except Exception as exc:

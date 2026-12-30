@@ -104,6 +104,7 @@ services:
     environment:
       PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:?set PAGR_SIDECAR_SECRET}"
       PAGR_SIDECAR_EMBED_CACHE_DIR: /cache/fastembed
+      PAGR_CONVERTER_URL: http://converter:8001
     volumes:
       - sidecar-cache:/cache/fastembed
     healthcheck:
@@ -116,6 +117,33 @@ services:
       timeout: 3s
       retries: 6
       start_period: 15s
+
+  converter:
+    build:
+      context: ../sidecar
+    restart: unless-stopped
+    mem_limit: 2g
+    pids_limit: 512
+    # Bubblewrap needs unprivileged user namespaces; Docker's default
+    # seccomp profile blocks them. Only this isolated service (no
+    # data, no published ports) relaxes seccomp.
+    security_opt:
+      - seccomp:unconfined
+    cap_drop:
+      - ALL
+    command: ["uvicorn", "app.converter:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:?set PAGR_SIDECAR_SECRET}"
+    healthcheck:
+      test:
+        - "CMD"
+        - "python3"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/healthz', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
 
   caddy:
     build:
