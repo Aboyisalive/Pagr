@@ -126,6 +126,111 @@ describe("notes panel (server-backed)", () => {
     });
   });
 
+  it("renders stored note JSON safely: no script HTML, no javascript:/data: link hrefs (Phase 12)", async () => {
+    const evilNote = {
+      id: "evil-note-1",
+      notebook_id: "nb-1",
+      author_id: "user-1",
+      title: "Evil note",
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "<script>alert(1)</script> " },
+              {
+                type: "text",
+                text: "JsLink",
+                marks: [
+                  { type: "link", attrs: { href: "javascript:alert(2)" } },
+                ],
+              },
+              { type: "text", text: " " },
+              {
+                type: "text",
+                text: "DataLink",
+                marks: [
+                  {
+                    type: "link",
+                    attrs: { href: "data:text/html,<script>alert(3)</script>" },
+                  },
+                ],
+              },
+              { type: "text", text: " " },
+              {
+                type: "text",
+                text: "HttpsLink",
+                marks: [
+                  { type: "link", attrs: { href: "https://example.com/ok" } },
+                ],
+              },
+              { type: "text", text: " " },
+              {
+                type: "text",
+                text: "InternalLink",
+                marks: [
+                  {
+                    type: "link",
+                    attrs: { href: "/app/notebooks/nb-1?tab=sources" },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      plain_text: "evil note",
+      from_message_id: null,
+      created_at: "2026-12-29T00:00:00Z",
+      updated_at: "2026-12-29T00:00:00Z",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        const json = (body: unknown, status = 200) =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { "content-type": "application/json" },
+          });
+        if (request.method === "GET") return json({ items: [evilNote] });
+        if (request.method === "PATCH") return json(evilNote);
+        return json(evilNote, 201);
+      }),
+    );
+    const { container } = renderPanel();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Open Evil note" }),
+    );
+    expect(await screen.findByText("InternalLink")).toBeInTheDocument();
+
+    // Stored HTML renders as text, never as elements.
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain("<script>alert(1)</script>");
+
+    // No anchor carries an executable scheme.
+    for (const a of container.querySelectorAll("a")) {
+      const href = a.getAttribute("href") ?? "";
+      expect(href).not.toMatch(/^\s*(javascript|data|vbscript):/i);
+    }
+    const jsAnchor = screen.getByText("JsLink").closest("a");
+    expect(jsAnchor === null || (jsAnchor?.getAttribute("href") ?? "") === "").toBe(true);
+
+    // Safe links keep working with safe rel handling.
+    const httpsAnchor = screen.getByText("HttpsLink").closest("a");
+    expect(httpsAnchor).not.toBeNull();
+    expect(httpsAnchor).toHaveAttribute("href", "https://example.com/ok");
+    expect(httpsAnchor?.getAttribute("rel") ?? "").toContain("noopener");
+    expect(httpsAnchor?.getAttribute("rel") ?? "").toContain("noreferrer");
+    const internalAnchor = screen.getByText("InternalLink").closest("a");
+    expect(internalAnchor).toHaveAttribute(
+      "href",
+      "/app/notebooks/nb-1?tab=sources",
+    );
+  });
+
   it("searches notes by text and shows formatting toolbar (Phase 8)", async () => {
     const user = userEvent.setup();
     renderPanel();

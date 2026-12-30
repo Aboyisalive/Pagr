@@ -254,6 +254,59 @@ describe("outputs panel (Phase 10 queued generation)", () => {
     expect(await screen.findByText(/Retried body/)).toBeInTheDocument();
   });
 
+  it("renders output bodies as safe text: no raw HTML, scripts or javascript: links (Phase 12)", async () => {
+    const { saved } = mockServer();
+    saved.push({
+      id: "out-evil",
+      notebook_id: "nb-1",
+      kind: "summary",
+      title: "Evil output",
+      language: "en",
+      focus: "",
+      error: null,
+      payload: {
+        body:
+          "## Overview\n" +
+          "<script>alert(1)</script> **bold** [1]\n" +
+          '<img src=x onerror="alert(2)">\n' +
+          "[click](javascript:alert(3))",
+        citations: [
+          {
+            n: 1,
+            chunk_id: "c1",
+            source_id: "s1",
+            source_title: "Bio",
+            page: 2,
+            quote: "Cells divide",
+          },
+        ],
+      },
+      source_ids: ["s1"],
+      model: "free/model:free",
+      version: 1,
+      status: "ready",
+      created_at: "2026-12-29T00:00:00Z",
+      updated_at: "2026-12-29T00:00:00Z",
+    } as SavedOutput);
+    const { container } = renderPanel();
+    const user = userEvent.setup();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Open Evil output" }),
+    );
+
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    for (const a of container.querySelectorAll("a")) {
+      expect(a.getAttribute("href") ?? "").not.toMatch(/^\s*javascript:/i);
+    }
+    // The markup survives only as literal text; markdown bold and
+    // the citation chip still render.
+    expect(container.textContent).toContain("<script>alert(1)</script>");
+    expect(container.textContent).toContain("[click](javascript:alert(3))");
+    expect(screen.getByText("bold")).toBeInTheDocument();
+  });
+
   it("explains when no model is connected", async () => {
     vi.stubGlobal(
       "fetch",

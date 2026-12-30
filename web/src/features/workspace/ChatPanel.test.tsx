@@ -304,6 +304,96 @@ describe("chat panel (F4)", () => {
     expect(screen.getAllByText("Web sources")).toHaveLength(2);
   });
 
+  it("never renders answer HTML or javascript: web links as executable content (Phase 12)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        if (url.endsWith("/chats")) {
+          return json({
+            items: [
+              {
+                id: "chat-1",
+                notebook_id: "nb-1",
+                title: "Chat",
+                created_at: "2026-12-27T00:00:00Z",
+                updated_at: "2026-12-27T00:00:00Z",
+              },
+            ],
+          });
+        }
+        if (url.endsWith("/messages")) {
+          return json({
+            items: [
+              {
+                id: "m1",
+                chat_id: "chat-1",
+                role: "assistant",
+                content:
+                  '<script>alert(1)</script> <img src="x" onerror="alert(2)"> [W1] [W2]',
+                citations: { items: [] },
+                web_citations: {
+                  items: [
+                    {
+                      n: 1,
+                      title: "<b>evil</b> title",
+                      url: "javascript:alert(3)",
+                      snippet: "<svg onload=alert(4)>",
+                    },
+                    {
+                      n: 2,
+                      title: "OK title",
+                      url: "https://example.com/ok",
+                      snippet: "fine",
+                    },
+                  ],
+                },
+                answer_basis: "from_web",
+                tokens_in: 0,
+                tokens_out: 0,
+                created_at: "2026-12-27T00:00:00Z",
+              },
+            ],
+          });
+        }
+        return json({ items: [] });
+      }),
+    );
+    const { container } = renderPanel({ connection, model: "free/model:free" });
+    expect(await screen.findByText(/From the web/)).toBeInTheDocument();
+
+    // Raw HTML in the answer, citation titles and snippets is text.
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    // Lucide renders legitimate icon <svg>s; the snippet's svg/onload
+    // must not appear as an element or event-handler attribute.
+    expect(container.querySelector("[onload]")).toBeNull();
+    expect(container.querySelector("[onerror]")).toBeNull();
+    expect(container.querySelector("b")).toBeNull();
+    expect(container.textContent).toContain("<script>alert(1)</script>");
+    expect(container.textContent).toContain('onerror="alert(2)"');
+
+    // The javascript: citation is not a link at all.
+    expect(screen.queryByRole("link", { name: /evil/ })).toBeNull();
+    for (const a of container.querySelectorAll("a")) {
+      expect(a.getAttribute("href") ?? "").not.toMatch(/^\s*javascript:/i);
+    }
+    // The https citation still links out safely.
+    const okLinks = screen.getAllByRole("link", { name: /OK title/ });
+    expect(okLinks.length).toBeGreaterThanOrEqual(1);
+    for (const link of okLinks) {
+      expect(link).toHaveAttribute("href", "https://example.com/ok");
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link.getAttribute("rel") ?? "").toContain("noopener");
+      expect(link.getAttribute("rel") ?? "").toContain("noreferrer");
+    }
+  });
+
   it("copies an answer and regenerates the last question (Phase 7)", async () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", {
