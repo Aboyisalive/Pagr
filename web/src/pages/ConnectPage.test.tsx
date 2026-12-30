@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
@@ -116,7 +116,10 @@ describe("connect a model (F3)", () => {
     render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={["/app/connect"]}>
-          <ConnectPage />
+          <Routes>
+            <Route path="/app/connect" element={<ConnectPage />} />
+            <Route path="/app" element={<p>Notebooks home</p>} />
+          </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     );
@@ -149,9 +152,8 @@ describe("connect a model (F3)", () => {
     const modelDropdown = await screen.findByLabelText("Model");
     expect(modelDropdown).toHaveValue("free/model:free");
     await actor.click(screen.getByRole("button", { name: "Use this model" }));
-    expect(
-      await screen.findByText(/free\/model:free is ready/),
-    ).toBeInTheDocument();
+    // First connection: straight to notebooks, no banner stop.
+    expect(await screen.findByText("Notebooks home")).toBeInTheDocument();
 
     const posts = calls.filter(
       (c) => c.method === "POST" && c.url.endsWith("/api/v1/connections"),
@@ -183,7 +185,10 @@ function renderConnect(fetchImpl: (request: Request) => Promise<Response>) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/app/connect"]}>
-        <ConnectPage />
+        <Routes>
+          <Route path="/app/connect" element={<ConnectPage />} />
+          <Route path="/app" element={<p>Notebooks home</p>} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -229,7 +234,20 @@ describe("launch paths (F8)", () => {
     ]) {
       expect(screen.getByRole("option", { name })).toBeInTheDocument();
     }
-    expect(screen.getByLabelText("NVIDIA API key")).toBeInTheDocument();
+    // Regression: browsers ignore autoComplete="off" on password
+    // inputs and offered the saved Pagr account password in the
+    // API-key field on prod. The key field must opt out properly:
+    // "new-password", password-manager ignore attributes, and
+    // read-only until focused so nothing fills in on page load.
+    const keyField = screen.getByLabelText("NVIDIA API key");
+    expect(keyField).toHaveAttribute("autocomplete", "new-password");
+    expect(keyField).toHaveAttribute("name", "pagr-provider-api-key");
+    expect(keyField).toHaveAttribute("data-1p-ignore", "true");
+    expect(keyField).toHaveAttribute("data-lpignore", "true");
+    expect(keyField).toHaveAttribute("data-bwignore", "true");
+    expect(keyField).toHaveAttribute("readonly");
+    await actor.click(keyField);
+    expect(keyField).not.toHaveAttribute("readonly");
     expect(await screen.findByText("0 requests today")).toBeInTheDocument();
 
     // Sign-in is the limited second choice.
@@ -461,9 +479,7 @@ describe("launch paths (F8)", () => {
       "meta/llama-3.3-70b-instruct",
     );
     await actor.click(screen.getByRole("button", { name: "Use typed model" }));
-    expect(
-      await screen.findByText(/meta\/llama-3.3-70b-instruct is ready/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Notebooks home")).toBeInTheDocument();
     expect(bodies[0]).toMatchObject({
       kind: "api_key",
       provider: "nvidia",
@@ -543,7 +559,7 @@ describe("launch paths (F8)", () => {
       expect(await screen.findByLabelText("Model")).toHaveValue(model);
       await actor.click(screen.getByRole("button", { name: "Use this model" }));
       expect(
-        await screen.findByText(new RegExp(`${model} is ready`)),
+        await screen.findByText("Notebooks home"),
       ).toBeInTheDocument();
       expect(bodies[0]).toMatchObject({
         kind: "api_key",
@@ -557,6 +573,63 @@ describe("launch paths (F8)", () => {
     },
     15000,
   );
+  it("stays on connect when reconnecting from settings", async () => {
+    // A connection already exists, so this is a settings
+    // reconnect/add: after picking a model the user stays here
+    // with the ready banner instead of being sent to notebooks.
+    renderConnect(async (request: Request) => {
+      if (request.url.endsWith("/api/v1/config")) return json(configComingSoon);
+      if (request.url.endsWith("/api/v1/usage/today")) return json(usageZero);
+      if (request.method === "GET")
+        return json({
+          items: [
+            {
+              ...base,
+              id: "00000000-0000-4000-8000-000000000001",
+              default_model: "free/model:free",
+            },
+          ],
+        });
+      if (request.url.endsWith("/test"))
+        return json({
+          ok: true,
+          models: [{ id: "nv-model", name: "nv-model", free: false }],
+        });
+      if (request.method === "PATCH")
+        return json({
+          ...base,
+          id: "00000000-0000-4000-8000-0000000000cc",
+          kind: "api_key",
+          label: "NVIDIA",
+          default_model: "nv-model",
+        });
+      return json(
+        {
+          ...base,
+          id: "00000000-0000-4000-8000-0000000000cc",
+          kind: "api_key",
+          label: "NVIDIA",
+        },
+        201,
+      );
+    });
+    const actor = userEvent.setup();
+    await actor.type(
+      await screen.findByLabelText("NVIDIA API key"),
+      "nvapi-reconnect",
+    );
+    await actor.click(screen.getByRole("button", { name: "Test and connect" }));
+    await actor.click(
+      await screen.findByRole("button", { name: "Continue" }),
+    );
+    expect(await screen.findByLabelText("Model")).toHaveValue("nv-model");
+    await actor.click(screen.getByRole("button", { name: "Use this model" }));
+    expect(
+      await screen.findByText(/nv-model is ready/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Notebooks home")).not.toBeInTheDocument();
+  }, 15000);
+
   it("does not claim no model is connected when on-device is ready", async () => {
     // The panel trusts the cache over the flag, so give it the
     // downloaded fallback weights a real ready device would have.

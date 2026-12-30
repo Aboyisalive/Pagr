@@ -22,11 +22,17 @@ import {
   useMemo,
   useState,
   type FormEvent,
+  type InputHTMLAttributes,
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
@@ -82,6 +88,10 @@ interface KeyInput {
 interface PickerState {
   connectionId: string;
   models: ProviderModel[];
+  // True when this is the user's first connection: after picking a
+  // model they go straight to their notebooks. Reconnecting or
+  // adding another connection from settings stays on this page.
+  firstConnection?: boolean;
 }
 
 type PathChoice = "on-device" | "byo";
@@ -89,7 +99,7 @@ type ByoChoice = "sign-in" | "api-key";
 
 function Badge({ children }: { children: string }) {
   return (
-    <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
+    <span className="inline-flex h-6 shrink-0 items-center self-center whitespace-nowrap rounded-full bg-secondary px-2.5 text-xs font-semibold leading-none text-secondary-foreground">
       {children}
     </span>
   );
@@ -240,6 +250,36 @@ function normalizeLocalBaseUrl(raw: string): string {
   return trimmed.endsWith("/v1") ? trimmed : `${trimmed}/v1`;
 }
 
+/**
+ * Props for provider API-key fields. Browsers deliberately ignore
+ * autoComplete="off" on password inputs and offer the saved Pagr
+ * account password instead — alarming, and one tap from sending the
+ * account password to a provider. "new-password" tells the browser
+ * this is not the current credential, the data-* attributes tell
+ * password managers to leave the field alone, and read-only until
+ * first focus stops anything being filled in on page load.
+ */
+function useApiKeyFieldProps(): InputHTMLAttributes<HTMLInputElement> {
+  const [editable, setEditable] = useState(false);
+  return {
+    name: "pagr-provider-api-key",
+    autoComplete: "new-password",
+    autoCapitalize: "none",
+    autoCorrect: "off",
+    spellCheck: false,
+    readOnly: !editable,
+    onFocus: () => setEditable(true),
+    // Password-manager opt-outs (1Password, LastPass, Bitwarden,
+    // Dashlane). React passes data-* attributes through Input.
+    ...({
+      "data-1p-ignore": "true",
+      "data-lpignore": "true",
+      "data-bwignore": "true",
+      "data-form-type": "other",
+    } as InputHTMLAttributes<HTMLInputElement>),
+  };
+}
+
 function LocalEndpointForm() {
   const { t } = useTranslation();
   const ids = useId();
@@ -249,6 +289,7 @@ function LocalEndpointForm() {
   const [baseUrl, setBaseUrl] = useState(localEndpoint?.baseUrl ?? "");
   const [model, setModel] = useState(localEndpoint?.model ?? "");
   const [apiKey, setApiKey] = useState(localEndpoint?.apiKey ?? "");
+  const apiKeyField = useApiKeyFieldProps();
   const [state, setState] = useState<"idle" | "testing" | "saved" | "failed">(
     "idle",
   );
@@ -282,7 +323,11 @@ function LocalEndpointForm() {
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="space-y-4">
+    <form
+      onSubmit={(e) => void submit(e)}
+      autoComplete="off"
+      className="space-y-4"
+    >
       <div>
         <h3 className="font-semibold">{t("connect2.localTitle")}</h3>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -327,10 +372,9 @@ function LocalEndpointForm() {
           <Input
             id={`${ids}-key`}
             type="password"
-            autoComplete="off"
+            {...apiKeyField}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            spellCheck={false}
           />
         </div>
       </div>
@@ -405,6 +449,7 @@ function ApiKeyForm({
   const { t } = useTranslation();
   const ids = useId();
   const [apiKey, setApiKey] = useState("");
+  const apiKeyField = useApiKeyFieldProps();
   const [showKey, setShowKey] = useState(false);
   const [adapter, setAdapter] = useState<ConnectionAdapter>("openai_chat");
   const [baseUrl, setBaseUrl] = useState("");
@@ -442,7 +487,7 @@ function ApiKeyForm({
     "min-h-11 w-full rounded-xl border border-input bg-transparent px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} autoComplete="off" className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor={`${ids}-provider`}>
@@ -479,8 +524,7 @@ function ApiKeyForm({
             <Input
               id={`${ids}-key`}
               type={showKey ? "text" : "password"}
-              autoComplete="off"
-              spellCheck={false}
+              {...apiKeyField}
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               placeholder={
@@ -589,6 +633,7 @@ export function ConnectPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const online = useOnline();
   const selectedConnectionId = useUiStore((s) => s.selectedConnectionId);
@@ -660,6 +705,38 @@ export function ConnectPage() {
     }
   }, [location.hash]);
 
+  // OAuth return (?connected=…): a first connection goes straight
+  // to notebooks; reconnecting from settings (a connection already
+  // existed, so there are now several, or this one still needs a
+  // model picked) stays here with the banner.
+  // Remembered across the OAuth round-trip: reconnecting the same
+  // provider can keep the connection count at one, so the count
+  // alone cannot tell a first connect from a settings reconnect.
+  const markOAuthStart = () => {
+    try {
+      sessionStorage.setItem(
+        "pagr-oauth-had-connection",
+        (connections.data?.length ?? 0) > 0 ? "1" : "0",
+      );
+    } catch {
+      // Storage unavailable: the count check below still applies.
+    }
+  };
+  useEffect(() => {
+    if (!connectedParam || !connections.data || !usable) return;
+    let hadConnection: string | null = null;
+    try {
+      hadConnection = sessionStorage.getItem("pagr-oauth-had-connection");
+      sessionStorage.removeItem("pagr-oauth-had-connection");
+    } catch {
+      hadConnection = null;
+    }
+    if (hadConnection === "1") return;
+    if (connections.data.length === 1) {
+      navigate("/app", { replace: true });
+    }
+  }, [connectedParam, connections.data, usable, navigate]);
+
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: connectionsQueryKey });
 
@@ -686,7 +763,10 @@ export function ConnectPage() {
       setModelSearch("");
       setManualModel("");
       setPickedModel(state.models[0]?.id ?? "");
-      setPicker(state);
+      setPicker({
+        ...state,
+        firstConnection: (connections.data?.length ?? 0) === 0,
+      });
       await invalidate();
     },
     onError: (err) => {
@@ -707,11 +787,15 @@ export function ConnectPage() {
       return { connectionId: picker.connectionId, model: model.id };
     },
     onSuccess: async ({ connectionId, model }) => {
+      const firstConnection = picker?.firstConnection;
       setSelectedModel(connectionId, model);
       setModelPath("connection");
-      setSavedModel(model);
       setPicker(undefined);
       await invalidate();
+      // First connect: straight to notebooks. Reconnecting or
+      // adding a connection from settings: stay, with the banner.
+      if (firstConnection) navigate("/app");
+      else setSavedModel(model);
     },
     onError: () => setError(t("connect.modelSaveFailed")),
   });
@@ -949,13 +1033,13 @@ export function ConnectPage() {
                 return (
                   <li key={connection.id} className="glass app-panel p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="flex flex-wrap items-center gap-2 font-semibold">
                           <PlugZap
                             aria-hidden="true"
                             className="size-4 shrink-0"
                           />
-                          <span className="truncate">
+                          <span className="min-w-0 truncate">
                             {connection.label || kindLabel(connection)}
                           </span>
                           <Badge>{kindLabel(connection)}</Badge>
@@ -965,7 +1049,7 @@ export function ConnectPage() {
                             </span>
                           ) : null}
                         </p>
-                        <p className="mt-1 text-sm text-muted-foreground">
+                        <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
                           {isUsable
                             ? t("connect.defaultModel", {
                                 model: usable.model,
@@ -979,7 +1063,7 @@ export function ConnectPage() {
                       </div>
                       <span
                         className={cn(
-                          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
+                          "inline-flex h-6 shrink-0 items-center gap-1.5 self-start whitespace-nowrap rounded-full px-2.5 text-xs font-semibold leading-none",
                           connection.status === "active"
                             ? "bg-primary text-primary-foreground"
                             : "bg-secondary text-secondary-foreground",
@@ -1003,7 +1087,7 @@ export function ConnectPage() {
                             : t("connect.statusDisabled")}
                       </span>
                     </div>
-                    <div className="mt-4 flex flex-wrap gap-1">
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
                       {isUsable && !inUse ? (
                         <Button
                           type="button"
@@ -1066,7 +1150,10 @@ export function ConnectPage() {
                       connection.status === "needs_reconnect" &&
                       !chatgptComingSoon ? (
                         <Button asChild variant="outline" size="sm">
-                          <a href={chatGptSignInUrl(connection.id)}>
+                          <a
+                            href={chatGptSignInUrl(connection.id)}
+                            onClick={markOAuthStart}
+                          >
                             {t("connect2.chatgptReconnect")}
                           </a>
                         </Button>
@@ -1333,6 +1420,7 @@ export function ConnectPage() {
                             disabled={!online}
                             onClick={() =>
                               requireConsent("chatgpt_plan", "ChatGPT", () => {
+                                markOAuthStart();
                                 window.location.assign(
                                   chatGptSignInUrl(chatgptNeedsReconnect?.id),
                                 );
@@ -1371,6 +1459,7 @@ export function ConnectPage() {
                         disabled={!online}
                         onClick={() =>
                           requireConsent("openrouter", "OpenRouter", () => {
+                            markOAuthStart();
                             window.location.assign(openRouterSignInUrl());
                           })
                         }
