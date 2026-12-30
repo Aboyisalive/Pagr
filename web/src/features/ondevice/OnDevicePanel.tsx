@@ -113,7 +113,11 @@ export function OnDevicePanel() {
     setState("downloading");
     setProgress(0);
     try {
-      await navigator.storage?.persist?.().catch(() => false);
+      // Ask for persistent storage, but never block the download on
+      // it: Firefox shows a permission prompt for persist(), and
+      // awaiting it stalls setup at 0% until the user answers
+      // (measured in Zen/Firefox on Linux).
+      void navigator.storage?.persist?.().catch(() => false);
       await loadEngine(selectedId, (report) => {
         if (mounted.current) setProgress(report.progress);
       });
