@@ -68,6 +68,9 @@ type fakeExtractor struct{}
 func (fakeExtractor) ExtractPDF(context.Context, string, []byte) (ingest.Extracted, error) {
 	return ingest.Extracted{PageCount: 1, Pages: []ingest.Page{{Page: 1, Text: "PDF text about cells."}}}, nil
 }
+func (fakeExtractor) ExtractDocument(context.Context, string, []byte) (ingest.Extracted, error) {
+	return ingest.Extracted{PageCount: 1, Pages: []ingest.Page{{Page: 1, Text: "Document text about cells."}}}, nil
+}
 func (fakeExtractor) ExtractURL(context.Context, string) (ingest.Extracted, error) {
 	return ingest.Extracted{Title: "Web", PageCount: 1, Pages: []ingest.Page{{Page: 1, Text: "Web text."}}}, nil
 }

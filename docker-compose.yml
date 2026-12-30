@@ -88,6 +88,8 @@ services:
   sidecar:
     build:
       context: ./sidecar
+    mem_limit: 3g
+    pids_limit: 512
     environment:
       PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:-}"
       PAGR_SIDECAR_EMBED_CACHE_DIR: "/cache/fastembed"

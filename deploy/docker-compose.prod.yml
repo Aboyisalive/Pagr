@@ -94,6 +94,8 @@ services:
     build:
       context: ../sidecar
     restart: unless-stopped
+    mem_limit: 3g
+    pids_limit: 512
     environment:
       PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:?set PAGR_SIDECAR_SECRET}"
       PAGR_SIDECAR_EMBED_CACHE_DIR: /cache/fastembed

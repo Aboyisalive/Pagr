@@ -662,11 +662,19 @@ paths:
           $ref: "#/components/responses/NotFound"
     post:
       operationId: createSource
-      summary: Add a source (PDF upload, URL, pasted text, or YouTube link)
+      summary: Add a source (document upload, URL, pasted text, or YouTube link)
       description: >-
-        Multipart form: type (pdf|url|text|youtube), optional title, and
-        file (pdf, max 25 MB), url (url/youtube), or text (max 500k
-        chars). Ingestion runs async; poll the source until ready/failed.
+        Multipart form: type (pdf|document|url|text|youtube), optional
+        title, and file (pdf/document, max 25 MB; document covers
+        Word/LibreOffice formats, Markdown, plain text, HTML, EPUB and
+        XPS; extensions: docx docm dotx dotm docb odt ott fodt sxw
+        stw uot doc dot wps wpd lwp abw zabw hwp hwpx pages cwk vor
+        rtf md markdown mdown mkd txt text html htm xhtml oth mhtml
+        mht xml epub xps oxps), url (url/youtube), or text (max 500k
+        chars). Unsupported extensions and magic-byte mismatches are
+        400. For document sources original_ref carries the uploaded
+        filename. Ingestion
+        runs async; poll the source until ready/failed.
       tags:
         - sources
       parameters:
@@ -686,6 +694,7 @@ paths:
                   type: string
                   enum:
                     - pdf
+                    - document
                     - url
                     - text
                     - youtube
@@ -1670,10 +1679,10 @@ paths:
       summary: Download the original uploaded source file
       description: >-
         Permission-checked (view role) original bytes from blob
-        storage: application/pdf for PDF sources, text/plain for
-        pasted-text sources. URL/YouTube sources have no original
-        file and answer 409. Served with Content-Disposition
-        attachment and nosniff.
+        storage, with the document's own content type for PDF and
+        document sources and text/plain for pasted-text sources.
+        URL/YouTube sources have no original file and answer 409.
+        Served with Content-Disposition attachment and nosniff.
       tags: [sources]
       security: [{sessionCookie: []}]
       responses:
@@ -1683,6 +1692,8 @@ paths:
             application/pdf:
               schema: {type: string, format: binary}
             text/plain:
+              schema: {type: string, format: binary}
+            application/octet-stream:
               schema: {type: string, format: binary}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -2262,6 +2273,7 @@ components:
           type: string
           enum:
             - pdf
+            - document
             - url
             - text
             - youtube

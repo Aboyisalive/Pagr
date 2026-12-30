@@ -23,5 +23,11 @@ describe("add sources modal", () => {
     expect(
       screen.getByRole("tab", { name: /copied text/i }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/add documents/i)).toBeInTheDocument();
+    const accept = document.querySelector('input[type="file"]')?.getAttribute("accept");
+    expect(accept).toContain(".docx");
+    expect(accept).toContain(".odt");
+    expect(accept).toContain(".md");
+    expect(accept).toContain(".pdf");
   });
 });

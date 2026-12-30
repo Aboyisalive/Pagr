@@ -10,6 +10,7 @@ Endpoints:
 |---|---|---|---|
 | `GET /healthz` | none | — | `{"status": "ok", "embedding_model": ..., "embedding_state": ..., "embedding_ready": bool}` |
 | `POST /extract/pdf` | secret | multipart file `file` (≤ 25 MiB) | `{"pages": [{"page": 1, "text": ...}], "page_count": N}` |
+| `POST /extract/document` | secret | multipart file `file` (≤ 25 MiB) | `{"pages": [{"page": 1, "text": ...}], "page_count": 1}` |
 | `POST /extract/url` | secret | `{"url": "https://..."}` | `{"url": final_url, "title": str\|null, "text": main_article_text}` |
 | `POST /extract/youtube` | secret | `{"url": "...", "lang": "es"?}` | `{"video_id", "title", "url", "language", "caption_type": "manual"\|"automatic", "segments": [{"start", "end", "text"}], "full_text"}` |
 | `POST /embed` | secret | `{"texts": ["...", ...]}` (1–64 texts) | `{"embedding_model": ..., "dim": 384, "count": N, "vectors": [[...], ...]}` |
@@ -24,15 +25,18 @@ stable machine-readable `code` the Go ingestion worker can branch on:
 | `unauthorized` | 401 | missing/wrong sidecar secret |
 | `sidecar_secret_not_configured` | 503 | `PAGR_SIDECAR_SECRET` unset on the sidecar (fails closed) |
 | `invalid_pdf` | 422 | unparseable or password-protected PDF |
+| `invalid_document` | 422 | unparseable or password-protected document |
+| `unsupported_document` | 422 | document extension/format not supported |
 | `scanned_pdf_unsupported` | 422 | PDF has almost no extractable text (< 100 non-whitespace chars total; OCR is post-MVP) |
-| `too_large` | 413 | PDF upload or fetched URL body over its cap |
+| `too_large` | 413 | upload, extracted text, or fetched URL body over its cap |
+| `converter_unavailable` | 503 | LibreOffice/bubblewrap missing for a legacy document |
 | `invalid_url` | 422 | non-http(s) scheme, credentials in URL, missing host, bad port |
 | `ssrf_blocked` | 403 | URL host resolves to a non-public IP (see below) |
 | `dns_failed` | 502 | URL host could not be resolved |
 | `fetch_failed` | 502 | upstream fetch failed / non-200 status |
 | `fetch_timeout` | 504 | total 15s fetch budget exceeded |
 | `too_many_redirects` | 502 | more than 3 redirects |
-| `empty_extraction` | 422 | no main article text found at URL |
+| `empty_extraction` | 422 | no readable text found in the source |
 | `invalid_youtube_url` | 422 | not a youtube.com/youtu.be URL |
 | `no_captions` | 422 | video has no caption tracks |
 | `youtube_fetch_failed` | 502 | yt-dlp could not fetch the video |
@@ -77,6 +81,22 @@ next `/embed` request. The first load downloads ~0.22 GB into the
 cache dir (`PAGR_SIDECAR_EMBED_CACHE_DIR` or `FASTEMBED_CACHE_PATH`;
 the Compose service mounts the `sidecar-cache` volume at
 `/cache/fastembed`).
+
+## Document extraction
+
+`POST /extract/document` accepts Word (`.docx/.docm/.dotx/.dotm/.doc/.dot/.docb/.rtf`),
+LibreOffice/OpenDocument (`.odt/.ott/.fodt/.sxw/.stw/.uot` and legacy
+writer formats such as `.wps/.wpd/.pages`), Markdown, plain text,
+HTML/MHTML, XML, EPUB and XPS. Modern container/text formats are parsed
+with the Python standard library only — macros, embedded objects,
+external XML entities and linked resources are never executed or
+fetched, and archive/XML/text expansion is capped (zip-bomb and XXE
+defences). Legacy binary formats are converted by headless LibreOffice
+Writer inside a bubblewrap sandbox: no network, cleared environment
+(no sidecar secret), read-only runtime, private temp directory,
+very-high macro security, CPU/file-size limits and a 90s timeout. The
+sidecar image therefore installs `libreoffice-writer-nogui`,
+`bubblewrap` and Liberation fonts.
 
 ## URL fetching (SSRF)
 

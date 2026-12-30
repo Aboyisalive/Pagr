@@ -163,7 +163,9 @@ func (s *Server) CreateSource(w http.ResponseWriter, r *http.Request, id Noteboo
 		return
 	}
 	maxPDF := s.maxPDFBytes
-	if maxPDF <= 0 {
+	if maxPDF <= 0 || maxPDF > defaultMaxPDF {
+		// The sidecar hard-caps uploads at 25 MiB; accepting more here
+		// would only fail ingestion later.
 		maxPDF = defaultMaxPDF
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxPDF+(2<<20))
@@ -181,25 +183,43 @@ func (s *Server) CreateSource(w http.ResponseWriter, r *http.Request, id Noteboo
 	var blobData []byte
 	var originalRef string
 	switch typ {
-	case "pdf":
+	case "pdf", "document":
 		file, header, err := r.FormFile("file")
 		if err != nil {
-			WriteBadRequest(w, r, "pdf sources need a file upload")
+			WriteBadRequest(w, r, typ+" sources need a file upload")
 			return
 		}
 		defer func() { _ = file.Close() }()
 		data, err := io.ReadAll(io.LimitReader(file, maxPDF+1))
 		if err != nil || int64(len(data)) > maxPDF {
-			WriteBadRequest(w, r, "PDF exceeds the size limit")
+			WriteBadRequest(w, r, "file exceeds the size limit")
 			return
 		}
-		if len(data) < 5 || string(data[:5]) != "%PDF-" {
-			WriteBadRequest(w, r, "file is not a PDF")
-			return
+		if typ == "pdf" {
+			if len(data) < 5 || string(data[:5]) != "%PDF-" {
+				WriteBadRequest(w, r, "file is not a PDF")
+				return
+			}
+		} else {
+			ext := documentExtension(header.Filename)
+			if ext == "" {
+				WriteBadRequest(w, r, "unsupported document format (Word, LibreOffice, Markdown, text, HTML, EPUB and XPS files are supported)")
+				return
+			}
+			if !validDocumentBytes(ext, data) {
+				WriteBadRequest(w, r, "file does not look like a "+ext+" document")
+				return
+			}
+			// The filename carries the format for the worker and the
+			// download endpoint; the title may be user-chosen.
+			originalRef = header.Filename
 		}
 		blobData = data
 		if title == "" {
 			title = header.Filename
+			if len(title) > 300 {
+				title = title[:300]
+			}
 		}
 	case "text":
 		text := r.FormValue("text")
@@ -222,7 +242,7 @@ func (s *Server) CreateSource(w http.ResponseWriter, r *http.Request, id Noteboo
 			return
 		}
 	default:
-		WriteBadRequest(w, r, "type must be pdf, url, text, or youtube")
+		WriteBadRequest(w, r, "type must be pdf, document, url, text, or youtube")
 		return
 	}
 
@@ -468,10 +488,17 @@ func (s *Server) GetSourceFile(w http.ResponseWriter, r *http.Request, id Source
 	switch src.Type {
 	case "pdf":
 		contentType, ext = "application/pdf", ".pdf"
+	case "document":
+		contentType, ext = documentContentType(src.OriginalRef.String)
 	case "text":
 		contentType, ext = "text/plain; charset=utf-8", ".txt"
 	}
-	name := strings.TrimSpace(src.Title)
+	name := strings.Map(func(r rune) rune {
+		if r < 0x20 || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(src.Title))
 	if name == "" {
 		name = "source"
 	}

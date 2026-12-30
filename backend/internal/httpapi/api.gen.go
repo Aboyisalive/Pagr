@@ -433,15 +433,18 @@ func (e SourceStatus) Valid() bool {
 
 // Defines values for SourceType.
 const (
-	SourceTypePdf     SourceType = "pdf"
-	SourceTypeText    SourceType = "text"
-	SourceTypeUrl     SourceType = "url"
-	SourceTypeYoutube SourceType = "youtube"
+	SourceTypeDocument SourceType = "document"
+	SourceTypePdf      SourceType = "pdf"
+	SourceTypeText     SourceType = "text"
+	SourceTypeUrl      SourceType = "url"
+	SourceTypeYoutube  SourceType = "youtube"
 )
 
 // Valid indicates whether the value is a known member of the SourceType enum.
 func (e SourceType) Valid() bool {
 	switch e {
+	case SourceTypeDocument:
+		return true
 	case SourceTypePdf:
 		return true
 	case SourceTypeText:
@@ -475,15 +478,18 @@ func (e UpdateNotebookRequestAccessMode) Valid() bool {
 
 // Defines values for CreateSourceMultipartBodyType.
 const (
-	CreateSourceMultipartBodyTypePdf     CreateSourceMultipartBodyType = "pdf"
-	CreateSourceMultipartBodyTypeText    CreateSourceMultipartBodyType = "text"
-	CreateSourceMultipartBodyTypeUrl     CreateSourceMultipartBodyType = "url"
-	CreateSourceMultipartBodyTypeYoutube CreateSourceMultipartBodyType = "youtube"
+	CreateSourceMultipartBodyTypeDocument CreateSourceMultipartBodyType = "document"
+	CreateSourceMultipartBodyTypePdf      CreateSourceMultipartBodyType = "pdf"
+	CreateSourceMultipartBodyTypeText     CreateSourceMultipartBodyType = "text"
+	CreateSourceMultipartBodyTypeUrl      CreateSourceMultipartBodyType = "url"
+	CreateSourceMultipartBodyTypeYoutube  CreateSourceMultipartBodyType = "youtube"
 )
 
 // Valid indicates whether the value is a known member of the CreateSourceMultipartBodyType enum.
 func (e CreateSourceMultipartBodyType) Valid() bool {
 	switch e {
+	case CreateSourceMultipartBodyTypeDocument:
+		return true
 	case CreateSourceMultipartBodyTypePdf:
 		return true
 	case CreateSourceMultipartBodyTypeText:
@@ -1773,7 +1779,7 @@ type ServerInterface interface {
 	// ListSources List sources in a notebook
 	// (GET /api/v1/notebooks/{id}/sources)
 	ListSources(w http.ResponseWriter, r *http.Request, id NotebookID, params ListSourcesParams)
-	// CreateSource Add a source (PDF upload, URL, pasted text, or YouTube link)
+	// CreateSource Add a source (document upload, URL, pasted text, or YouTube link)
 	// (POST /api/v1/notebooks/{id}/sources)
 	CreateSource(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateSourceParams)
 	// DeleteNote Delete a note (requires edit_notes on its notebook)
@@ -2078,7 +2084,7 @@ func (_ Unimplemented) ListSources(w http.ResponseWriter, r *http.Request, id No
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// CreateSource Add a source (PDF upload, URL, pasted text, or YouTube link)
+// CreateSource Add a source (document upload, URL, pasted text, or YouTube link)
 // (POST /api/v1/notebooks/{id}/sources)
 func (_ Unimplemented) CreateSource(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateSourceParams) {
 	w.WriteHeader(http.StatusNotImplemented)

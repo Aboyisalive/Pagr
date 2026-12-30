@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   FileText,
+  FileType2,
   Link2,
   Loader2,
   Plus,
@@ -43,6 +44,7 @@ const SOURCES_PAGE_SIZE = DEFAULT_LIST_LIMIT;
 
 const TYPE_ICONS = {
   pdf: FileText,
+  document: FileType2,
   url: Link2,
   text: Type,
   youtube: MonitorPlay,
@@ -336,10 +338,15 @@ export function SourcesPanel({
                       <Icon aria-hidden="true" className="size-4" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold">{source.title}</p>
+                      <p className="truncate text-sm font-semibold" title={source.title}>{source.title}</p>
                       <p className="mt-1 flex flex-wrap items-center gap-1.5">
                         <StatusChip source={source} />
-                        {source.page_count > 0 ? (
+                        {source.type === "document" && source.original_ref ? (
+                          <span className="text-xs uppercase text-muted-foreground">
+                            {source.original_ref.split(".").pop()}
+                          </span>
+                        ) : null}
+                        {source.type === "pdf" && source.page_count > 0 ? (
                           <span className="text-xs text-muted-foreground">
                             {t("workspace.pages", { count: source.page_count })}
                           </span>

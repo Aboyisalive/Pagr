@@ -341,8 +341,8 @@ export interface paths {
         get: operations["listSources"];
         put?: never;
         /**
-         * Add a source (PDF upload, URL, pasted text, or YouTube link)
-         * @description Multipart form: type (pdf|url|text|youtube), optional title, and file (pdf, max 25 MB), url (url/youtube), or text (max 500k chars). Ingestion runs async; poll the source until ready/failed.
+         * Add a source (document upload, URL, pasted text, or YouTube link)
+         * @description Multipart form: type (pdf|document|url|text|youtube), optional title, and file (pdf/document, max 25 MB; document covers Word/LibreOffice formats, Markdown, plain text, HTML, EPUB and XPS; extensions: docx docm dotx dotm docb odt ott fodt sxw stw uot doc dot wps wpd lwp abw zabw hwp hwpx pages cwk vor rtf md markdown mdown mkd txt text html htm xhtml oth mhtml mht xml epub xps oxps), url (url/youtube), or text (max 500k chars). Unsupported extensions and magic-byte mismatches are 400. For document sources original_ref carries the uploaded filename. Ingestion runs async; poll the source until ready/failed.
          */
         post: operations["createSource"];
         delete?: never;
@@ -884,7 +884,7 @@ export interface paths {
         };
         /**
          * Download the original uploaded source file
-         * @description Permission-checked (view role) original bytes from blob storage: application/pdf for PDF sources, text/plain for pasted-text sources. URL/YouTube sources have no original file and answer 409. Served with Content-Disposition attachment and nosniff.
+         * @description Permission-checked (view role) original bytes from blob storage, with the document's own content type for PDF and document sources and text/plain for pasted-text sources. URL/YouTube sources have no original file and answer 409. Served with Content-Disposition attachment and nosniff.
          */
         get: operations["getSourceFile"];
         put?: never;
@@ -1089,7 +1089,7 @@ export interface components {
             /** Format: uuid */
             notebook_id: string;
             /** @enum {string} */
-            type: "pdf" | "url" | "text" | "youtube";
+            type: "pdf" | "document" | "url" | "text" | "youtube";
             title: string;
             original_ref?: string | null;
             /** @enum {string} */
@@ -2341,7 +2341,7 @@ export interface operations {
             content: {
                 "multipart/form-data": {
                     /** @enum {string} */
-                    type: "pdf" | "url" | "text" | "youtube";
+                    type: "pdf" | "document" | "url" | "text" | "youtube";
                     title?: string;
                     url?: string;
                     text?: string;
@@ -3378,6 +3378,7 @@ export interface operations {
                 content: {
                     "application/pdf": string;
                     "text/plain": string;
+                    "application/octet-stream": string;
                 };
             };
             401: components["responses"]["Unauthorized"];

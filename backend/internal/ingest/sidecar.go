@@ -63,8 +63,14 @@ func (e *SidecarError) UserMessage() string {
 		return "This video has no captions to read."
 	case "invalid_pdf":
 		return "This PDF could not be read (it may be damaged or password-protected)."
+	case "invalid_document":
+		return "This document could not be read (it may be damaged or password-protected)."
+	case "unsupported_document":
+		return "This document format is not supported."
+	case "converter_unavailable":
+		return "Document conversion is temporarily unavailable. Please try again."
 	case "empty_extraction":
-		return "No readable article text was found at that URL."
+		return "No readable text was found in that source."
 	case "ssrf_blocked", "invalid_url", "invalid_youtube_url":
 		return "That URL cannot be fetched."
 	case "too_large":
@@ -76,6 +82,7 @@ func (e *SidecarError) UserMessage() string {
 
 var nonRetryableCodes = map[string]bool{
 	"scanned_pdf_unsupported": true, "no_captions": true, "invalid_pdf": true,
+	"invalid_document": true, "unsupported_document": true,
 	"empty_extraction": true, "ssrf_blocked": true, "invalid_url": true,
 	"invalid_youtube_url": true, "too_large": true, "unauthorized": true,
 	"sidecar_secret_not_configured": true,
@@ -93,6 +100,7 @@ func IsRetryable(err error) bool {
 // Extractor is the sidecar surface the worker needs (fakes in tests).
 type Extractor interface {
 	ExtractPDF(ctx context.Context, filename string, data []byte) (Extracted, error)
+	ExtractDocument(ctx context.Context, filename string, data []byte) (Extracted, error)
 	ExtractURL(ctx context.Context, url string) (Extracted, error)
 	ExtractYouTube(ctx context.Context, url string) (Extracted, error)
 	Embed(ctx context.Context, texts []string) (model string, vectors [][]float32, err error)
@@ -178,6 +186,16 @@ func (c *SidecarClient) postJSON(ctx context.Context, path string, in any) ([]by
 }
 
 func (c *SidecarClient) ExtractPDF(ctx context.Context, filename string, data []byte) (Extracted, error) {
+	return c.extractFile(ctx, "/extract/pdf", filename, data)
+}
+
+// ExtractDocument extracts text from a Word/LibreOffice/Markdown/text
+// document upload via the sidecar's document parser.
+func (c *SidecarClient) ExtractDocument(ctx context.Context, filename string, data []byte) (Extracted, error) {
+	return c.extractFile(ctx, "/extract/document", filename, data)
+}
+
+func (c *SidecarClient) extractFile(ctx context.Context, path, filename string, data []byte) (Extracted, error) {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	part, err := mw.CreateFormFile("file", filename)
@@ -190,7 +208,7 @@ func (c *SidecarClient) ExtractPDF(ctx context.Context, filename string, data []
 	if err := mw.Close(); err != nil {
 		return Extracted{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/extract/pdf", &buf)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+path, &buf)
 	if err != nil {
 		return Extracted{}, err
 	}
@@ -204,7 +222,7 @@ func (c *SidecarClient) ExtractPDF(ctx context.Context, filename string, data []
 		PageCount int    `json:"page_count"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		return Extracted{}, fmt.Errorf("ingest: decode pdf extraction: %w", err)
+		return Extracted{}, fmt.Errorf("ingest: decode file extraction: %w", err)
 	}
 	return Extracted{Pages: out.Pages, PageCount: out.PageCount}, nil
 }

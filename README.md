@@ -10,7 +10,7 @@
 
 Pagr is an open-source, bring-your-own-AI (BYOAI) study and research
 notebook — a NotebookLM-style replacement you can self-host. You add sources
-(PDFs, URLs, pasted text, YouTube transcripts), Pagr extracts and indexes
+(documents, URLs, pasted text, YouTube transcripts), Pagr extracts and indexes
 them, retrieves the relevant passages, and answers questions with streaming,
 cited responses anchored to the exact source text.
 
@@ -42,7 +42,7 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
 - **Notebooks** — create, rename, delete; All / My / Shared / Collections /
   Downloaded views, search, sort, grid/list. (Collections and Downloaded
   are honest empty states until their backends land — see gaps.)
-- **Sources** — add PDFs (drag-and-drop, multi-file with per-file status),
+- **Sources** — add documents — PDF, Word (.docx/.docm/.dotx/.dotm/.doc/.dot/.rtf), LibreOffice/OpenDocument (.odt/.ott/.fodt and legacy writer formats), Markdown, plain text, HTML/MHTML, EPUB and XPS — (drag-and-drop, multi-file with per-file status),
   website/YouTube links, or pasted text. Extraction and embeddings run in
   the Python sidecar; ingestion status is tracked per source. No summary is
   generated on add — each source has an on-demand **Generate summary**.

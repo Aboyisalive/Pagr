@@ -30,21 +30,30 @@ import {
   type SourceType,
 } from "@/lib/api/sources";
 import { cachePdf } from "@/lib/pdfCache";
+import { DOCUMENT_EXTENSIONS, UPLOAD_ACCEPT } from "./documentFormats";
 import { cn } from "@/lib/utils";
 
 type AddTab = "upload" | "link" | "text";
 
 interface FileStatus {
   name: string;
-  state: "adding" | "added" | "failed";
+  state: "adding" | "added" | "failed" | "skipped";
 }
 
 /**
- * Add-source modal: drag-drop / multi-PDF upload, website or
+ * Add-source modal: drag-drop / multi-file document upload (PDF,
+ * Word, LibreOffice, Markdown, text, HTML, EPUB, XPS), website or
  * YouTube link, and pasted text — all through the existing
  * sources API. Shows how many sources the notebook already has
  * and per-file progress while uploading.
  */
+
+function uploadKind(file: File): "pdf" | "document" | undefined {
+  const name = file.name.toLowerCase();
+  if (file.type === "application/pdf" || name.endsWith(".pdf")) return "pdf";
+  if (DOCUMENT_EXTENSIONS.some((ext) => name.endsWith(ext))) return "document";
+  return undefined;
+}
 export function AddSourceModal({
   notebookId,
   sourceCount,
@@ -84,25 +93,33 @@ export function AddSourceModal({
     queryClient.invalidateQueries({ queryKey: sourcesQueryKey(notebookId) });
 
   async function uploadFiles(files: File[]) {
-    const pdfs = files.filter(
-      (f) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"),
+    if (busy) return;
+    const maxBytes = 25 * 1024 * 1024;
+    const entries = files.map((file) => ({ file, kind: uploadKind(file) }));
+    const uploads = entries.filter(
+      (entry): entry is { file: File; kind: "pdf" | "document" } =>
+        entry.kind !== undefined && entry.file.size > 0 && entry.file.size <= maxBytes,
     );
-    if (pdfs.length === 0) {
+    const skipped = entries.filter((entry) => !uploads.includes(entry as never));
+    setFileStatuses([
+      ...uploads.map(({ file }) => ({ name: file.name, state: "adding" as const })),
+      ...skipped.map(({ file }) => ({ name: file.name, state: "skipped" as const })),
+    ]);
+    if (uploads.length === 0) {
       setError(t("workspace.onlyPdf"));
       return;
     }
-    setError(files.length > pdfs.length ? t("workspace.onlyPdf") : undefined);
+    setError(skipped.length > 0 ? t("workspace.onlyPdf") : undefined);
     setBusy(true);
-    setFileStatuses(pdfs.map((f) => ({ name: f.name, state: "adding" })));
     let added = 0;
-    for (const file of pdfs) {
+    for (const { file, kind } of uploads) {
       try {
         const source = await addSource(notebookId, {
-          type: "pdf",
-          title: pdfs.length === 1 ? title : undefined,
+          type: kind,
+          title: uploads.length === 1 ? title : undefined,
           file,
         });
-        void cachePdf(source.id, file);
+        if (kind === "pdf") void cachePdf(source.id, file);
         added += 1;
         setFileStatuses((prev) =>
           prev.map((s) =>
@@ -264,13 +281,14 @@ export function AddSourceModal({
                 ref={fileRef}
                 id={`${ids}-file`}
                 type="file"
-                accept="application/pdf,.pdf"
+                accept={UPLOAD_ACCEPT}
                 multiple
                 className="sr-only"
                 aria-label={t("workspace.fileLabel")}
                 onChange={(e) => {
-                  const files = e.target.files;
-                  if (files && files.length > 0) void uploadFiles([...files]);
+                  const files = e.target.files ? [...e.target.files] : [];
+                  e.target.value = "";
+                  if (files.length > 0) void uploadFiles(files);
                 }}
               />
             </div>
@@ -352,7 +370,7 @@ export function AddSourceModal({
           </div>
 
           {fileStatuses.length > 0 ? (
-            <ul className="space-y-1.5" aria-live="polite">
+            <ul className="max-h-40 space-y-1.5 overflow-y-auto" aria-live="polite">
               {fileStatuses.map((status) => (
                 <li
                   key={status.name}
@@ -370,7 +388,9 @@ export function AddSourceModal({
                       ? t("workspace.uploadingFile", { name: status.name })
                       : status.state === "added"
                         ? t("workspace.addedFile", { name: status.name })
-                        : t("workspace.failedFile", { name: status.name })}
+                        : status.state === "skipped"
+                          ? t("workspace.skippedFile", { name: status.name })
+                          : t("workspace.failedFile", { name: status.name })}
                   </span>
                 </li>
               ))}

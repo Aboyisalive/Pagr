@@ -50,7 +50,7 @@ yet verified against real provider accounts.
 
 ### 3.2 Sources and ingestion
 
-- FR-4: Add sources by PDF upload, URL, pasted text, and YouTube
+- FR-4: Add sources by document upload (PDF, Word (.docx/.docm/.dotx/.dotm/.doc/.dot/.rtf), LibreOffice/OpenDocument (.odt/.ott/.fodt and legacy writer formats), Markdown, plain text, HTML/MHTML, EPUB and XPS), URL, pasted text, and YouTube
   transcript. Ingestion is asynchronous with visible status
   (queued, processing, ready, failed) and retry.
 - FR-5: Extraction (Python sidecar), chunking, and embeddings stored

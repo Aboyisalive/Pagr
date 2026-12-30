@@ -128,10 +128,19 @@ func (s *Service) extract(ctx context.Context, src db.Source) (Extracted, error)
 			return Extracted{}, err
 		}
 		return Extracted{Pages: []Page{{Page: 1, Text: string(data)}}, PageCount: 1}, nil
-	case "pdf":
+	case "pdf", "document":
 		data, err := s.readBlob(ctx, src.BlobKey.String)
 		if err != nil {
 			return Extracted{}, err
+		}
+		if src.Type == "document" {
+			// original_ref is the uploaded filename; its extension
+			// selects the sidecar parser.
+			name := src.OriginalRef.String
+			if name == "" {
+				name = src.Title
+			}
+			return s.Sidecar.ExtractDocument(ctx, name, data)
 		}
 		name := src.Title
 		if name == "" {
@@ -143,13 +152,13 @@ func (s *Service) extract(ctx context.Context, src db.Source) (Extracted, error)
 	case "youtube":
 		return s.Sidecar.ExtractYouTube(ctx, src.OriginalRef.String)
 	default:
-		return Extracted{}, &SidecarError{Code: "invalid_url", Detail: "unknown source type " + src.Type}
+		return Extracted{}, &SidecarError{Code: "unsupported_document", Detail: "unknown source type " + src.Type}
 	}
 }
 
 func (s *Service) readBlob(ctx context.Context, key string) ([]byte, error) {
 	if key == "" {
-		return nil, &SidecarError{Code: "invalid_pdf", Detail: "source has no stored file"}
+		return nil, &SidecarError{Code: "invalid_document", Detail: "source has no stored file"}
 	}
 	rc, err := s.Blobs.Get(ctx, key)
 	if err != nil {

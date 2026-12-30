@@ -42,7 +42,7 @@ Primary audience: students and self-learners who want control over their AI and 
 ### 3.1 MVP
 
 - Auth, users, notebooks. Schema includes owner and group ownership from day one.
-- Source ingestion: PDF, URL, pasted text, YouTube transcript.
+- Source ingestion: document upload (PDF, Word (.docx/.docm/.dotx/.dotm/.doc/.dot/.rtf), LibreOffice/OpenDocument (.odt/.ott/.fodt and legacy writer formats), Markdown, plain text, HTML/MHTML, EPUB and XPS), URL, pasted text, YouTube transcript.
 - Per-source summary and key topics generated on add.
 - Source selection: toggle sources on or off per chat.
 - Source-grounded chat with streaming and citations linking to the exact passage, cross-checked against web search; questions the sources don't cover are answered from the web, clearly labelled.

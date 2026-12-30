@@ -6,6 +6,7 @@ Endpoints:
 
 - ``GET  /healthz``       liveness + embedding-model readiness (no auth)
 - ``POST /extract/pdf``   PDF upload -> per-page text (secret auth)
+- ``POST /extract/document`` office/text upload -> text (secret auth)
 - ``POST /extract/url``   URL -> main article text (secret auth, SSRF-guarded)
 - ``POST /extract/youtube`` YouTube URL -> timestamped caption segments
 - ``POST /embed``         texts -> 384-dim vectors (secret auth)
@@ -26,6 +27,7 @@ from fastapi import Depends, FastAPI, File, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app import document as document_module
 from app import extract as extract_module
 from app import youtube as youtube_module
 from app.config import (
@@ -156,9 +158,7 @@ async def embed(request: Request, body: EmbedRequest) -> dict[str, Any]:
     }
 
 
-@app.post("/extract/pdf", dependencies=[Depends(require_secret)])
-async def extract_pdf(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
-    """Extract per-page text from an uploaded PDF."""
+async def _read_upload(file: UploadFile, max_bytes: int, label: str) -> bytes:
     chunks: list[bytes] = []
     total = 0
     while True:
@@ -166,15 +166,27 @@ async def extract_pdf(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
         if not chunk:
             break
         total += len(chunk)
-        if total > extract_module.MAX_PDF_BYTES:
-            raise ApiError(
-                413,
-                "too_large",
-                f"PDF exceeds the maximum size of {extract_module.MAX_PDF_BYTES} bytes",
-            )
+        if total > max_bytes:
+            raise ApiError(413, "too_large", f"{label} exceeds the maximum size of {max_bytes} bytes")
         chunks.append(chunk)
-    pages = await asyncio.to_thread(extract_module.extract_pdf_pages, b"".join(chunks))
+    return b"".join(chunks)
+
+
+@app.post("/extract/pdf", dependencies=[Depends(require_secret)])
+async def extract_pdf(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
+    """Extract per-page text from an uploaded PDF."""
+    data = await _read_upload(file, extract_module.MAX_PDF_BYTES, "PDF")
+    pages = await asyncio.to_thread(extract_module.extract_pdf_pages, data)
     return {"pages": pages, "page_count": len(pages)}
+
+
+@app.post("/extract/document", dependencies=[Depends(require_secret)])
+async def extract_document(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
+    """Extract text from a Word/LibreOffice/Markdown/text document."""
+    data = await _read_upload(file, document_module.MAX_DOCUMENT_BYTES, "Document")
+    return await asyncio.to_thread(
+        document_module.extract_document_text, file.filename or "document", data
+    )
 
 
 class UrlRequest(BaseModel):
