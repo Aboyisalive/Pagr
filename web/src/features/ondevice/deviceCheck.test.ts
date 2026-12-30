@@ -33,7 +33,7 @@ describe("device check (F9)", () => {
       ...base,
       hasWebGpu: false,
       hasAdapter: false,
-      freeStorageMB: WASM_FALLBACK_MODEL.approxDownloadMB + 499,
+      freeStorageMB: WASM_FALLBACK_MODEL.approxDownloadMB + 99,
     });
     expect(wasm.classification).toBe("unsupported");
     expect(wasm.reason).toBe("storage");
@@ -42,10 +42,21 @@ describe("device check (F9)", () => {
       ...base,
       hasWebGpu: false,
       hasAdapter: false,
-      freeStorageMB: WASM_FALLBACK_MODEL.approxDownloadMB + 500,
+      freeStorageMB: WASM_FALLBACK_MODEL.approxDownloadMB + 100,
     });
     expect(wasmEnough.classification).toBe("limited");
     expect(wasmEnough.reason).toBe("wasm");
+
+    // Firefox/Zen on Linux reported a 781 MiB quota estimate with
+    // tens of GB free; the fallback must still be offered there.
+    const firefoxQuota = classifyDevice({
+      ...base,
+      hasWebGpu: false,
+      hasAdapter: false,
+      freeStorageMB: 781,
+    });
+    expect(firefoxQuota.classification).toBe("limited");
+    expect(firefoxQuota.reason).toBe("wasm");
   });
 
   it("limited on low memory and iOS, with the small tier", () => {

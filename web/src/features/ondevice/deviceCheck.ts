@@ -30,6 +30,14 @@ export interface DeviceVerdict {
 }
 
 const STORAGE_HEADROOM_MB = 500;
+// The fallback gets a smaller headroom on purpose: Firefox's
+// storage estimate can report a quota around 780 MB even with tens
+// of GB free on disk (measured in Zen/Firefox 162 on Linux), and
+// the fallback download plus runtime is about 420 MB. Requiring
+// 500 MB on top would block exactly the browsers this path exists
+// for, while 100 MB still leaves room for the runtime and cache
+// padding.
+const WASM_STORAGE_HEADROOM_MB = 100;
 
 export function classifyDevice(caps: DeviceCapabilities): DeviceVerdict {
   const [small, medium, large] = ONDEVICE_MODELS as [
@@ -46,7 +54,7 @@ export function classifyDevice(caps: DeviceCapabilities): DeviceVerdict {
     if (
       caps.freeStorageMB !== undefined &&
       caps.freeStorageMB <
-        WASM_FALLBACK_MODEL.approxDownloadMB + STORAGE_HEADROOM_MB
+        WASM_FALLBACK_MODEL.approxDownloadMB + WASM_STORAGE_HEADROOM_MB
     ) {
       return { classification: "unsupported", reason: "storage" };
     }
