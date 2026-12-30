@@ -164,7 +164,9 @@ export function SourcesPanel({
       const expired = Object.entries(summarizing).filter(
         ([id, started]) =>
           now - started >= 120_000 &&
-          !sources.data?.find((source) => source.id === id)?.summary,
+          !(sources.data?.pages.flatMap((page) => page) ?? []).find(
+            (source) => source.id === id,
+          )?.summary,
       );
       if (expired.length > 0) {
         setSummarizing((prev) => {
@@ -310,7 +312,7 @@ export function SourcesPanel({
         ) : allSources.length === 0 ? (
           <div className="glass app-panel p-5 text-center">
             <FileText aria-hidden="true" className="mx-auto size-7 text-muted-foreground" />
-            <h3 className="mt-2 font-semibold">{t("workspace.noSourcesTitle")}</h3>
+            <h2 className="mt-2 font-semibold">{t("workspace.noSourcesTitle")}</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {t("workspace.noSourcesBody")}
             </p>
@@ -464,11 +466,11 @@ export function SourcesPanel({
               type="button"
               variant="secondary"
               size="sm"
-              disabled={sources.isFetchNextPagePending}
-              aria-busy={sources.isFetchNextPagePending}
+              disabled={sources.isFetchingNextPage}
+              aria-busy={sources.isFetchingNextPage}
               onClick={() => void sources.fetchNextPage()}
             >
-              {sources.isFetchNextPagePending ? (
+              {sources.isFetchingNextPage ? (
                 <Loader2 aria-hidden="true" className="animate-spin" />
               ) : null}
               {t("workspace.loadMoreSources")}

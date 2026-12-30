@@ -66,7 +66,9 @@ describe("account export (Phase 12)", () => {
         return json(exportBody);
       }),
     );
-    const createObjectURL = vi.fn(() => "blob:pagr-export");
+    const createObjectURL = vi.fn<(blob: Blob) => string>(
+      () => "blob:pagr-export",
+    );
     const revokeObjectURL = vi.fn();
     Object.defineProperty(window.URL, "createObjectURL", {
       value: createObjectURL,
@@ -92,7 +94,7 @@ describe("account export (Phase 12)", () => {
     expect(await screen.findByText("Your export has downloaded.")).toBeInTheDocument();
     expect(urls.some((u) => u.includes("/api/v1/me/export"))).toBe(true);
     expect(createObjectURL).toHaveBeenCalledTimes(1);
-    const blob = createObjectURL.mock.calls[0]?.[0] as Blob;
+    const blob = createObjectURL.mock.calls[0]?.[0];
     expect(blob).toBeInstanceOf(Blob);
     expect(downloadName).toBe("pagr-export.json");
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:pagr-export");

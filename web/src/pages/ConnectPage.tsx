@@ -601,7 +601,7 @@ export function ConnectPage() {
 
   const connections = useQuery({
     queryKey: connectionsQueryKey,
-    queryFn: listConnections,
+    queryFn: () => listConnections(),
   });
   const config = useQuery({
     queryKey: appConfigQueryKey,

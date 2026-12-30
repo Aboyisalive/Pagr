@@ -236,8 +236,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.35rem;
-  height: 1.35rem;
+  /* 24px minimum target (WCAG 2.2 AA target size). */
+  min-width: 1.5rem;
+  height: 1.5rem;
   padding: 0 0.3rem;
   border-radius: 999px;
   background: var(--primary);
@@ -494,6 +495,12 @@
   text-decoration: underline;
   text-underline-offset: 0.15em;
   overflow-wrap: anywhere;
+}
+/* Crimson on the dark background is ~3.2:1 (large text only); note
+   links are body text, so dark uses the legible lighter red token
+   (Phase 12 contrast pass). Light keeps crimson (5.6:1 on paper). */
+:root[data-theme="dark"] .note-editor a {
+  color: var(--destructive-text);
 }
 .note-editor pre {
   background: var(--muted);

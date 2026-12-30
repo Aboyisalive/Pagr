@@ -118,6 +118,7 @@ export function AccountSettings() {
   // close on Escape; return focus to the trigger on close.
   useEffect(() => {
     if (!confirmOpen) return;
+    const trigger = triggerRef.current;
     passwordRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -145,7 +146,7 @@ export function AccountSettings() {
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
-      triggerRef.current?.focus();
+      trigger?.focus();
     };
     // closeDialog reads the pending state at call time.
     // eslint-disable-next-line react-hooks/exhaustive-deps

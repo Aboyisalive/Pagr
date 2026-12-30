@@ -68,9 +68,9 @@ export function HighlightsPanel({
   if (items.length === 0) {
     return (
       <div className="px-1 py-6 text-center">
-        <h3 className="text-sm font-semibold">
+        <h2 className="text-sm font-semibold">
           {t("workspace.highlightsEmptyTitle")}
-        </h3>
+        </h2>
         <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
           {t("workspace.highlightsEmptyBody")}
         </p>
@@ -87,6 +87,9 @@ export function HighlightsPanel({
             onClick={() => onOpenHighlight(highlight)}
             className="glass app-panel flex min-h-11 w-full items-start gap-2.5 p-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
+            <span className="sr-only">
+              {t(highlightColorDef(highlight.color).labelKey)} —{" "}
+            </span>
             <span
               aria-hidden="true"
               className="mt-1 size-3 shrink-0 rounded-full shadow-[0_0_0_1px_rgb(0_0_0/0.25)]"

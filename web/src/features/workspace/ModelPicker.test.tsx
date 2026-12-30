@@ -78,7 +78,7 @@ describe("model picker (Phase 11)", () => {
       </QueryClientProvider>,
     );
     await actor.click(
-      screen.getByRole("button", { name: "Choose how PaGR answers" }),
+      screen.getByRole("button", { name: /Choose how PaGR answers/ }),
     );
     expect(
       await screen.findByRole("button", { name: /This device/ }),

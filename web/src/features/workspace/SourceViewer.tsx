@@ -988,6 +988,9 @@ export function SourceViewer({
                         openHighlight(highlight, { scroll: true });
                       }}
                     >
+                      <span className="sr-only">
+                        {t(highlightColorDef(highlight.color).labelKey)} —{" "}
+                      </span>
                       <span
                         aria-hidden="true"
                         className="mt-1 size-3 shrink-0 rounded-full shadow-[0_0_0_1px_rgb(0_0_0/0.25)]"

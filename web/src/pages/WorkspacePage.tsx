@@ -142,7 +142,7 @@ export function WorkspacePage() {
   );
   const connections = useQuery({
     queryKey: connectionsQueryKey,
-    queryFn: listConnections,
+    queryFn: () => listConnections(),
   });
 
   const usable = usableConnection(connections.data, {

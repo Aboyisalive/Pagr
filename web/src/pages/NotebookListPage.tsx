@@ -104,7 +104,7 @@ export function NotebookListPage({ user }: { user: User }) {
   );
   const connections = useQuery({
     queryKey: connectionsQueryKey,
-    queryFn: listConnections,
+    queryFn: () => listConnections(),
   });
   const selectedConnectionId = useUiStore((s) => s.selectedConnectionId);
   const selectedModel = useUiStore((s) => s.selectedModel);
@@ -700,11 +700,11 @@ export function NotebookListPage({ user }: { user: User }) {
                 <Button
                   type="button"
                   variant="secondary"
-                  disabled={notebooks.isFetchNextPagePending}
-                  aria-busy={notebooks.isFetchNextPagePending}
+                  disabled={notebooks.isFetchingNextPage}
+                  aria-busy={notebooks.isFetchingNextPage}
                   onClick={() => void notebooks.fetchNextPage()}
                 >
-                  {notebooks.isFetchNextPagePending ? (
+                  {notebooks.isFetchingNextPage ? (
                     <Loader2 aria-hidden="true" className="animate-spin" />
                   ) : null}
                   {t("notebooks.loadMore")}
@@ -772,7 +772,14 @@ export function NotebookListPage({ user }: { user: User }) {
             onClick={() => {
               setTab("all");
               setCreating(true);
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              window.scrollTo({
+                top: 0,
+                behavior: window.matchMedia(
+                  "(prefers-reduced-motion: reduce)",
+                ).matches
+                  ? "auto"
+                  : "smooth",
+              });
               requestAnimationFrame(() => newTitleRef.current?.focus());
             }}
           >

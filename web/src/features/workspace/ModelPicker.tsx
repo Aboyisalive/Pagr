@@ -43,7 +43,7 @@ export function ModelPicker({
 
   const connections = useQuery({
     queryKey: connectionsQueryKey,
-    queryFn: listConnections,
+    queryFn: () => listConnections(),
     enabled: open,
   });
   const models = useQuery({
@@ -90,7 +90,11 @@ export function ModelPicker({
       <button
         type="button"
         aria-expanded={open}
-        aria-label={t("workspace.modelPickerLabel")}
+        aria-label={
+          currentLabel
+            ? `${t("workspace.modelPickerLabel")}: ${currentLabel}`
+            : t("workspace.modelPickerLabel")
+        }
         onClick={() => setOpen((v) => !v)}
         className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >

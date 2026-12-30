@@ -100,6 +100,10 @@ function renderCited(
         return (
           <span key={index} className="citation-chip mx-0.5">
             W{web.n}
+            <span className="sr-only">
+              {" "}
+              — {webCitationLabel(web.n, web.title)}
+            </span>
           </span>
         );
       }
@@ -343,9 +347,9 @@ function MessageView({
       ) : null}
       {citations.length > 0 ? (
         <div className="mt-3 border-t border-[var(--glass-border)] pt-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {t("workspace.citationsLabel")}
-          </h3>
+          </h2>
           <ul className="mt-2 space-y-1.5">
             {citations.map((citation) => (
               <li key={`${citation.n}-${citation.chunk_id}`}>
@@ -379,9 +383,9 @@ function MessageView({
       ) : null}
       {webCitations.length > 0 ? (
         <div className="mt-3 border-t border-[var(--glass-border)] pt-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {t("workspace.webCitationsLabel")}
-          </h3>
+          </h2>
           <ul className="mt-2 space-y-1.5">
             {webCitations.map((web) => {
               const href = safeWebHref(web.url);

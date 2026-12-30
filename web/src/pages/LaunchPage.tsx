@@ -37,7 +37,7 @@ export function LaunchPage() {
 
   const connections = useQuery({
     queryKey: connectionsQueryKey,
-    queryFn: listConnections,
+    queryFn: () => listConnections(),
   });
   const [verdict, setVerdict] = useState<DeviceVerdict | undefined>();
   useEffect(() => {
