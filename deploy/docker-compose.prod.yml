@@ -49,7 +49,12 @@ services:
   migrate:
     build:
       context: ../backend
-    command: ["migrate"]
+    # Root only here: fresh blob volumes are root-owned, but api/worker
+    # run as pagr and must write uploads. Chown, then migrate.
+    user: "0:0"
+    entrypoint: ["sh", "-c", "mkdir -p /data/blobs && chown -R pagr:pagr /data/blobs && exec /usr/local/bin/pagr migrate"]
+    volumes:
+      - blob-data:/data/blobs
     environment: *backend-environment
     depends_on:
       postgres:
