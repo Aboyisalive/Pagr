@@ -457,7 +457,7 @@ func (s *Server) SaveClientSummary(w http.ResponseWriter, r *http.Request, id So
 }
 
 // ListOutputs implements GET /api/v1/notebooks/{id}/outputs.
-func (s *Server) ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (s *Server) ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID, params ListOutputsParams) {
 	user, _, ok := s.requireUser(w, r)
 	if !ok {
 		return
@@ -479,7 +479,7 @@ func (s *Server) ListOutputs(w http.ResponseWriter, r *http.Request, id Notebook
 		}
 		items = append(items, out)
 	}
-	writeJSON(w, http.StatusOK, NotebookOutputListResponse{Items: items})
+	writeJSON(w, http.StatusOK, NotebookOutputListResponse{Items: paginate(items, params.Limit, params.Offset)})
 }
 
 // DeleteOutput implements DELETE /api/v1/outputs/{id}.

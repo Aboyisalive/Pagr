@@ -24,6 +24,8 @@ func TestEndpointsWithoutDatabaseReturn503(t *testing.T) {
 		{http.MethodPost, "/api/v1/auth/logout"},
 		{http.MethodGet, "/api/v1/me"},
 		{http.MethodPatch, "/api/v1/me"},
+		{http.MethodGet, "/api/v1/me/export"},
+		{http.MethodDelete, "/api/v1/me"},
 		{http.MethodGet, "/api/v1/notebooks"},
 		{http.MethodPost, "/api/v1/notebooks"},
 		{http.MethodGet, "/api/v1/notebooks/" + id},

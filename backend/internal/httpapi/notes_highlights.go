@@ -77,7 +77,7 @@ func validNoteFields(w http.ResponseWriter, r *http.Request, title, plain string
 }
 
 // ListNotes implements GET /api/v1/notebooks/{id}/notes.
-func (s *Server) ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (s *Server) ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID, params ListNotesParams) {
 	user, _, ok := s.requireUser(w, r)
 	if !ok {
 		return
@@ -99,7 +99,7 @@ func (s *Server) ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID
 		}
 		items = append(items, note)
 	}
-	writeJSON(w, http.StatusOK, NoteListResponse{Items: items})
+	writeJSON(w, http.StatusOK, NoteListResponse{Items: paginate(items, params.Limit, params.Offset)})
 }
 
 // CreateNote implements POST /api/v1/notebooks/{id}/notes. The body
@@ -312,7 +312,7 @@ func validHighlightFields(w http.ResponseWriter, r *http.Request, color string, 
 
 // ListHighlights implements GET /api/v1/sources/{id}/highlights
 // (caller's own only).
-func (s *Server) ListHighlights(w http.ResponseWriter, r *http.Request, id SourceID) {
+func (s *Server) ListHighlights(w http.ResponseWriter, r *http.Request, id SourceID, params ListHighlightsParams) {
 	user, _, ok := s.requireUser(w, r)
 	if !ok {
 		return
@@ -337,13 +337,13 @@ func (s *Server) ListHighlights(w http.ResponseWriter, r *http.Request, id Sourc
 		}
 		items = append(items, hl)
 	}
-	writeJSON(w, http.StatusOK, HighlightListResponse{Items: items})
+	writeJSON(w, http.StatusOK, HighlightListResponse{Items: paginate(items, params.Limit, params.Offset)})
 }
 
 // ListNotebookHighlights implements
 // GET /api/v1/notebooks/{id}/highlights (caller's own only, across
 // every source in the notebook, newest first).
-func (s *Server) ListNotebookHighlights(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (s *Server) ListNotebookHighlights(w http.ResponseWriter, r *http.Request, id NotebookID, params ListNotebookHighlightsParams) {
 	user, _, ok := s.requireUser(w, r)
 	if !ok {
 		return
@@ -374,7 +374,7 @@ func (s *Server) ListNotebookHighlights(w http.ResponseWriter, r *http.Request, 
 		hl.SourceTitle = &title
 		items = append(items, hl)
 	}
-	writeJSON(w, http.StatusOK, HighlightListResponse{Items: items})
+	writeJSON(w, http.StatusOK, HighlightListResponse{Items: paginate(items, params.Limit, params.Offset)})
 }
 
 // CreateHighlight implements POST /api/v1/sources/{id}/highlights.

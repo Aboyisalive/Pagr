@@ -162,9 +162,51 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    delete:
+      operationId: deleteMe
+      summary: Delete the signed-in user's account and all their data
+      tags:
+        - auth
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteMeRequest"
+      responses:
+        "204":
+          description: Account deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/me/export:
+    get:
+      operationId: exportMe
+      summary: Export the signed-in user's data as JSON
+      tags:
+        - auth
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: JSON export of notebooks, sources, notes, highlights, outputs and chats.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountExport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /api/v1/notebooks:
     get:
       operationId: listNotebooks
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       summary: List notebooks the signed-in user can view
       tags:
         - notebooks
@@ -277,6 +319,9 @@ paths:
   /api/v1/connections:
     get:
       operationId: listConnections
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       summary: List the signed-in user's provider connections (masked)
       tags:
         - providers
@@ -399,6 +444,9 @@ paths:
       - $ref: "#/components/parameters/ConnectionID"
     get:
       operationId: listConnectionModels
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       summary: List models available on a connection
       tags:
         - providers
@@ -593,6 +641,9 @@ paths:
       - $ref: "#/components/parameters/NotebookID"
     get:
       operationId: listSources
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       summary: List sources in a notebook
       tags:
         - sources
@@ -838,6 +889,9 @@ paths:
       - $ref: "#/components/parameters/NotebookID"
     get:
       operationId: listChats
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       summary: List the signed-in user's chats in a notebook (Phase 5B)
       description: >-
         Chats are per-user: only the caller's own chats are listed, even
@@ -915,6 +969,9 @@ paths:
       - $ref: "#/components/parameters/ChatID"
     get:
       operationId: listMessages
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       summary: List messages in one of the caller's chats (Phase 5B)
       tags:
         - chat
@@ -1217,6 +1274,9 @@ paths:
       - $ref: "#/components/parameters/NotebookID"
     get:
       operationId: listOutputs
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       summary: List saved outputs in a notebook
       description: >-
         Newest first; several versions per kind coexist. Requires the
@@ -1383,6 +1443,9 @@ paths:
       - $ref: "#/components/parameters/NotebookID"
     get:
       operationId: listNotes
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       summary: List notes in a notebook (newest updated first)
       tags: [notes]
       security: [{sessionCookie: []}]
@@ -1421,6 +1484,9 @@ paths:
       - $ref: "#/components/parameters/NotebookID"
     get:
       operationId: listNotebookHighlights
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       summary: List the signed-in user's highlights across a notebook's sources (personal only)
       description: >-
         Highlights are personal; only the caller's own highlights on
@@ -1518,6 +1584,9 @@ paths:
       - $ref: "#/components/parameters/SourceID"
     get:
       operationId: listHighlights
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       summary: List the signed-in user's highlights on a source
       description: Highlights are personal; only the caller's own are returned.
       tags: [highlights]
@@ -1666,6 +1735,23 @@ components:
       schema:
         type: string
         format: uuid
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Page size for list endpoints (default 200, max 500).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+    Offset:
+      name: offset
+      in: query
+      required: false
+      description: Items to skip for list endpoints (default 0).
+      schema:
+        type: integer
+        minimum: 0
   responses:
     BadRequest:
       description: The request was invalid.
@@ -1829,6 +1915,34 @@ components:
           type: string
         auto_summarize:
           type: boolean
+    DeleteMeRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - password
+      properties:
+        password:
+          type: string
+          description: Current password, confirming the deletion.
+    AccountExport:
+      type: object
+      additionalProperties: false
+      required:
+        - exported_at
+        - user
+        - notebooks
+      properties:
+        exported_at:
+          type: string
+          format: date-time
+        user:
+          $ref: "#/components/schemas/User"
+        notebooks:
+          type: array
+          description: Notebooks the user owns, each with sources, notes, highlights, outputs and chats.
+          items:
+            type: object
+            additionalProperties: true
     Notebook:
       type: object
       additionalProperties: false

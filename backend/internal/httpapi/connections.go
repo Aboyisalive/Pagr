@@ -190,7 +190,7 @@ func connectionUUID(id ConnectionID) pgtype.UUID {
 }
 
 // ListConnections implements GET /api/v1/connections.
-func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request) {
+func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request, params ListConnectionsParams) {
 	user, ok := s.requireConnections(w, r)
 	if !ok {
 		return
@@ -204,7 +204,7 @@ func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request) {
 	for _, view := range views {
 		items = append(items, toAPIConnection(view))
 	}
-	writeJSON(w, http.StatusOK, ConnectionListResponse{Items: items})
+	writeJSON(w, http.StatusOK, ConnectionListResponse{Items: paginate(items, params.Limit, params.Offset)})
 }
 
 // CreateConnection implements POST /api/v1/connections.
@@ -295,7 +295,9 @@ func (s *Server) TestConnection(w http.ResponseWriter, r *http.Request, id Conne
 }
 
 // ListConnectionModels implements GET /api/v1/connections/{id}/models.
-func (s *Server) ListConnectionModels(w http.ResponseWriter, r *http.Request, id ConnectionID) {
+// The upstream catalogue is fetched whole by the service layer, so
+// the page is sliced here preserving upstream order (see paginate).
+func (s *Server) ListConnectionModels(w http.ResponseWriter, r *http.Request, id ConnectionID, params ListConnectionModelsParams) {
 	user, ok := s.requireConnections(w, r)
 	if !ok {
 		return
@@ -305,7 +307,7 @@ func (s *Server) ListConnectionModels(w http.ResponseWriter, r *http.Request, id
 		s.writeProviderError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, ProviderModelListResponse{Items: toAPIModels(models)})
+	writeJSON(w, http.StatusOK, ProviderModelListResponse{Items: paginate(toAPIModels(models), params.Limit, params.Offset)})
 }
 
 // GetUsageToday implements GET /api/v1/usage/today.

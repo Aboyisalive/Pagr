@@ -59,7 +59,7 @@ func (s *Server) authorizeNotebook(w http.ResponseWriter, r *http.Request, user 
 }
 
 // ListNotebooks implements GET /api/v1/notebooks.
-func (s *Server) ListNotebooks(w http.ResponseWriter, r *http.Request) {
+func (s *Server) ListNotebooks(w http.ResponseWriter, r *http.Request, params ListNotebooksParams) {
 	user, _, ok := s.requireUser(w, r)
 	if !ok {
 		return
@@ -81,7 +81,9 @@ func (s *Server) ListNotebooks(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, toAPINotebook(nb, role))
 	}
-	writeJSON(w, http.StatusOK, NotebookListResponse{Items: items})
+	// Page after the role filter above: SQL LIMIT would page before
+	// filtering, returning short pages (see paginate).
+	writeJSON(w, http.StatusOK, NotebookListResponse{Items: paginate(items, params.Limit, params.Offset)})
 }
 
 // CreateNotebook implements POST /api/v1/notebooks. The notebook and the
