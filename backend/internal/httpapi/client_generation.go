@@ -263,7 +263,10 @@ func (s *Server) SaveClientOutput(w http.ResponseWriter, r *http.Request, id Not
 		WriteBadRequest(w, r, "model is too long")
 		return
 	}
-	var sourceIDs []pgtype.UUID
+	// Empty (not nil): outputs.source_ids is NOT NULL, and the web
+	// client omits source_ids when empty - a nil slice inserts NULL
+	// and 500s (found by the Phase 12 authorization matrix).
+	sourceIDs := []pgtype.UUID{}
 	if req.SourceIds != nil {
 		if len(*req.SourceIds) > 100 {
 			WriteBadRequest(w, r, "source_ids must contain at most 100 ids")
