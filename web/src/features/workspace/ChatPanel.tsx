@@ -63,6 +63,23 @@ interface LocalMessage {
   errorCode?: string;
 }
 
+/**
+ * Only http(s) URLs become links. Web citation URLs normally come
+ * from the server's validated web search, but a stored/crafted
+ * javascript:/data: URL must never render as a clickable anchor:
+ * render it as plain text instead (Phase 12 hardening).
+ */
+function safeWebHref(raw: string): string | undefined {
+  try {
+    const url = new URL(raw);
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? raw
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function renderCited(
   content: string,
   citations: Citation[],
@@ -78,10 +95,22 @@ function renderCited(
     if (webMatch) {
       const web = byWebN.get(Number(webMatch[1]));
       if (!web) return <span key={index}>{part}</span>;
+      const href = safeWebHref(web.url);
+      if (!href) {
+        return (
+          <span key={index} className="citation-chip mx-0.5">
+            W{web.n}
+            <span className="sr-only">
+              {" "}
+              — {webCitationLabel(web.n, web.title)}
+            </span>
+          </span>
+        );
+      }
       return (
         <a
           key={index}
-          href={web.url}
+          href={href}
           target="_blank"
           rel="noreferrer noopener"
           className="citation-chip mx-0.5"
@@ -318,9 +347,9 @@ function MessageView({
       ) : null}
       {citations.length > 0 ? (
         <div className="mt-3 border-t border-[var(--glass-border)] pt-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {t("workspace.citationsLabel")}
-          </h3>
+          </h2>
           <ul className="mt-2 space-y-1.5">
             {citations.map((citation) => (
               <li key={`${citation.n}-${citation.chunk_id}`}>
@@ -354,22 +383,16 @@ function MessageView({
       ) : null}
       {webCitations.length > 0 ? (
         <div className="mt-3 border-t border-[var(--glass-border)] pt-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {t("workspace.webCitationsLabel")}
-          </h3>
+          </h2>
           <ul className="mt-2 space-y-1.5">
-            {webCitations.map((web) => (
-              <li key={`W${web.n}-${web.url}`}>
-                <a
-                  href={web.url}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  aria-label={t("workspace.webCitationLabel", {
-                    n: web.n,
-                    title: web.title,
-                  })}
-                  className="flex w-full items-start gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-muted"
-                >
+            {webCitations.map((web) => {
+              const href = safeWebHref(web.url);
+              const entryClass =
+                "flex w-full items-start gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-muted";
+              const entry = (
+                <>
                   <span className="citation-chip mt-0.5 shrink-0">
                     W{web.n}
                   </span>
@@ -386,9 +409,29 @@ function MessageView({
                       </span>
                     ) : null}
                   </span>
-                </a>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={`W${web.n}-${web.url}`}>
+                  {href ? (
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      aria-label={t("workspace.webCitationLabel", {
+                        n: web.n,
+                        title: web.title,
+                      })}
+                      className={entryClass}
+                    >
+                      {entry}
+                    </a>
+                  ) : (
+                    <div className={entryClass}>{entry}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}
@@ -457,7 +500,9 @@ export function ChatPanel({
 
   const messages = useQuery({
     queryKey: messagesQueryKey(activeChatId ?? "none"),
-    queryFn: () => listMessages(activeChatId as string),
+    // One chat view, no Load-more UI: fetch the widest page the API
+    // allows so a long conversation is not silently cut at 200.
+    queryFn: () => listMessages(activeChatId as string, { limit: 500 }),
     enabled: Boolean(activeChatId),
   });
 

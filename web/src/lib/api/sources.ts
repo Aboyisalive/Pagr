@@ -4,7 +4,9 @@ import {
   ApiProblemError,
   CSRF_HEADER,
   CSRF_VALUE,
+  listPageQuery,
   unwrap,
+  type ListPageParams,
   type Problem,
 } from "./client";
 import type { components } from "./schema";
@@ -17,10 +19,13 @@ const csrf = { header: { [CSRF_HEADER]: CSRF_VALUE } };
 export const sourcesQueryKey = (notebookId: string) =>
   ["notebooks", notebookId, "sources"] as const;
 
-export async function listSources(notebookId: string): Promise<Source[]> {
+export async function listSources(
+  notebookId: string,
+  page?: ListPageParams,
+): Promise<Source[]> {
   const data = unwrap(
     await api.GET("/api/v1/notebooks/{id}/sources", {
-      params: { path: { id: notebookId } },
+      params: { path: { id: notebookId }, query: listPageQuery(page) },
     }),
   );
   return data.items;

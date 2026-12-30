@@ -315,6 +315,8 @@ export const en = {
       "Collections group notebooks together. They are not available on this PaGR yet — your notebooks are all under the Notebooks tab.",
     count_one: "{{count}} notebook",
     count_other: "{{count}} notebooks",
+    loadMore: "Load more notebooks",
+    loadMoreFailed: "We couldn't load more notebooks. Try again.",
     filterAll: "All",
     filterMine: "My notebooks",
     filterShared: "Shared",
@@ -662,6 +664,8 @@ export const en = {
     selectNoneSources: "Select none",
     sourcesSelected_one: "{{count}} of {{total}} selected",
     sourcesSelected_other: "{{count}} of {{total}} selected",
+    loadMoreSources: "Load more sources",
+    loadMoreSourcesFailed: "We couldn't load more sources. Try again.",
     collapseSources: "Collapse sources panel",
     expandSources: "Expand sources panel",
     collapseStudio: "Collapse studio panel",
@@ -868,6 +872,34 @@ export const en = {
     autoSummarizeOn: "On",
     autoSummarizeOff: "Off",
     autoSummarizeFailed: "Couldn't save that setting. Try again.",
+  },
+  account: {
+    title: "Your account",
+    exportTitle: "Export your data",
+    exportBody:
+      "Download a JSON copy of your notebooks, sources, notes, highlights, outputs and chats. AI connections and keys are not included.",
+    exportAction: "Export my data",
+    exporting: "Preparing export…",
+    exportDone: "Your export has downloaded.",
+    exportFailed: "We couldn't prepare your export. Try again.",
+    deleteTitle: "Delete account",
+    deleteBody:
+      "Permanently delete your account and all your data. This cannot be undone.",
+    deleteAction: "Delete account",
+    dialogTitle: "Delete your account?",
+    dialogBody:
+      "This permanently deletes your account and removes your notebooks, sources, notes, highlights, outputs and connections. This cannot be undone.",
+    passwordLabel: "Current password",
+    confirmLabel:
+      "I understand this permanently deletes my account and all my data.",
+    cancel: "Cancel",
+    close: "Close dialog",
+    confirming: "Deleting…",
+    deleteConfirm: "Delete account",
+    passwordRequired: "Enter your current password.",
+    wrongPassword:
+      "That password isn't correct. Nothing was deleted — try again.",
+    deleteFailed: "We couldn't delete your account. Try again.",
   },
   ondevice: {
     title: "On this device",

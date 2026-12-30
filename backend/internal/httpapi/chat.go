@@ -219,7 +219,7 @@ func (s *Server) loadOwnChat(w http.ResponseWriter, r *http.Request, user db.Use
 }
 
 // ListChats implements GET /api/v1/notebooks/{id}/chats (own chats only).
-func (s *Server) ListChats(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (s *Server) ListChats(w http.ResponseWriter, r *http.Request, id NotebookID, params ListChatsParams) {
 	user, _, ok := s.requireUser(w, r)
 	if !ok {
 		return
@@ -239,7 +239,7 @@ func (s *Server) ListChats(w http.ResponseWriter, r *http.Request, id NotebookID
 	for _, row := range rows {
 		items = append(items, toAPIChat(row))
 	}
-	writeJSON(w, http.StatusOK, ChatListResponse{Items: items})
+	writeJSON(w, http.StatusOK, ChatListResponse{Items: paginate(items, params.Limit, params.Offset)})
 }
 
 // CreateChat implements POST /api/v1/notebooks/{id}/chats.
@@ -295,7 +295,7 @@ func (s *Server) DeleteChat(w http.ResponseWriter, r *http.Request, id ChatID, _
 }
 
 // ListMessages implements GET /api/v1/chats/{id}/messages.
-func (s *Server) ListMessages(w http.ResponseWriter, r *http.Request, id ChatID) {
+func (s *Server) ListMessages(w http.ResponseWriter, r *http.Request, id ChatID, params ListMessagesParams) {
 	user, _, ok := s.requireUser(w, r)
 	if !ok {
 		return
@@ -313,7 +313,7 @@ func (s *Server) ListMessages(w http.ResponseWriter, r *http.Request, id ChatID)
 	for _, row := range rows {
 		items = append(items, toAPIMessage(row))
 	}
-	writeJSON(w, http.StatusOK, MessageListResponse{Items: items})
+	writeJSON(w, http.StatusOK, MessageListResponse{Items: paginate(items, params.Limit, params.Offset)})
 }
 
 // validSelectionAnchor validates an optional selection anchor

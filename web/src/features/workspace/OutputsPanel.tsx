@@ -374,9 +374,9 @@ export function OutputsPanel({
             <ArrowLeft aria-hidden="true" />
           </Button>
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-sm font-semibold">
+            <h2 className="truncate text-sm font-semibold">
               {openOutput.title}
-            </h3>
+            </h2>
             <p className="text-[11px] text-muted-foreground">
               {kindMeta ? t(kindMeta.labelKey) : openOutput.kind} ·{" "}
               {t("workspace.outputVersion", { version: openOutput.version })} ·{" "}

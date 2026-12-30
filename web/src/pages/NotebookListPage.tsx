@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -35,7 +36,7 @@ import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { User } from "@/lib/api/client";
+import { DEFAULT_LIST_LIMIT, type User } from "@/lib/api/client";
 import {
   connectionsQueryKey,
   listConnections,
@@ -58,6 +59,9 @@ type ViewMode = "grid" | "list";
 type SortMode = "recent" | "title";
 
 const VIEW_KEY = "pagr.notebooks.view";
+
+/** Home list page size (Phase 12 pagination): one API page per load. */
+const NOTEBOOKS_PAGE_SIZE = DEFAULT_LIST_LIMIT;
 
 function initialView(): ViewMode {
   try {
@@ -84,13 +88,23 @@ export function NotebookListPage({ user }: { user: User }) {
   const queryClient = useQueryClient();
   const ids = useId();
 
-  const notebooks = useQuery({
+  const notebooks = useInfiniteQuery({
     queryKey: notebooksQueryKey,
-    queryFn: listNotebooks,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      listNotebooks({ limit: NOTEBOOKS_PAGE_SIZE, offset: pageParam }),
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length === NOTEBOOKS_PAGE_SIZE
+        ? allPages.reduce((total, page) => total + page.length, 0)
+        : undefined,
   });
+  const allNotebooks = useMemo(
+    () => notebooks.data?.pages.flatMap((page) => page) ?? [],
+    [notebooks.data],
+  );
   const connections = useQuery({
     queryKey: connectionsQueryKey,
-    queryFn: listConnections,
+    queryFn: () => listConnections(),
   });
   const selectedConnectionId = useUiStore((s) => s.selectedConnectionId);
   const selectedModel = useUiStore((s) => s.selectedModel);
@@ -218,7 +232,7 @@ export function NotebookListPage({ user }: { user: User }) {
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
-    const filtered = (notebooks.data ?? []).filter(
+    const filtered = allNotebooks.filter(
       (n) =>
         (!query || n.title.toLowerCase().includes(query)) &&
         (tab === "all" ||
@@ -230,7 +244,7 @@ export function NotebookListPage({ user }: { user: User }) {
         ? a.title.localeCompare(b.title)
         : b.updated_at.localeCompare(a.updated_at),
     );
-  }, [notebooks.data, search, sort, tab]);
+  }, [allNotebooks, search, sort, tab]);
 
   const displayName = user.display_name || user.email;
 
@@ -631,7 +645,7 @@ export function NotebookListPage({ user }: { user: User }) {
                   {t("shell.retry")}
                 </Button>
               </div>
-            ) : notebooks.data.length === 0 ? (
+            ) : allNotebooks.length === 0 ? (
               <div className="glass app-panel mt-6 p-8 text-center">
                 <NotebookPen
                   aria-hidden="true"
@@ -680,6 +694,28 @@ export function NotebookListPage({ user }: { user: User }) {
                 </ul>
               </>
             )}
+
+            {notebooks.hasNextPage ? (
+              <div className="mt-5 flex flex-col items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={notebooks.isFetchingNextPage}
+                  aria-busy={notebooks.isFetchingNextPage}
+                  onClick={() => void notebooks.fetchNextPage()}
+                >
+                  {notebooks.isFetchingNextPage ? (
+                    <Loader2 aria-hidden="true" className="animate-spin" />
+                  ) : null}
+                  {t("notebooks.loadMore")}
+                </Button>
+                {notebooks.isFetchNextPageError ? (
+                  <p role="alert" className="text-sm text-destructive-text">
+                    {t("notebooks.loadMoreFailed")}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </>
         )}
 
@@ -736,7 +772,14 @@ export function NotebookListPage({ user }: { user: User }) {
             onClick={() => {
               setTab("all");
               setCreating(true);
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              window.scrollTo({
+                top: 0,
+                behavior: window.matchMedia(
+                  "(prefers-reduced-motion: reduce)",
+                ).matches
+                  ? "auto"
+                  : "smooth",
+              });
               requestAnimationFrame(() => newTitleRef.current?.focus());
             }}
           >

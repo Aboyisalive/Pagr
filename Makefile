@@ -5,7 +5,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help up down migrate sqlc gen test test-integration lint fmt
+.PHONY: help up down migrate sqlc gen test test-integration lint fmt audit
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "%-10s %s\n", $$1, $$2}'
@@ -39,6 +39,14 @@ lint: ## Lint backend (golangci-lint), sidecar (ruff), web (eslint + types)
 	cd backend && golangci-lint run
 	cd sidecar && (test -x .venv/bin/ruff && .venv/bin/ruff check app tests || ruff check app tests)
 	cd web && npm run lint && npm run typecheck
+
+# pip-audit exception: CVE-2026-137940 in pillow 13.0.0, transitive via
+# fastembed; no fixed release as of 2026-12-30 (13.0.0 is latest). Remove
+# the ignore as soon as a fixed pillow ships. Do not ignore anything else.
+audit: ## Run dependency vulnerability scanners (govulncheck, pip-audit, npm audit)
+	cd backend && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+	cd sidecar && python3 -m pip_audit --ignore-vuln CVE-2026-137940
+	cd web && npm audit --audit-level=high
 
 fmt: ## Format backend (gofmt), sidecar (ruff format), web (prettier)
 	cd backend && gofmt -w cmd internal

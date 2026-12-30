@@ -40,14 +40,21 @@
 		reverse_proxy api:8080
 	}
 
-	# SPA fallback; hashed assets cache hard, index never does.
+	# Hashed Vite assets cache hard. Everything else — the HTML
+	# shell on every route (incl. try_files SPA fallbacks, which a
+	# path matcher on /index.html would miss) and sw.js —
+	# revalidates. Two handle blocks because a catch-all header
+	# directive overrides a matcher-specific one in Caddy;
+	# verified live against this layout.
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
 	handle {
 		root * /srv
 		try_files {path} /index.html
-		@assets path /assets/*
-		header @assets Cache-Control "public, max-age=31536000, immutable"
-		@index path /index.html /
-		header @index Cache-Control "no-cache"
+		header Cache-Control "no-cache"
 		file_server
 	}
 

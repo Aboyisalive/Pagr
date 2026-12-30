@@ -172,7 +172,7 @@ func TestIntegrationPhase10(t *testing.T) {
 	dave := &client{t: t, router: router}  // member
 	signup := func(c *client, email string) pgtype.UUID {
 		code, body := c.do(http.MethodPost, "/api/v1/auth/signup",
-			fmt.Sprintf(`{"email":%q,"password":"correct horse battery"}`, email))
+			fmt.Sprintf(`{"email":%q,"password":"not-a-real-password-test-fixture"}`, email))
 		require.Equal(t, http.StatusCreated, code, string(body))
 		var u struct {
 			ID string `json:"id"`
@@ -347,7 +347,7 @@ func TestIntegrationPhase10(t *testing.T) {
 	// Recipient cannot generate; member can, on his own connection.
 	code, _ = bob.do(http.MethodPost, "/api/v1/notebooks/"+nb.ID+"/outputs", `{"kind":"summary"}`)
 	assert.Equal(t, http.StatusForbidden, code)
-	code, body = dave.do(http.MethodPost, "/api/v1/notebooks/"+nb.ID+"/outputs", `{"kind":"summary"}`)
+	code, _ = dave.do(http.MethodPost, "/api/v1/notebooks/"+nb.ID+"/outputs", `{"kind":"summary"}`)
 	assert.Equal(t, http.StatusUnprocessableEntity, code,
 		"member without a connection: generation runs on the triggering user")
 	code, body = dave.do(http.MethodPost, "/api/v1/connections",

@@ -48,6 +48,7 @@ type RateLimitConfig struct {
 	ChatLimit       int           // POST /chats/{id}/messages per window
 	GenerationLimit int           // output generate/regenerate/retry, summarize
 	RetrieveLimit   int           // POST /notebooks/{id}/retrieve
+	IngestLimit     int           // POST /notebooks/{id}/sources (Phase 12)
 	Window          time.Duration // shared fixed window
 }
 
@@ -60,6 +61,9 @@ func (c RateLimitConfig) withDefaults() RateLimitConfig {
 	}
 	if c.RetrieveLimit == 0 {
 		c.RetrieveLimit = 60
+	}
+	if c.IngestLimit == 0 {
+		c.IngestLimit = 20
 	}
 	if c.Window <= 0 {
 		c.Window = time.Minute
@@ -117,10 +121,13 @@ var (
 	chatMessagePath = regexp.MustCompile(`^/api/v1/chats/[^/]+/messages$`)
 	generationPaths = []*regexp.Regexp{
 		regexp.MustCompile(`^/api/v1/notebooks/[^/]+/outputs$`),
+		regexp.MustCompile(`^/api/v1/notebooks/[^/]+/outputs/client$`),
 		regexp.MustCompile(`^/api/v1/outputs/[^/]+/regenerate$`),
 		regexp.MustCompile(`^/api/v1/outputs/[^/]+/retry$`),
 		regexp.MustCompile(`^/api/v1/sources/[^/]+/summarize$`),
+		regexp.MustCompile(`^/api/v1/sources/[^/]+/summary/client$`),
 	}
+	ingestPath   = regexp.MustCompile(`^/api/v1/notebooks/[^/]+/sources$`)
 	retrievePath = regexp.MustCompile(`^/api/v1/notebooks/[^/]+/retrieve$`)
 )
 
@@ -135,6 +142,8 @@ func (l *clientLimiter) bucketFor(r *http.Request) (string, int) {
 		return "chat", l.cfg.ChatLimit
 	case retrievePath.MatchString(r.URL.Path):
 		return "retrieve", l.cfg.RetrieveLimit
+	case ingestPath.MatchString(r.URL.Path):
+		return "ingest", l.cfg.IngestLimit
 	}
 	for _, re := range generationPaths {
 		if re.MatchString(r.URL.Path) {

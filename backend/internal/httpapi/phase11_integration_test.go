@@ -57,7 +57,7 @@ func TestIntegrationPhase11(t *testing.T) {
 
 	alice := &client{t: t, router: router}
 	code, body := alice.do(http.MethodPost, "/api/v1/auth/signup",
-		`{"email":"alice11@example.com","password":"correct horse battery"}`)
+		`{"email":"alice11@example.com","password":"not-a-real-password-test-fixture"}`)
 	require.Equal(t, http.StatusCreated, code, string(body))
 	var me struct {
 		AutoSummarize bool `json:"auto_summarize"`

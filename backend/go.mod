@@ -1,6 +1,6 @@
 module github.com/Aboyisalive/Pagr/backend
 
-go 1.26.0
+go 1.26.12
 
 tool (
 	github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen

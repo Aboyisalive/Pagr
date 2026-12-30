@@ -237,7 +237,7 @@ func TestIntegrationCitedChat(t *testing.T) {
 
 	signup := func(c *client, email string) {
 		code, body := c.do(http.MethodPost, "/api/v1/auth/signup",
-			fmt.Sprintf(`{"email":%q,"password":"correct horse battery"}`, email))
+			fmt.Sprintf(`{"email":%q,"password":"not-a-real-password-test-fixture"}`, email))
 		require.Equal(t, http.StatusCreated, code, string(body))
 	}
 	signup(alice, "alice@example.com")

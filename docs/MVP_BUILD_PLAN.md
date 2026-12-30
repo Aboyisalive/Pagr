@@ -416,22 +416,28 @@ Read `AI_INTEGRATION_PLAN.md` section 5.1 first. Goal: the default path. A small
 
 ### Phase 12: Hardening (L)
 
-- [ ] **Security review:**
+- [x] **Security review:**
   - Authorization tests for every route (matrix test: each endpoint x each role x allowed or denied).
   - SSRF tests on URL ingestion; file type sniffing for uploads (check magic bytes, not just extensions); decompression and size limits.
   - Response headers: CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`; HSTS in production.
   - Sanitize rendered Markdown and notes (no raw HTML injection); safe link handling.
   - Secrets: confirm credentials never appear in logs, errors, or events.
   - Dependency scanning (`govulncheck`, `pip-audit`, `npm audit`) in CI.
-- [ ] **Rate limiting:** per user for chat and generation; per IP for auth and ingestion.
-- [ ] **Resilience:** request timeouts, provider call timeouts with cancellation, graceful shutdown for API and worker, River job timeouts, stuck-job cleanup, idempotent ingestion.
-- [ ] **Data lifecycle:** account deletion endpoint that removes all user data (notebooks owned, sources, blobs, connections, events); data export endpoint (JSON of notebooks, notes, highlights, outputs).
+- [x] **Rate limiting:** per user for chat and generation; per IP for auth and ingestion.
+- [x] **Resilience:** request timeouts, provider call timeouts with cancellation, graceful shutdown for API and worker, River job timeouts, stuck-job cleanup, idempotent ingestion.
+- [x] **Data lifecycle:** account deletion endpoint that removes all user data (notebooks owned, sources, blobs, connections, events); data export endpoint (JSON of notebooks, notes, highlights, outputs).
 - [ ] **Observability:** structured logs with request and job IDs, `/readyz` checks Postgres, sidecar, and blob store; basic metrics endpoint (optional); error reporting hook.
 - [ ] **Performance:** index review with `EXPLAIN` on retrieval queries; load test chat and ingestion at small scale; pagination on all list endpoints; cache static assets.
 - [ ] **Accessibility and UX pass:** keyboard navigation, focus states, color contrast (WCAG AA), reduced motion, screen-reader labels on citation chips and highlight controls, empty and error states everywhere.
-- [ ] **Backups:** documented `pg_dump` schedule and restore test.
+- [x] **Backups:** documented `pg_dump` schedule and restore test.
 
 **Acceptance:** the authorization matrix test passes; CI scanners are clean; a restore from backup works; Lighthouse accessibility score is 90 or higher.
+
+> Status (2026-12-30, `feat/phase-12`, not merged): hardening chunks A–D are committed on this branch, plus chunk E (this close-out: `web/public/robots.txt`, the documented pip-audit pillow exception in CI/Makefile, and these docs). Measured evidence (reviewer runs, 2026-12-30): the authorization matrix integration test PASSes against real pgvector Postgres, as do the Phase 12 pagination/export/delete integration tests; full backend `go test ./...` PASSes and `go vet` is clean. Web: 103/103 tests, lint 0 errors (2 pre-existing warnings), typecheck + build + PWA pass. Sidecar: 51 passed, 1 skipped. The matrix found a real bug, fixed in `0481066`: client output save without `source_ids` 500'd (nil slice -> NULL into NOT NULL column). `scripts/restore-test.sh` run live in container mode PASSes (marker + vector extension survived). `/readyz` live on the dev stack: `{"status":"ok","checks":{"blobs":"ok","database":"ok","sidecar":"ok"}}`. EXPLAIN and small-load measurements are in `docs/PERFORMANCE.md` (synthetic/dev only). Lighthouse (production build preview, headless Chromium): mobile performance 87, accessibility 97, best-practices 96, SEO 92; desktop performance 100, accessibility 97, best-practices 96, SEO 92. Remaining Lighthouse fails recorded then: some landing small-text contrast (crimson on dark), robots.txt missing (fixed in chunk E), WebGL console error in headless (particles), missing sourcemaps.
+>
+> Acceptance, criterion by criterion: (1) authorization matrix test passes — **PASS** (above). (2) CI scanners are clean — **PARTIAL, with a precise caveat**: govulncheck is clean; `npm audit --audit-level=high` passes after the vite/vitest patch bumps + tinypool/parse5 overrides (12 moderate advisories remain, all in dev tooling); pip-audit finds pillow 13.0.0 CVE-2026-137940, transitive via fastembed, and no fix version exists (13.0.0 is latest, checked 2026-12-30), so the pip-audit job passes only with the documented `--ignore-vuln CVE-2026-137940` exception added in chunk E — scanners are therefore not clean unqualified. (3) a restore from backup works — **PASS** (restore test above). (4) Lighthouse accessibility score is 90 or higher — **PASS** (97 mobile and desktop, despite the remaining landing contrast items below).
+>
+> Honest gaps (why Observability, Performance, and Accessibility above stay unticked): the pip-audit pillow exception (remove the ignore as soon as a fixed pillow ships; nothing else is ignored); 12 moderate npm advisories remain (dev tooling); some landing small-text contrast items remain (crimson on dark) even though accessibility scores 97; chat/ingestion load with a real provider was NOT run (only the small dev-stack sanity load in `docs/PERFORMANCE.md`); pagination is implemented on the list endpoints but slices in-handler (SQL `LIMIT` deferred — see `docs/PERFORMANCE.md`), and lists beyond the first 200 are reachable via "Load more" only on notebooks and sources, not yet on the other list views; the metrics endpoint was not added (it was optional in this plan) and there is no dedicated error-reporting hook — error reporting is the structured (`slog` JSON) logs only, with request IDs and panic-recovery logging; real provider keys/OAuth are still unverified (pre-existing, see Phase 11 status).
 
 ### Phase 13: Deployment and release (M)
 

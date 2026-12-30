@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { TextAnchor } from "@/lib/highlight/match";
-import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
+import {
+  api,
+  CSRF_HEADER,
+  CSRF_VALUE,
+  listPageQuery,
+  unwrap,
+  type ListPageParams,
+} from "./client";
 import type { components } from "./schema";
 
 /**
@@ -55,10 +62,11 @@ function toHighlight(row: components["schemas"]["Highlight"]): Highlight {
 
 export async function listHighlights(
   sourceId: string,
+  page?: ListPageParams,
 ): Promise<Highlight[]> {
   const data = unwrap(
     await api.GET("/api/v1/sources/{id}/highlights", {
-      params: { path: { id: sourceId } },
+      params: { path: { id: sourceId }, query: listPageQuery(page) },
     }),
   );
   return data.items.map(toHighlight);
@@ -66,10 +74,11 @@ export async function listHighlights(
 
 export async function listNotebookHighlights(
   notebookId: string,
+  page?: ListPageParams,
 ): Promise<Highlight[]> {
   const data = unwrap(
     await api.GET("/api/v1/notebooks/{id}/highlights", {
-      params: { path: { id: notebookId } },
+      params: { path: { id: notebookId }, query: listPageQuery(page) },
     }),
   );
   return data.items.map(toHighlight);

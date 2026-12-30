@@ -497,6 +497,15 @@ func (e CreateSourceMultipartBodyType) Valid() bool {
 	}
 }
 
+// AccountExport defines model for AccountExport.
+type AccountExport struct {
+	ExportedAt time.Time `json:"exported_at"`
+
+	// Notebooks Notebooks the user owns, each with sources, notes, highlights, outputs and chats.
+	Notebooks []map[string]any `json:"notebooks"`
+	User      User             `json:"user"`
+}
+
 // AnswerBasis What an assistant answer is based on: the user's sources (optionally web-checked), the web (sources did not cover it), general knowledge (web unavailable or disabled), or the deterministic sources-don't-cover refusal (web cross-reference disabled).
 type AnswerBasis string
 
@@ -676,6 +685,12 @@ type CreateNotebookRequest struct {
 
 // CreateNotebookRequestAccessMode defines model for CreateNotebookRequest.AccessMode.
 type CreateNotebookRequestAccessMode string
+
+// DeleteMeRequest defines model for DeleteMeRequest.
+type DeleteMeRequest struct {
+	// Password Current password, confirming the deletion.
+	Password string `json:"password"`
+}
 
 // GenerateOutputRequest defines model for GenerateOutputRequest.
 type GenerateOutputRequest struct {
@@ -1174,8 +1189,14 @@ type ChatID = openapi_types.UUID
 // ConnectionID defines model for ConnectionID.
 type ConnectionID = openapi_types.UUID
 
+// Limit defines model for Limit.
+type Limit = int
+
 // NotebookID defines model for NotebookID.
 type NotebookID = openapi_types.UUID
+
+// Offset defines model for Offset.
+type Offset = int
 
 // SourceID defines model for SourceID.
 type SourceID = openapi_types.UUID
@@ -1231,6 +1252,15 @@ type DeleteChatParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// ListMessagesParams defines parameters for ListMessages.
+type ListMessagesParams struct {
+	// Limit Page size for list endpoints (default 200, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Items to skip for list endpoints (default 0).
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // SendMessageParams defines parameters for SendMessage.
 type SendMessageParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -1241,6 +1271,15 @@ type SendMessageParams struct {
 type SaveClientMessageParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// ListConnectionsParams defines parameters for ListConnections.
+type ListConnectionsParams struct {
+	// Limit Page size for list endpoints (default 200, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Items to skip for list endpoints (default 0).
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // CreateConnectionParams defines parameters for CreateConnection.
@@ -1294,6 +1333,15 @@ type UpdateConnectionParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// ListConnectionModelsParams defines parameters for ListConnectionModels.
+type ListConnectionModelsParams struct {
+	// Limit Page size for list endpoints (default 200, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Items to skip for list endpoints (default 0).
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // TestConnectionParams defines parameters for TestConnection.
 type TestConnectionParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -1312,6 +1360,12 @@ type UpdateHighlightParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// DeleteMeParams defines parameters for DeleteMe.
+type DeleteMeParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // UpdateMeParams defines parameters for UpdateMe.
 type UpdateMeParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -1322,6 +1376,15 @@ type UpdateMeParams struct {
 type SaveMessageAsNoteParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// ListNotebooksParams defines parameters for ListNotebooks.
+type ListNotebooksParams struct {
+	// Limit Page size for list endpoints (default 200, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Items to skip for list endpoints (default 0).
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // CreateNotebookParams defines parameters for CreateNotebook.
@@ -1342,6 +1405,15 @@ type UpdateNotebookParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// ListChatsParams defines parameters for ListChats.
+type ListChatsParams struct {
+	// Limit Page size for list endpoints (default 200, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Items to skip for list endpoints (default 0).
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // CreateChatParams defines parameters for CreateChat.
 type CreateChatParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -1357,10 +1429,37 @@ type GetGenerationContextParams struct {
 	MaxTokens *int32 `form:"max_tokens,omitempty" json:"max_tokens,omitempty"`
 }
 
+// ListNotebookHighlightsParams defines parameters for ListNotebookHighlights.
+type ListNotebookHighlightsParams struct {
+	// Limit Page size for list endpoints (default 200, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Items to skip for list endpoints (default 0).
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// ListNotesParams defines parameters for ListNotes.
+type ListNotesParams struct {
+	// Limit Page size for list endpoints (default 200, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Items to skip for list endpoints (default 0).
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // CreateNoteParams defines parameters for CreateNote.
 type CreateNoteParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// ListOutputsParams defines parameters for ListOutputs.
+type ListOutputsParams struct {
+	// Limit Page size for list endpoints (default 200, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Items to skip for list endpoints (default 0).
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // GenerateOutputParams defines parameters for GenerateOutput.
@@ -1379,6 +1478,15 @@ type SaveClientOutputParams struct {
 type RetrieveChunksParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// ListSourcesParams defines parameters for ListSources.
+type ListSourcesParams struct {
+	// Limit Page size for list endpoints (default 200, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Items to skip for list endpoints (default 0).
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // CreateSourceMultipartBody defines body for CreateSource for multipart/form-data ContentType.
@@ -1441,6 +1549,15 @@ type UpdateSourceParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// ListHighlightsParams defines parameters for ListHighlights.
+type ListHighlightsParams struct {
+	// Limit Page size for list endpoints (default 200, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Items to skip for list endpoints (default 0).
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // CreateHighlightParams defines parameters for CreateHighlight.
 type CreateHighlightParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -1479,6 +1596,9 @@ type UpdateConnectionJSONRequestBody = UpdateConnectionRequest
 
 // UpdateHighlightJSONRequestBody defines body for UpdateHighlight for application/json ContentType.
 type UpdateHighlightJSONRequestBody = UpdateHighlightRequest
+
+// DeleteMeJSONRequestBody defines body for DeleteMe for application/json ContentType.
+type DeleteMeJSONRequestBody = DeleteMeRequest
 
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
@@ -1544,7 +1664,7 @@ type ServerInterface interface {
 	DeleteChat(w http.ResponseWriter, r *http.Request, id ChatID, params DeleteChatParams)
 	// ListMessages List messages in one of the caller's chats (Phase 5B)
 	// (GET /api/v1/chats/{id}/messages)
-	ListMessages(w http.ResponseWriter, r *http.Request, id ChatID)
+	ListMessages(w http.ResponseWriter, r *http.Request, id ChatID, params ListMessagesParams)
 	// SendMessage Ask a question; stream the cited answer over SSE (Phase 5B)
 	// (POST /api/v1/chats/{id}/messages)
 	SendMessage(w http.ResponseWriter, r *http.Request, id ChatID, params SendMessageParams)
@@ -1556,7 +1676,7 @@ type ServerInterface interface {
 	GetAppConfig(w http.ResponseWriter, r *http.Request)
 	// ListConnections List the signed-in user's provider connections (masked)
 	// (GET /api/v1/connections)
-	ListConnections(w http.ResponseWriter, r *http.Request)
+	ListConnections(w http.ResponseWriter, r *http.Request, params ListConnectionsParams)
 	// CreateConnection Create a provider connection from an API key (or Meta key)
 	// (POST /api/v1/connections)
 	CreateConnection(w http.ResponseWriter, r *http.Request, params CreateConnectionParams)
@@ -1580,7 +1700,7 @@ type ServerInterface interface {
 	UpdateConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params UpdateConnectionParams)
 	// ListConnectionModels List models available on a connection
 	// (GET /api/v1/connections/{id}/models)
-	ListConnectionModels(w http.ResponseWriter, r *http.Request, id ConnectionID)
+	ListConnectionModels(w http.ResponseWriter, r *http.Request, id ConnectionID, params ListConnectionModelsParams)
 	// TestConnection Test a connection by listing its models
 	// (POST /api/v1/connections/{id}/test)
 	TestConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params TestConnectionParams)
@@ -1590,18 +1710,24 @@ type ServerInterface interface {
 	// UpdateHighlight Update own highlight
 	// (PATCH /api/v1/highlights/{id})
 	UpdateHighlight(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateHighlightParams)
+	// DeleteMe Delete the signed-in user's account and all their data
+	// (DELETE /api/v1/me)
+	DeleteMe(w http.ResponseWriter, r *http.Request, params DeleteMeParams)
 	// GetMe Get the signed-in user
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
 	// UpdateMe Update the signed-in user's profile
 	// (PATCH /api/v1/me)
 	UpdateMe(w http.ResponseWriter, r *http.Request, params UpdateMeParams)
+	// ExportMe Export the signed-in user's data as JSON
+	// (GET /api/v1/me/export)
+	ExportMe(w http.ResponseWriter, r *http.Request)
 	// SaveMessageAsNote Save an assistant answer as a note (Phase 8)
 	// (POST /api/v1/messages/{id}/save-as-note)
 	SaveMessageAsNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params SaveMessageAsNoteParams)
 	// ListNotebooks List notebooks the signed-in user can view
 	// (GET /api/v1/notebooks)
-	ListNotebooks(w http.ResponseWriter, r *http.Request)
+	ListNotebooks(w http.ResponseWriter, r *http.Request, params ListNotebooksParams)
 	// CreateNotebook Create a notebook
 	// (POST /api/v1/notebooks)
 	CreateNotebook(w http.ResponseWriter, r *http.Request, params CreateNotebookParams)
@@ -1616,7 +1742,7 @@ type ServerInterface interface {
 	UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams)
 	// ListChats List the signed-in user's chats in a notebook (Phase 5B)
 	// (GET /api/v1/notebooks/{id}/chats)
-	ListChats(w http.ResponseWriter, r *http.Request, id NotebookID)
+	ListChats(w http.ResponseWriter, r *http.Request, id NotebookID, params ListChatsParams)
 	// CreateChat Start a chat in a notebook (Phase 5B)
 	// (POST /api/v1/notebooks/{id}/chats)
 	CreateChat(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateChatParams)
@@ -1625,16 +1751,16 @@ type ServerInterface interface {
 	GetGenerationContext(w http.ResponseWriter, r *http.Request, id NotebookID, params GetGenerationContextParams)
 	// ListNotebookHighlights List the signed-in user's highlights across a notebook's sources (personal only)
 	// (GET /api/v1/notebooks/{id}/highlights)
-	ListNotebookHighlights(w http.ResponseWriter, r *http.Request, id NotebookID)
+	ListNotebookHighlights(w http.ResponseWriter, r *http.Request, id NotebookID, params ListNotebookHighlightsParams)
 	// ListNotes List notes in a notebook (newest updated first)
 	// (GET /api/v1/notebooks/{id}/notes)
-	ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID)
+	ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID, params ListNotesParams)
 	// CreateNote Create a note (requires edit_notes)
 	// (POST /api/v1/notebooks/{id}/notes)
 	CreateNote(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateNoteParams)
 	// ListOutputs List saved outputs in a notebook
 	// (GET /api/v1/notebooks/{id}/outputs)
-	ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID)
+	ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID, params ListOutputsParams)
 	// GenerateOutput Queue output generation on the caller's connection
 	// (POST /api/v1/notebooks/{id}/outputs)
 	GenerateOutput(w http.ResponseWriter, r *http.Request, id NotebookID, params GenerateOutputParams)
@@ -1646,7 +1772,7 @@ type ServerInterface interface {
 	RetrieveChunks(w http.ResponseWriter, r *http.Request, id NotebookID, params RetrieveChunksParams)
 	// ListSources List sources in a notebook
 	// (GET /api/v1/notebooks/{id}/sources)
-	ListSources(w http.ResponseWriter, r *http.Request, id NotebookID)
+	ListSources(w http.ResponseWriter, r *http.Request, id NotebookID, params ListSourcesParams)
 	// CreateSource Add a source (PDF upload, URL, pasted text, or YouTube link)
 	// (POST /api/v1/notebooks/{id}/sources)
 	CreateSource(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateSourceParams)
@@ -1682,7 +1808,7 @@ type ServerInterface interface {
 	GetSourceFile(w http.ResponseWriter, r *http.Request, id SourceID)
 	// ListHighlights List the signed-in user's highlights on a source
 	// (GET /api/v1/sources/{id}/highlights)
-	ListHighlights(w http.ResponseWriter, r *http.Request, id SourceID)
+	ListHighlights(w http.ResponseWriter, r *http.Request, id SourceID, params ListHighlightsParams)
 	// CreateHighlight Create a highlight (requires edit_notes on the notebook)
 	// (POST /api/v1/sources/{id}/highlights)
 	CreateHighlight(w http.ResponseWriter, r *http.Request, id SourceID, params CreateHighlightParams)
@@ -1732,7 +1858,7 @@ func (_ Unimplemented) DeleteChat(w http.ResponseWriter, r *http.Request, id Cha
 
 // ListMessages List messages in one of the caller's chats (Phase 5B)
 // (GET /api/v1/chats/{id}/messages)
-func (_ Unimplemented) ListMessages(w http.ResponseWriter, r *http.Request, id ChatID) {
+func (_ Unimplemented) ListMessages(w http.ResponseWriter, r *http.Request, id ChatID, params ListMessagesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1756,7 +1882,7 @@ func (_ Unimplemented) GetAppConfig(w http.ResponseWriter, r *http.Request) {
 
 // ListConnections List the signed-in user's provider connections (masked)
 // (GET /api/v1/connections)
-func (_ Unimplemented) ListConnections(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) ListConnections(w http.ResponseWriter, r *http.Request, params ListConnectionsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1804,7 +1930,7 @@ func (_ Unimplemented) UpdateConnection(w http.ResponseWriter, r *http.Request, 
 
 // ListConnectionModels List models available on a connection
 // (GET /api/v1/connections/{id}/models)
-func (_ Unimplemented) ListConnectionModels(w http.ResponseWriter, r *http.Request, id ConnectionID) {
+func (_ Unimplemented) ListConnectionModels(w http.ResponseWriter, r *http.Request, id ConnectionID, params ListConnectionModelsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1826,6 +1952,12 @@ func (_ Unimplemented) UpdateHighlight(w http.ResponseWriter, r *http.Request, i
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// DeleteMe Delete the signed-in user's account and all their data
+// (DELETE /api/v1/me)
+func (_ Unimplemented) DeleteMe(w http.ResponseWriter, r *http.Request, params DeleteMeParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetMe Get the signed-in user
 // (GET /api/v1/me)
 func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -1838,6 +1970,12 @@ func (_ Unimplemented) UpdateMe(w http.ResponseWriter, r *http.Request, params U
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ExportMe Export the signed-in user's data as JSON
+// (GET /api/v1/me/export)
+func (_ Unimplemented) ExportMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // SaveMessageAsNote Save an assistant answer as a note (Phase 8)
 // (POST /api/v1/messages/{id}/save-as-note)
 func (_ Unimplemented) SaveMessageAsNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params SaveMessageAsNoteParams) {
@@ -1846,7 +1984,7 @@ func (_ Unimplemented) SaveMessageAsNote(w http.ResponseWriter, r *http.Request,
 
 // ListNotebooks List notebooks the signed-in user can view
 // (GET /api/v1/notebooks)
-func (_ Unimplemented) ListNotebooks(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) ListNotebooks(w http.ResponseWriter, r *http.Request, params ListNotebooksParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1876,7 +2014,7 @@ func (_ Unimplemented) UpdateNotebook(w http.ResponseWriter, r *http.Request, id
 
 // ListChats List the signed-in user's chats in a notebook (Phase 5B)
 // (GET /api/v1/notebooks/{id}/chats)
-func (_ Unimplemented) ListChats(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (_ Unimplemented) ListChats(w http.ResponseWriter, r *http.Request, id NotebookID, params ListChatsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1894,13 +2032,13 @@ func (_ Unimplemented) GetGenerationContext(w http.ResponseWriter, r *http.Reque
 
 // ListNotebookHighlights List the signed-in user's highlights across a notebook's sources (personal only)
 // (GET /api/v1/notebooks/{id}/highlights)
-func (_ Unimplemented) ListNotebookHighlights(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (_ Unimplemented) ListNotebookHighlights(w http.ResponseWriter, r *http.Request, id NotebookID, params ListNotebookHighlightsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // ListNotes List notes in a notebook (newest updated first)
 // (GET /api/v1/notebooks/{id}/notes)
-func (_ Unimplemented) ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (_ Unimplemented) ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID, params ListNotesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1912,7 +2050,7 @@ func (_ Unimplemented) CreateNote(w http.ResponseWriter, r *http.Request, id Not
 
 // ListOutputs List saved outputs in a notebook
 // (GET /api/v1/notebooks/{id}/outputs)
-func (_ Unimplemented) ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (_ Unimplemented) ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID, params ListOutputsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1936,7 +2074,7 @@ func (_ Unimplemented) RetrieveChunks(w http.ResponseWriter, r *http.Request, id
 
 // ListSources List sources in a notebook
 // (GET /api/v1/notebooks/{id}/sources)
-func (_ Unimplemented) ListSources(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (_ Unimplemented) ListSources(w http.ResponseWriter, r *http.Request, id NotebookID, params ListSourcesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2008,7 +2146,7 @@ func (_ Unimplemented) GetSourceFile(w http.ResponseWriter, r *http.Request, id 
 
 // ListHighlights List the signed-in user's highlights on a source
 // (GET /api/v1/sources/{id}/highlights)
-func (_ Unimplemented) ListHighlights(w http.ResponseWriter, r *http.Request, id SourceID) {
+func (_ Unimplemented) ListHighlights(w http.ResponseWriter, r *http.Request, id SourceID, params ListHighlightsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2261,8 +2399,37 @@ func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMessagesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListMessages(w, r, id)
+		siw.Handler.ListMessages(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2397,8 +2564,40 @@ func (siw *ServerInterfaceWrapper) GetAppConfig(w http.ResponseWriter, r *http.R
 // ListConnections operation middleware
 func (siw *ServerInterfaceWrapper) ListConnections(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListConnectionsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListConnections(w, r)
+		siw.Handler.ListConnections(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2754,8 +2953,37 @@ func (siw *ServerInterfaceWrapper) ListConnectionModels(w http.ResponseWriter, r
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListConnectionModelsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListConnectionModels(w, r, id)
+		siw.Handler.ListConnectionModels(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2927,6 +3155,51 @@ func (siw *ServerInterfaceWrapper) UpdateHighlight(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteMe operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteMeParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMe(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -2977,6 +3250,20 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMe(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportMe operation middleware
+func (siw *ServerInterfaceWrapper) ExportMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportMe(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3043,8 +3330,40 @@ func (siw *ServerInterfaceWrapper) SaveMessageAsNote(w http.ResponseWriter, r *h
 // ListNotebooks operation middleware
 func (siw *ServerInterfaceWrapper) ListNotebooks(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListNotebooksParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListNotebooks(w, r)
+		siw.Handler.ListNotebooks(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3248,8 +3567,37 @@ func (siw *ServerInterfaceWrapper) ListChats(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListChatsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListChats(w, r, id)
+		siw.Handler.ListChats(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3383,8 +3731,37 @@ func (siw *ServerInterfaceWrapper) ListNotebookHighlights(w http.ResponseWriter,
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListNotebookHighlightsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListNotebookHighlights(w, r, id)
+		siw.Handler.ListNotebookHighlights(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3409,8 +3786,37 @@ func (siw *ServerInterfaceWrapper) ListNotes(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListNotesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListNotes(w, r, id)
+		siw.Handler.ListNotes(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3489,8 +3895,37 @@ func (siw *ServerInterfaceWrapper) ListOutputs(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOutputsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListOutputs(w, r, id)
+		siw.Handler.ListOutputs(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3677,8 +4112,37 @@ func (siw *ServerInterfaceWrapper) ListSources(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSourcesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListSources(w, r, id)
+		siw.Handler.ListSources(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4213,8 +4677,37 @@ func (siw *ServerInterfaceWrapper) ListHighlights(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListHighlightsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListHighlights(w, r, id)
+		siw.Handler.ListHighlights(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4558,10 +5051,16 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/auth/logout", wrapper.Logout)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/me", wrapper.DeleteMe)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/me", wrapper.GetMe)
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/me", wrapper.UpdateMe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/me/export", wrapper.ExportMe)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/notebooks", wrapper.ListNotebooks)

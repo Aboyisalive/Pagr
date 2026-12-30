@@ -144,8 +144,11 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 	// Phase 5A retrieval embeds queries through the same sidecar the
 	// worker uses; without a sidecar URL the endpoint answers 503.
 	var embedder retrieval.Embedder
+	var sidecarPinger httpapi.Pinger
 	if cfg.SidecarURL != "" {
-		embedder = ingest.NewSidecarClient(cfg.SidecarURL, cfg.SidecarSecret)
+		sidecarClient := ingest.NewSidecarClient(cfg.SidecarURL, cfg.SidecarSecret)
+		embedder = sidecarClient
+		sidecarPinger = sidecarClient
 	}
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
@@ -179,6 +182,7 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 			Embedder:              embedder,
 			RetrievalMinScore:     cfg.RetrievalMinScore,
 			WebCrossReference:     cfg.WebCrossReference,
+			Sidecar:               sidecarPinger,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

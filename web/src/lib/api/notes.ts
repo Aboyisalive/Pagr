@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
+import {
+  api,
+  CSRF_HEADER,
+  CSRF_VALUE,
+  listPageQuery,
+  unwrap,
+  type ListPageParams,
+} from "./client";
 import type { components } from "./schema";
 
 /**
@@ -23,10 +30,13 @@ function toNote(row: components["schemas"]["Note"]): Note {
   return { ...row, from_message_id: row.from_message_id ?? undefined };
 }
 
-export async function listNotes(notebookId: string): Promise<Note[]> {
+export async function listNotes(
+  notebookId: string,
+  page?: ListPageParams,
+): Promise<Note[]> {
   const data = unwrap(
     await api.GET("/api/v1/notebooks/{id}/notes", {
-      params: { path: { id: notebookId } },
+      params: { path: { id: notebookId }, query: listPageQuery(page) },
     }),
   );
   return data.items.map(toNote);

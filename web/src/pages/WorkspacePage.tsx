@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Camera,
@@ -43,6 +43,7 @@ import {
   saveMessageAsNote,
   textToDoc,
 } from "@/lib/api/notes";
+import { DEFAULT_LIST_LIMIT } from "@/lib/api/client";
 import type { Highlight } from "@/lib/api/highlights";
 import { listSources, sourcesQueryKey } from "@/lib/api/sources";
 import { cn } from "@/lib/utils";
@@ -122,14 +123,26 @@ export function WorkspacePage() {
     queryFn: () => getNotebook(id),
     enabled: Boolean(id),
   });
-  const sources = useQuery({
+  // Same infinite query the sources panel reads: loaded pages are
+  // the sources chat/generation and the viewer can see (Phase 12).
+  const sourcesQuery = useInfiniteQuery({
     queryKey: sourcesQueryKey(id),
-    queryFn: () => listSources(id),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      listSources(id, { limit: DEFAULT_LIST_LIMIT, offset: pageParam }),
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length === DEFAULT_LIST_LIMIT
+        ? allPages.reduce((total, page) => total + page.length, 0)
+        : undefined,
     enabled: Boolean(id),
   });
+  const sourcesList = useMemo(
+    () => sourcesQuery.data?.pages.flatMap((page) => page) ?? [],
+    [sourcesQuery.data],
+  );
   const connections = useQuery({
     queryKey: connectionsQueryKey,
-    queryFn: listConnections,
+    queryFn: () => listConnections(),
   });
 
   const usable = usableConnection(connections.data, {
@@ -138,10 +151,10 @@ export function WorkspacePage() {
   });
   const enabledSourceIds = useMemo(
     () =>
-      (sources.data ?? [])
+      sourcesList
         .filter((s) => s.enabled && s.status === "ready")
         .map((s) => s.id),
-    [sources.data],
+    [sourcesList],
   );
 
   function openCitation(citation: Citation) {
@@ -150,7 +163,7 @@ export function WorkspacePage() {
   }
 
   const viewerSource = viewer
-    ? sources.data?.find((source) => source.id === viewer.sourceId)
+    ? sourcesList.find((source) => source.id === viewer.sourceId)
     : undefined;
 
   // Citation footnote links in saved notes land here with
@@ -161,14 +174,14 @@ export function WorkspacePage() {
     if (
       sourceParam &&
       sourceParam !== openedSourceParam &&
-      sources.data?.some((source) => source.id === sourceParam)
+      sourcesList.some((source) => source.id === sourceParam)
     ) {
       setOpenedSourceParam(sourceParam);
       setHighlightedSourceId(sourceParam);
       setViewer({ sourceId: sourceParam });
       setTab("sources");
     }
-  }, [sourceParam, openedSourceParam, sources.data]);
+  }, [sourceParam, openedSourceParam, sourcesList]);
 
   async function saveToNote(input: {
     content: string;
@@ -555,7 +568,7 @@ export function WorkspacePage() {
       {addSourceOpen ? (
         <AddSourceModal
           notebookId={id}
-          sourceCount={sources.data?.length ?? 0}
+          sourceCount={sourcesList.length}
           onClose={() => setAddSourceOpen(false)}
         />
       ) : null}

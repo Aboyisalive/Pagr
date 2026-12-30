@@ -129,7 +129,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
             </span>
           </div>
           <div className="relative z-10">
-            <p className="font-mono text-xs uppercase tracking-[0.25em] text-primary">
+            <p className="font-mono text-xs uppercase tracking-[0.25em] text-destructive-text">
               {isSignUp ? t("auth.signUpKicker") : t("auth.signInKicker")}
             </p>
             <h1 className="mt-4 text-5xl font-semibold leading-[1.05] tracking-tight">
@@ -177,7 +177,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 
           {/* Mobile hero */}
           <div className="mt-10 lg:hidden">
-            <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-primary">
+            <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-destructive-text">
               {isSignUp ? t("auth.signUpKicker") : t("auth.signInKicker")}
             </p>
             <h1 className="mt-3 text-4xl font-semibold leading-[1.05] tracking-tight">

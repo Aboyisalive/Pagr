@@ -60,6 +60,24 @@ export const api = createClient<paths>({
 });
 api.use(csrfMiddleware);
 
+/** List pagination (Phase 12): the API defaults pages to 200 (max 500). */
+export interface ListPageParams {
+  limit?: number;
+  offset?: number;
+}
+
+export const DEFAULT_LIST_LIMIT = 200;
+
+export function listPageQuery(page?: ListPageParams): {
+  limit: number;
+  offset: number;
+} {
+  return {
+    limit: page?.limit ?? DEFAULT_LIST_LIMIT,
+    offset: page?.offset ?? 0,
+  };
+}
+
 /** Unwrap an openapi-fetch result, throwing ApiProblemError on error. */
 export function unwrap<T>(result: {
   data?: T;

@@ -113,6 +113,9 @@ type Options struct {
 	// WebCrossReference on means the default DuckDuckGo searcher.
 	// Tests inject a fake.
 	WebSearcher websearch.Searcher
+	// Sidecar, when set, is probed by /readyz (Phase 12). Nil means
+	// the sidecar check reports not_configured.
+	Sidecar Pinger
 }
 
 // IngestEnqueuer queues ingestion jobs (ingest.Client in production).
@@ -152,6 +155,7 @@ type Server struct {
 	retrievalMin   float64
 	webCrossRef    bool
 	webSearcher    websearch.Searcher
+	sidecar        Pinger
 	clientLimiter  *clientLimiter
 	// userResolver, when set, replaces requireUser for the OAuth
 	// handlers. Test seam only: handler tests stub the authenticated
@@ -247,6 +251,7 @@ func NewServer(opts Options) *Server {
 		retrievalMin:   retrievalMin,
 		webCrossRef:    opts.WebCrossReference,
 		webSearcher:    webSearcher,
+		sidecar:        opts.Sidecar,
 		clientLimiter:  newClientLimiter(opts.RateLimits),
 	}
 }

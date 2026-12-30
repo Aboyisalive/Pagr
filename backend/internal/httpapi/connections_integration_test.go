@@ -93,10 +93,10 @@ func TestIntegrationConnections(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, code)
 
 	code, body := alice.do(http.MethodPost, "/api/v1/auth/signup",
-		`{"email":"alice@example.com","password":"correct horse battery"}`)
+		`{"email":"alice@example.com","password":"not-a-real-password-test-fixture"}`)
 	require.Equal(t, http.StatusCreated, code, string(body))
 	code, body = bob.do(http.MethodPost, "/api/v1/auth/signup",
-		`{"email":"bob@example.com","password":"bob password 123"}`)
+		`{"email":"bob@example.com","password":"not-a-real-bob-password-test-fixture"}`)
 	require.Equal(t, http.StatusCreated, code, string(body))
 
 	// OAuth (Phase 3B): OpenRouter start 302s to the provider with a

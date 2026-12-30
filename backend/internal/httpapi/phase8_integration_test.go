@@ -57,7 +57,7 @@ func TestIntegrationPhase8Notes(t *testing.T) {
 	bob := &client{t: t, router: router}
 	signup := func(c *client, email string) string {
 		code, body := c.do(http.MethodPost, "/api/v1/auth/signup",
-			fmt.Sprintf(`{"email":%q,"password":"correct horse battery"}`, email))
+			fmt.Sprintf(`{"email":%q,"password":"not-a-real-password-test-fixture"}`, email))
 		require.Equal(t, http.StatusCreated, code, string(body))
 		var u struct {
 			ID string `json:"id"`
@@ -103,7 +103,7 @@ func TestIntegrationPhase8Notes(t *testing.T) {
 		Citations: []byte(`{"items":[]}`),
 	})
 	require.NoError(t, err)
-	citations := fmt.Sprintf(`{"items":[{"n":1,"chunk_id":"00000000-0000-4000-8000-0000000000cc","source_id":"00000000-0000-4000-8000-0000000000bb","source_title":"Cells paper","page":4,"quote":"Mitochondria produce ATP.","char_start":0,"char_end":25}],"web_items":[{"n":1,"title":"Mitochondrion","url":"https://en.wikipedia.org/wiki/Mitochondrion"}],"answer_basis":"sources_web_checked"}`)
+	citations := `{"items":[{"n":1,"chunk_id":"00000000-0000-4000-8000-0000000000cc","source_id":"00000000-0000-4000-8000-0000000000bb","source_title":"Cells paper","page":4,"quote":"Mitochondria produce ATP.","char_start":0,"char_end":25}],"web_items":[{"n":1,"title":"Mitochondrion","url":"https://en.wikipedia.org/wiki/Mitochondrion"}],"answer_basis":"sources_web_checked"}`
 	answer, err := q.CreateMessage(ctx, db.CreateMessageParams{
 		ChatID: chat.ID, Role: "assistant",
 		Content:   "Cells make **ATP** [1], confirmed [W1].",

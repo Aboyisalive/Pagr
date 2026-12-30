@@ -176,7 +176,7 @@ func TestIntegrationAuthAndNotebooks(t *testing.T) {
 
 	// Signup (email normalized), duplicate signup is a generic 409.
 	code, body := alice.do(http.MethodPost, "/api/v1/auth/signup",
-		`{"email":"Alice@Example.com","password":"correct horse battery","display_name":"Alice"}`)
+		`{"email":"Alice@Example.com","password":"not-a-real-password-test-fixture","display_name":"Alice"}`)
 	require.Equal(t, http.StatusCreated, code, string(body))
 	assert.NotContains(t, string(body), "password")
 	assert.NotEmpty(t, alice.cookie)
@@ -215,7 +215,7 @@ func TestIntegrationAuthAndNotebooks(t *testing.T) {
 
 	// Bob cannot see or touch Alice's notebook: 404, never 403.
 	code, _ = bob.do(http.MethodPost, "/api/v1/auth/signup",
-		`{"email":"bob@example.com","password":"bob password 123"}`)
+		`{"email":"bob@example.com","password":"not-a-real-bob-password-test-fixture"}`)
 	require.Equal(t, http.StatusCreated, code)
 	for _, tc := range []struct{ method, body string }{
 		{http.MethodGet, ""},
@@ -244,7 +244,7 @@ func TestIntegrationAuthAndNotebooks(t *testing.T) {
 
 	// Login again (rotation), delete notebook, logout.
 	code, _ = alice.do(http.MethodPost, "/api/v1/auth/login",
-		`{"email":"alice@example.com","password":"correct horse battery"}`)
+		`{"email":"alice@example.com","password":"not-a-real-password-test-fixture"}`)
 	require.Equal(t, http.StatusOK, code)
 	code, _ = alice.do(http.MethodDelete, "/api/v1/notebooks/"+nb.ID, "")
 	assert.Equal(t, http.StatusNoContent, code)

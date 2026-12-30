@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
+import {
+  api,
+  CSRF_HEADER,
+  CSRF_VALUE,
+  listPageQuery,
+  unwrap,
+  type ListPageParams,
+} from "./client";
 import type { components } from "./schema";
 
 export type ProviderConnection = components["schemas"]["ProviderConnection"];
@@ -9,8 +16,14 @@ const csrf = { header: { [CSRF_HEADER]: CSRF_VALUE } };
 
 export const connectionsQueryKey = ["connections"] as const;
 
-export async function listConnections(): Promise<ProviderConnection[]> {
-  const data = unwrap(await api.GET("/api/v1/connections"));
+export async function listConnections(
+  page?: ListPageParams,
+): Promise<ProviderConnection[]> {
+  const data = unwrap(
+    await api.GET("/api/v1/connections", {
+      params: { query: listPageQuery(page) },
+    }),
+  );
   return data.items;
 }
 
@@ -65,10 +78,11 @@ export async function testConnection(
 
 export async function listConnectionModels(
   id: string,
+  page?: ListPageParams,
 ): Promise<ProviderModel[]> {
   const data = unwrap(
     await api.GET("/api/v1/connections/{id}/models", {
-      params: { path: { id } },
+      params: { path: { id }, query: listPageQuery(page) },
     }),
   );
   return data.items;

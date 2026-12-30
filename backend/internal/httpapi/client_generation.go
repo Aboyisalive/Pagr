@@ -263,7 +263,10 @@ func (s *Server) SaveClientOutput(w http.ResponseWriter, r *http.Request, id Not
 		WriteBadRequest(w, r, "model is too long")
 		return
 	}
-	var sourceIDs []pgtype.UUID
+	// Empty (not nil): outputs.source_ids is NOT NULL, and the web
+	// client omits source_ids when empty - a nil slice inserts NULL
+	// and 500s (found by the Phase 12 authorization matrix).
+	sourceIDs := []pgtype.UUID{}
 	if req.SourceIds != nil {
 		if len(*req.SourceIds) > 100 {
 			WriteBadRequest(w, r, "source_ids must contain at most 100 ids")
@@ -457,7 +460,7 @@ func (s *Server) SaveClientSummary(w http.ResponseWriter, r *http.Request, id So
 }
 
 // ListOutputs implements GET /api/v1/notebooks/{id}/outputs.
-func (s *Server) ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (s *Server) ListOutputs(w http.ResponseWriter, r *http.Request, id NotebookID, params ListOutputsParams) {
 	user, _, ok := s.requireUser(w, r)
 	if !ok {
 		return
@@ -479,7 +482,7 @@ func (s *Server) ListOutputs(w http.ResponseWriter, r *http.Request, id Notebook
 		}
 		items = append(items, out)
 	}
-	writeJSON(w, http.StatusOK, NotebookOutputListResponse{Items: items})
+	writeJSON(w, http.StatusOK, NotebookOutputListResponse{Items: paginate(items, params.Limit, params.Offset)})
 }
 
 // DeleteOutput implements DELETE /api/v1/outputs/{id}.

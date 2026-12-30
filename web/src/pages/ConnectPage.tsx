@@ -31,6 +31,7 @@ import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AccountSettings } from "@/features/account/AccountSettings";
 import { OnDevicePanel } from "@/features/ondevice/OnDevicePanel";
 import { fetchMe, meQueryKey, updateMe } from "@/lib/api/auth";
 import { ApiProblemError } from "@/lib/api/client";
@@ -600,7 +601,7 @@ export function ConnectPage() {
 
   const connections = useQuery({
     queryKey: connectionsQueryKey,
-    queryFn: listConnections,
+    queryFn: () => listConnections(),
   });
   const config = useQuery({
     queryKey: appConfigQueryKey,
@@ -1390,6 +1391,7 @@ export function ConnectPage() {
         )}
         <UsageMeter />
         <AutoSummarizeSetting />
+        <AccountSettings />
       </main>
     </AppShell>
   );

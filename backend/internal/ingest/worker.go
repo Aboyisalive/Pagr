@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -427,6 +428,11 @@ type IngestWorker struct {
 	Svc *Service
 }
 
+// Timeout bounds one ingestion attempt (extract + chunk + embed).
+func (w *IngestWorker) Timeout(job *river.Job[IngestArgs]) time.Duration {
+	return 5 * time.Minute
+}
+
 func (w *IngestWorker) Work(ctx context.Context, job *river.Job[IngestArgs]) error {
 	id, err := parseUUID(job.Args.SourceID)
 	if err != nil {
@@ -438,6 +444,11 @@ func (w *IngestWorker) Work(ctx context.Context, job *river.Job[IngestArgs]) err
 type SummarizeWorker struct {
 	river.WorkerDefaults[SummarizeArgs]
 	Svc *Service
+}
+
+// Timeout bounds one summarise attempt (one provider call).
+func (w *SummarizeWorker) Timeout(job *river.Job[SummarizeArgs]) time.Duration {
+	return 3 * time.Minute
 }
 
 func (w *SummarizeWorker) Work(ctx context.Context, job *river.Job[SummarizeArgs]) error {

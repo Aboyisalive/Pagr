@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
+import {
+  api,
+  CSRF_HEADER,
+  CSRF_VALUE,
+  listPageQuery,
+  unwrap,
+  type ListPageParams,
+} from "./client";
 import type { components } from "./schema";
 
 export type Notebook = components["schemas"]["Notebook"];
@@ -9,8 +16,12 @@ const csrf = { header: { [CSRF_HEADER]: CSRF_VALUE } };
 export const notebooksQueryKey = ["notebooks"] as const;
 export const notebookQueryKey = (id: string) => ["notebooks", id] as const;
 
-export async function listNotebooks(): Promise<Notebook[]> {
-  const data = unwrap(await api.GET("/api/v1/notebooks"));
+export async function listNotebooks(page?: ListPageParams): Promise<Notebook[]> {
+  const data = unwrap(
+    await api.GET("/api/v1/notebooks", {
+      params: { query: listPageQuery(page) },
+    }),
+  );
   return data.items;
 }
 

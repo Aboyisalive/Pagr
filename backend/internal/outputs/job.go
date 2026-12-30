@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -91,6 +92,12 @@ type Worker struct {
 // Work runs one attempt. Status transitions live in Run: queued ->
 // running -> ready, or back to queued while River will retry and
 // failed on the last attempt, with the error kept for the UI.
+// Timeout bounds one generation attempt (provider call, possibly
+// map-reduce over many chunks).
+func (w *Worker) Timeout(job *river.Job[Args]) time.Duration {
+	return 5 * time.Minute
+}
+
 func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 	return w.Svc.Run(ctx, job.Args, job.Attempt, job.MaxAttempts)
 }

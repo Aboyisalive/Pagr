@@ -113,6 +113,27 @@ func NewSidecarClient(baseURL, secret string) *SidecarClient {
 	}
 }
 
+// Ping checks the sidecar liveness endpoint (Phase 12 readyz). The
+// health endpoint needs no secret; a short client timeout keeps a
+// hung sidecar from stalling the probe.
+func (c *SidecarClient) Ping(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("sidecar ping: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("sidecar ping: http %d", resp.StatusCode)
+	}
+	return nil
+}
+
 func (c *SidecarClient) do(req *http.Request) ([]byte, error) {
 	req.Header.Set("X-Pagr-Sidecar-Secret", c.Secret)
 	resp, err := c.HTTP.Do(req)

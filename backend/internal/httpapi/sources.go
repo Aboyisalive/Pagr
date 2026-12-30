@@ -93,7 +93,7 @@ func (s *Server) loadSource(w http.ResponseWriter, r *http.Request, user db.User
 }
 
 // ListSources implements GET /api/v1/notebooks/{id}/sources.
-func (s *Server) ListSources(w http.ResponseWriter, r *http.Request, id NotebookID) {
+func (s *Server) ListSources(w http.ResponseWriter, r *http.Request, id NotebookID, params ListSourcesParams) {
 	user, _, ok := s.requireUser(w, r)
 	if !ok {
 		return
@@ -110,7 +110,7 @@ func (s *Server) ListSources(w http.ResponseWriter, r *http.Request, id Notebook
 	for _, row := range rows {
 		items = append(items, toAPISource(row))
 	}
-	writeJSON(w, http.StatusOK, SourceListResponse{Items: items})
+	writeJSON(w, http.StatusOK, SourceListResponse{Items: paginate(items, params.Limit, params.Offset)})
 }
 
 func validSourceURL(raw string, youtube bool) bool {

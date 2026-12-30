@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Citation } from "./chat";
-import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
+import {
+  api,
+  CSRF_HEADER,
+  CSRF_VALUE,
+  listPageQuery,
+  unwrap,
+  type ListPageParams,
+} from "./client";
 import type { ProviderConnection } from "./connections";
 
 /**
@@ -65,10 +72,11 @@ export function toNotebookOutput(row: ServerOutput): NotebookOutput {
 
 export async function listOutputs(
   notebookId: string,
+  page?: ListPageParams,
 ): Promise<NotebookOutput[]> {
   const data = unwrap(
     await api.GET("/api/v1/notebooks/{id}/outputs", {
-      params: { path: { id: notebookId } },
+      params: { path: { id: notebookId }, query: listPageQuery(page) },
     }),
   );
   return data.items.map(toNotebookOutput);

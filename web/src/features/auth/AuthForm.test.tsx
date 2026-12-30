@@ -68,7 +68,7 @@ describe("sign-in form", () => {
     renderSignIn();
 
     await actor.type(screen.getByLabelText("Email"), "ada@example.com");
-    await actor.type(screen.getByLabelText("Password"), "correct horse");
+    await actor.type(screen.getByLabelText("Password"), "not-a-real-password-test-fixture");
     await actor.click(screen.getByRole("button", { name: "Sign in" }));
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -79,7 +79,7 @@ describe("sign-in form", () => {
     expect(request.credentials).toBe("include");
     await expect(request.clone().json()).resolves.toEqual({
       email: "ada@example.com",
-      password: "correct horse",
+      password: "not-a-real-password-test-fixture",
     });
   });
 

@@ -126,6 +126,23 @@ func (l *Local) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	return file, nil
 }
 
+// Ping reports whether the store root exists and is a directory
+// (Phase 12 readyz). It does not write a probe file: readyz is hit
+// often and must stay side-effect free.
+func (l *Local) Ping(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	info, err := os.Stat(l.root)
+	if err != nil {
+		return fmt.Errorf("blobstore: stat root: %w", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("blobstore: root %q is not a directory", l.root)
+	}
+	return nil
+}
+
 // Delete implements BlobStore. A missing blob is not an error.
 func (l *Local) Delete(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {

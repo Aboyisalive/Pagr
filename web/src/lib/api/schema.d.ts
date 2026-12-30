@@ -100,11 +100,29 @@ export interface paths {
         get: operations["getMe"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete the signed-in user's account and all their data */
+        delete: operations["deleteMe"];
         options?: never;
         head?: never;
         /** Update the signed-in user's profile */
         patch: operations["updateMe"];
+        trace?: never;
+    };
+    "/api/v1/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the signed-in user's data as JSON */
+        get: operations["exportMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/notebooks": {
@@ -929,6 +947,19 @@ export interface components {
             ui_language?: string;
             auto_summarize?: boolean;
         };
+        DeleteMeRequest: {
+            /** @description Current password, confirming the deletion. */
+            password: string;
+        };
+        AccountExport: {
+            /** Format: date-time */
+            exported_at: string;
+            user: components["schemas"]["User"];
+            /** @description Notebooks the user owns, each with sources, notes, highlights, outputs and chats. */
+            notebooks: {
+                [key: string]: unknown;
+            }[];
+        };
         Notebook: {
             /** Format: uuid */
             id: string;
@@ -1587,6 +1618,10 @@ export interface components {
         SourceID: string;
         /** @description Chat ID. */
         ChatID: string;
+        /** @description Page size for list endpoints (default 200, max 500). */
+        Limit: number;
+        /** @description Items to skip for list endpoints (default 0). */
+        Offset: number;
     };
     requestBodies: never;
     headers: never;
@@ -1738,6 +1773,33 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    deleteMe: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteMeRequest"];
+            };
+        };
+        responses: {
+            /** @description Account deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     updateMe: {
         parameters: {
             query?: never;
@@ -1767,9 +1829,35 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
-    listNotebooks: {
+    exportMe: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JSON export of notebooks, sources, notes, highlights, outputs and chats. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listNotebooks: {
+        parameters: {
+            query?: {
+                /** @description Page size for list endpoints (default 200, max 500). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Items to skip for list endpoints (default 0). */
+                offset?: components["parameters"]["Offset"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1905,7 +1993,12 @@ export interface operations {
     };
     listConnections: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page size for list endpoints (default 200, max 500). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Items to skip for list endpoints (default 0). */
+                offset?: components["parameters"]["Offset"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2046,7 +2139,12 @@ export interface operations {
     };
     listConnectionModels: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page size for list endpoints (default 200, max 500). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Items to skip for list endpoints (default 0). */
+                offset?: components["parameters"]["Offset"];
+            };
             header?: never;
             path: {
                 /** @description Provider connection ID. */
@@ -2198,7 +2296,12 @@ export interface operations {
     };
     listSources: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page size for list endpoints (default 200, max 500). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Items to skip for list endpoints (default 0). */
+                offset?: components["parameters"]["Offset"];
+            };
             header?: never;
             path: {
                 /** @description Notebook ID. */
@@ -2444,7 +2547,12 @@ export interface operations {
     };
     listChats: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page size for list endpoints (default 200, max 500). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Items to skip for list endpoints (default 0). */
+                offset?: components["parameters"]["Offset"];
+            };
             header?: never;
             path: {
                 /** @description Notebook ID. */
@@ -2528,7 +2636,12 @@ export interface operations {
     };
     listMessages: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page size for list endpoints (default 200, max 500). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Items to skip for list endpoints (default 0). */
+                offset?: components["parameters"]["Offset"];
+            };
             header?: never;
             path: {
                 /** @description Chat ID. */
@@ -2764,7 +2877,12 @@ export interface operations {
     };
     listOutputs: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page size for list endpoints (default 200, max 500). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Items to skip for list endpoints (default 0). */
+                offset?: components["parameters"]["Offset"];
+            };
             header?: never;
             path: {
                 /** @description Notebook ID. */
@@ -2928,7 +3046,12 @@ export interface operations {
     };
     listNotes: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page size for list endpoints (default 200, max 500). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Items to skip for list endpoints (default 0). */
+                offset?: components["parameters"]["Offset"];
+            };
             header?: never;
             path: {
                 /** @description Notebook ID. */
@@ -2987,7 +3110,12 @@ export interface operations {
     };
     listNotebookHighlights: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page size for list endpoints (default 200, max 500). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Items to skip for list endpoints (default 0). */
+                offset?: components["parameters"]["Offset"];
+            };
             header?: never;
             path: {
                 /** @description Notebook ID. */
@@ -3107,7 +3235,12 @@ export interface operations {
     };
     listHighlights: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page size for list endpoints (default 200, max 500). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Items to skip for list endpoints (default 0). */
+                offset?: components["parameters"]["Offset"];
+            };
             header?: never;
             path: {
                 /** @description Source ID. */
