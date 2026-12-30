@@ -15,7 +15,7 @@ import os
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
-from app.document import _extract_with_libreoffice, _extension
+from app.document import _extract_with_libreoffice
 from app.errors import ApiError
 
 app = FastAPI(title="pagr-converter")
@@ -44,7 +44,7 @@ def convert(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="invalid content") from exc
     try:
-        text = _extract_with_libreoffice(data, _extension(request.filename))
+        text = _extract_with_libreoffice(data, request.filename.rsplit(".",1)[-1].lower())
     except ApiError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.code) from exc
     return {"text": text}
