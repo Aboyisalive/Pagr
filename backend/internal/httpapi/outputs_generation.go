@@ -3,9 +3,7 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -17,64 +15,41 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/access"
 	"github.com/Aboyisalive/Pagr/backend/internal/chat"
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
-	"github.com/Aboyisalive/Pagr/backend/internal/providers"
-	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
+	"github.com/Aboyisalive/Pagr/backend/internal/outputs"
 )
 
-// Server-side output generation (Phase 7). Until now connected-model
-// outputs were generated in the browser through a temporary chat and
-// saved via outputs/client. These endpoints do the same work on the
-// server: cited context from generation chunks, one provider
-// Complete call on the caller's connection, persisted as a new
-// version with citations rebuilt from the context (invalid [n]
-// markers stripped, like chat). No usable connection/model is an
-// honest 422 and nothing is persisted.
+// Server-side output generation (Phase 10). Generation is a River
+// GenerateOutput job: these handlers validate everything up front
+// (kind, language, focus, selected sources, ready chunks, and the
+// caller's connection/model — honest 400/422s with nothing
+// persisted), persist a queued output row, and enqueue the job,
+// which runs on the triggering user's connection and flips the row
+// queued -> running -> ready/failed for the UI to poll. Regenerate
+// queues a new version linked by title+kind; retry re-queues a
+// failed row. Permission is ActionGenerate (owner+member only).
 
-var outputPrompts = map[string]string{
-	"summary":     "Write a clear summary of the sources in this notebook. Cover the main ideas in a logical order, keep it tight, and cite the sources with [n] markers.",
-	"study_guide": "Write a study guide from the sources in this notebook: the key concepts with short definitions, how they connect, common traps, and a few practice questions with answers. Cite the sources with [n] markers.",
-	"faq":         "Write a FAQ from the sources in this notebook: the questions a student is most likely to ask, each with a short, direct answer. Cite the sources with [n] markers.",
-	"briefing":    "Write a briefing document from the sources in this notebook: what matters most, why it matters, the key evidence, and what to watch or do next. Cite the sources with [n] markers.",
+const maxFocusChars = 500
+
+// generationRequest is the validated shape queueOutput persists.
+type generationRequest struct {
+	kind         string
+	title        string
+	language     string // stored code
+	focus        string
+	sourceIDs    []pgtype.UUID
+	connectionID *openapi_types.UUID
+	model        string
 }
 
-var outputDefaultTitles = map[string]string{
-	"summary": "Summary", "study_guide": "Study guide",
-	"faq": "FAQ", "briefing": "Briefing",
-}
-
-// generateOutput runs one server-side generation and persists it.
-func (s *Server) generateOutput(w http.ResponseWriter, r *http.Request, user db.User, notebookID pgtype.UUID, kind, title, language string, sourceIDs []pgtype.UUID, connectionID *openapi_types.UUID, modelOverride string) {
-	if _, ok := outputPrompts[kind]; !ok {
-		WriteBadRequest(w, r, "kind must be summary, study_guide, faq, or briefing")
-		return
-	}
-	title = strings.TrimSpace(title)
-	if title == "" {
-		title = outputDefaultTitles[kind]
-	}
-	if utf8.RuneCountInString(title) > 200 {
-		WriteBadRequest(w, r, "title must be at most 200 characters")
-		return
-	}
-	language = strings.TrimSpace(language)
-	if language == "" {
-		language = "en"
-	}
-	if utf8.RuneCountInString(language) > 35 {
-		WriteBadRequest(w, r, "language is too long")
-		return
-	}
-	if utf8.RuneCountInString(modelOverride) > maxModelChars {
-		WriteBadRequest(w, r, "model is too long")
-		return
-	}
+// validateGenerationSources dedupes source ids, rejects foreign
+// ids, and requires at least one ready chunk to generate from.
+func (s *Server) validateGenerationSources(w http.ResponseWriter, r *http.Request, notebookID pgtype.UUID, sourceIDs []pgtype.UUID) ([]pgtype.UUID, bool) {
 	if len(sourceIDs) > 100 {
 		WriteBadRequest(w, r, "source_ids must contain at most 100 ids")
-		return
+		return nil, false
 	}
-	// Dedupe + validate source membership (foreign ids reject).
 	seen := map[pgtype.UUID]bool{}
-	unique := sourceIDs[:0]
+	unique := make([]pgtype.UUID, 0, len(sourceIDs))
 	for _, sid := range sourceIDs {
 		if !seen[sid] {
 			seen[sid] = true
@@ -88,151 +63,146 @@ func (s *Server) generateOutput(w http.ResponseWriter, r *http.Request, user db.
 		})
 		if err != nil {
 			s.internalError(w, r, "validate generation sources", err)
-			return
+			return nil, false
 		}
 		if int(found) != len(sourceIDs) {
 			WriteBadRequest(w, r, "source_ids must belong to this notebook")
-			return
+			return nil, false
 		}
 	}
-
-	rows, err := s.queries.ListGenerationChunks(r.Context(), db.ListGenerationChunksParams{
-		NotebookID: notebookID, SourceIds: sourceIDs, LimitCount: 64,
+	chunks, err := s.queries.CountGenerationChunks(r.Context(), db.CountGenerationChunksParams{
+		NotebookID: notebookID, SourceIds: sourceIDs,
 	})
 	if err != nil {
-		s.internalError(w, r, "list generation chunks", err)
-		return
+		s.internalError(w, r, "count generation chunks", err)
+		return nil, false
 	}
-	if len(rows) == 0 {
+	if chunks == 0 {
 		WriteProblem(w, r, ProblemDetails{
 			Type:   "urn:pagr:generation-error:no_ready_sources",
 			Status: http.StatusUnprocessableEntity,
 			Title:  "Unprocessable Entity",
 			Detail: "add a ready source before generating (no_ready_sources)",
 		})
-		return
+		return nil, false
 	}
-	sections, citations, _ := assembleGenerationContext(rows, maxGenerationTokens)
+	return sourceIDs, true
+}
 
-	provider, view, model, ok := s.resolveChatProvider(w, r, user, connectionID, modelOverride)
+// resolveLanguage validates a language override, or falls back to
+// the given default (notebook output_language, or the original
+// output's language on regenerate/retry).
+func resolveLanguage(w http.ResponseWriter, r *http.Request, override, fallback string) (string, bool) {
+	if strings.TrimSpace(override) == "" {
+		return chat.LanguageOrDefault(fallback), true
+	}
+	code, ok := chat.NormalizeLanguage(override)
 	if !ok {
-		return
+		WriteBadRequest(w, r, "language must be one of: en, fr, es, pt, de, ar, hi, zh, yo, ig, ha")
+		return "", false
 	}
+	return code, true
+}
 
-	var contextText strings.Builder
-	for _, sec := range sections {
-		fmt.Fprintf(&contextText, "[%d] %s\n%s\n\n", sec.N, sec.SourceTitle, sec.Text)
-	}
-	nb, err := s.queries.GetNotebook(r.Context(), notebookID)
-	if err != nil {
-		s.internalError(w, r, "load generation notebook", err)
+// queueOutput validates, persists a queued row, and enqueues the
+// GenerateOutput job. Nothing is persisted when validation fails.
+func (s *Server) queueOutput(w http.ResponseWriter, r *http.Request, user db.User, notebookID pgtype.UUID, req generationRequest) {
+	if !outputs.ValidKind(req.kind) {
+		WriteBadRequest(w, r, "kind must be summary, study_guide, faq, or briefing")
 		return
 	}
-	system := "You are Pagr, a study assistant. Answer only from the numbered sources below, citing with [n] markers. " +
-		"Write in language code " + language + "."
-	if strings.TrimSpace(nb.Instructions) != "" {
-		system += " Notebook instructions: " + strings.TrimSpace(nb.Instructions)
+	req.title = strings.TrimSpace(req.title)
+	if req.title == "" {
+		req.title = outputs.DefaultTitles[req.kind]
 	}
-	completion, err := provider.Complete(r.Context(), providers.ChatRequest{
-		Model:  model,
-		System: system,
-		Messages: []providers.Message{
-			{Role: providers.RoleUser, Content: outputPrompts[kind] + "\n\nSources:\n" + contextText.String()},
-		},
-	})
-	if err != nil {
-		if r.Context().Err() != nil {
-			return
-		}
-		s.writeProviderError(w, r, err)
+	if utf8.RuneCountInString(req.title) > 200 {
+		WriteBadRequest(w, r, "title must be at most 200 characters")
 		return
 	}
-	body := strings.TrimSpace(completion.Text)
-	if body == "" {
+	req.focus = strings.TrimSpace(req.focus)
+	if utf8.RuneCountInString(req.focus) > maxFocusChars {
+		WriteBadRequest(w, r, "focus must be at most 500 characters")
+		return
+	}
+	if utf8.RuneCountInString(req.model) > maxModelChars {
+		WriteBadRequest(w, r, "model is too long")
+		return
+	}
+	if s.enqueuer == nil {
 		WriteProblem(w, r, ProblemDetails{
-			Status: http.StatusBadGateway, Title: "Bad Gateway",
-			Detail: "the provider returned an empty generation; try again",
+			Status: http.StatusServiceUnavailable,
+			Title:  "Service Unavailable",
+			Detail: "generation queue is unavailable on this deployment",
 		})
 		return
 	}
-	if utf8.RuneCountInString(body) > 100000 {
-		body = string([]rune(body)[:100000])
-	}
-	// Keep only citations actually cited; strip invalid markers.
-	retrievalCitations := make([]retrieval.Citation, 0, len(citations))
-	for _, c := range citations {
-		rc := retrieval.Citation{
-			N: int(c.N), SourceTitle: c.SourceTitle, Quote: c.Quote,
-			ChunkID:  pgtype.UUID{Bytes: c.ChunkId, Valid: true},
-			SourceID: pgtype.UUID{Bytes: c.SourceId, Valid: true},
-		}
-		if c.Page != nil {
-			rc.Page = pgtype.Int4{Int32: *c.Page, Valid: true}
-		}
-		if c.CharStart != nil {
-			rc.CharStart = *c.CharStart
-		}
-		if c.CharEnd != nil {
-			rc.CharEnd = *c.CharEnd
-		}
-		retrievalCitations = append(retrievalCitations, rc)
-	}
-	cited, cleaned := chat.CitedItems(body, retrievalCitations)
-	citedAPI := make([]Citation, 0, len(cited))
-	byN := map[int]Citation{}
-	for _, c := range citations {
-		byN[int(c.N)] = c
-	}
-	for _, rc := range cited {
-		citedAPI = append(citedAPI, byN[rc.N])
-	}
-	payload := OutputPayload{Body: strings.TrimSpace(cleaned), Citations: &citedAPI}
-	payloadJSON, err := json.Marshal(payload)
-	if err != nil {
-		s.internalError(w, r, "encode generated output", err)
+	sourceIDs, ok := s.validateGenerationSources(w, r, notebookID, req.sourceIDs)
+	if !ok {
 		return
 	}
-	// Persist the sources actually used when caller named none.
-	usedSources := sourceIDs
-	if len(usedSources) == 0 {
-		seenSrc := map[pgtype.UUID]bool{}
-		for _, sec := range sections {
-			sid := pgtype.UUID{Bytes: sec.SourceId, Valid: true}
-			if !seenSrc[sid] {
-				seenSrc[sid] = true
-				usedSources = append(usedSources, sid)
-			}
-		}
+	// Validate the caller's connection/model before enqueueing, so
+	// no_connection/no_model stay honest 422s with nothing persisted.
+	_, view, model, ok := s.resolveChatProvider(w, r, user, req.connectionID, req.model)
+	if !ok {
+		return
 	}
 	maxVersion, err := s.queries.MaxOutputVersion(r.Context(), db.MaxOutputVersionParams{
-		NotebookID: notebookID, Kind: kind,
+		NotebookID: notebookID, Kind: req.kind, Title: req.title,
 	})
 	if err != nil {
 		s.internalError(w, r, "next output version", err)
 		return
 	}
-	usedModel := model
-	if completion.Model != "" {
-		usedModel = completion.Model
-	}
 	row, err := s.queries.CreateOutput(r.Context(), db.CreateOutputParams{
-		NotebookID: notebookID, CreatedBy: user.ID, Kind: kind,
-		Title: title, Language: language, Payload: payloadJSON,
-		SourceIds: usedSources,
-		Model:     pgtype.Text{String: usedModel, Valid: usedModel != ""},
-		Version:   maxVersion + 1, Status: "ready",
+		NotebookID:   notebookID,
+		CreatedBy:    user.ID,
+		Kind:         req.kind,
+		Title:        req.title,
+		Language:     req.language,
+		Payload:      []byte(`{"body":"","citations":[]}`),
+		SourceIds:    sourceIDs,
+		Model:        pgtype.Text{String: model, Valid: model != ""},
+		Version:      maxVersion + 1,
+		Status:       "queued",
+		Focus:        req.focus,
+		ConnectionID: view.ID,
 	})
 	if err != nil {
-		s.internalError(w, r, "save generated output", err)
+		s.internalError(w, r, "queue generated output", err)
 		return
 	}
-	_ = view
+	s.enqueueGeneration(w, r, user, row, view.ID, model)
+}
+
+// enqueueGeneration enqueues the job for a queued row and answers
+// 202; an enqueue failure marks the row failed (retryable in the
+// UI) and answers 503 rather than stranding a queued row.
+func (s *Server) enqueueGeneration(w http.ResponseWriter, r *http.Request, user db.User, row db.Output, connectionID pgtype.UUID, model string) {
+	err := s.enqueuer.EnqueueGenerateOutput(r.Context(), outputs.Args{
+		OutputID:     row.ID.String(),
+		UserID:       user.ID.String(),
+		ConnectionID: connectionID.String(),
+		Model:        model,
+	})
+	if err != nil {
+		_, _ = s.queries.SetOutputStatus(r.Context(), db.SetOutputStatusParams{
+			ID:     row.ID,
+			Status: "failed",
+			Error:  pgtype.Text{String: "could not queue generation; retry", Valid: true},
+		})
+		WriteProblem(w, r, ProblemDetails{
+			Status: http.StatusServiceUnavailable,
+			Title:  "Service Unavailable",
+			Detail: "could not queue generation; the output is saved as failed and can be retried",
+		})
+		return
+	}
 	out, err := toAPIOutput(row)
 	if err != nil {
-		s.internalError(w, r, "encode generated output", err)
+		s.internalError(w, r, "encode queued output", err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, out)
+	writeJSON(w, http.StatusAccepted, out)
 }
 
 // GenerateOutput implements POST /api/v1/notebooks/{id}/outputs.
@@ -248,54 +218,158 @@ func (s *Server) GenerateOutput(w http.ResponseWriter, r *http.Request, id Noteb
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	notebookID := pgtype.UUID{Bytes: id, Valid: true}
+	nb, err := s.queries.GetNotebook(r.Context(), notebookID)
+	if err != nil {
+		s.internalError(w, r, "load generation notebook", err)
+		return
+	}
+	language, ok := resolveLanguage(w, r, strOrEmpty(req.Language), nb.OutputLanguage)
+	if !ok {
+		return
+	}
 	var sourceIDs []pgtype.UUID
 	if req.SourceIds != nil {
 		for _, sid := range *req.SourceIds {
 			sourceIDs = append(sourceIDs, pgtype.UUID{Bytes: sid, Valid: true})
 		}
 	}
-	title, language, model := "", "", ""
-	if req.Title != nil {
-		title = *req.Title
+	s.queueOutput(w, r, user, notebookID, generationRequest{
+		kind:         string(req.Kind),
+		title:        strOrEmpty(req.Title),
+		language:     language,
+		focus:        strOrEmpty(req.Focus),
+		sourceIDs:    sourceIDs,
+		connectionID: req.ConnectionId,
+		model:        strings.TrimSpace(strOrEmpty(req.Model)),
+	})
+}
+
+// loadOutputForGenerate loads an output and authorizes generate on
+// its notebook (404 missing/foreign, 403 recipient).
+func (s *Server) loadOutputForGenerate(w http.ResponseWriter, r *http.Request, user db.User, id openapi_types.UUID) (db.Output, bool) {
+	row, err := s.queries.GetOutput(r.Context(), pgtype.UUID{Bytes: id, Valid: true})
+	if errors.Is(err, pgx.ErrNoRows) {
+		WriteNotFound(w, r)
+		return db.Output{}, false
 	}
-	if req.Language != nil {
-		language = *req.Language
+	if err != nil {
+		s.internalError(w, r, "load output", err)
+		return db.Output{}, false
 	}
-	if req.Model != nil {
-		model = strings.TrimSpace(*req.Model)
+	if _, ok := s.authorizeNotebook(w, r, user, NotebookID(row.NotebookID.Bytes), access.ActionGenerate); !ok {
+		return db.Output{}, false
 	}
-	s.generateOutput(w, r, user, pgtype.UUID{Bytes: id, Valid: true},
-		string(req.Kind), title, language, sourceIDs, req.ConnectionId, model)
+	return row, true
 }
 
 // RegenerateOutput implements POST /api/v1/outputs/{id}/regenerate:
-// a new version of the same kind/title/language/sources.
+// a new queued version of the same title+kind; the original is kept.
 func (s *Server) RegenerateOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, _ RegenerateOutputParams) {
 	user, _, ok := s.requireUser(w, r)
 	if !ok {
 		return
 	}
-	row, err := s.queries.GetOutput(r.Context(), pgtype.UUID{Bytes: id, Valid: true})
-	if errors.Is(err, pgx.ErrNoRows) {
-		WriteNotFound(w, r)
-		return
-	}
-	if err != nil {
-		s.internalError(w, r, "load output", err)
-		return
-	}
-	if _, ok := s.authorizeNotebook(w, r, user, NotebookID(row.NotebookID.Bytes), access.ActionGenerate); !ok {
+	row, ok := s.loadOutputForGenerate(w, r, user, id)
+	if !ok {
 		return
 	}
 	var req RegenerateOutputRequest
 	if r.ContentLength != 0 && !decodeJSON(w, r, &req) {
 		return
 	}
-	model := ""
-	if req.Model != nil {
-		model = strings.TrimSpace(*req.Model)
+	language, ok := resolveLanguage(w, r, strOrEmpty(req.Language), row.Language)
+	if !ok {
+		return
 	}
-	s.generateOutput(w, r, user, row.NotebookID, row.Kind, row.Title,
-		row.Language, append([]pgtype.UUID(nil), row.SourceIds...),
-		req.ConnectionId, model)
+	focus := row.Focus
+	if req.Focus != nil {
+		focus = *req.Focus
+	}
+	s.queueOutput(w, r, user, row.NotebookID, generationRequest{
+		kind:         row.Kind,
+		title:        row.Title,
+		language:     language,
+		focus:        focus,
+		sourceIDs:    append([]pgtype.UUID(nil), row.SourceIds...),
+		connectionID: req.ConnectionId,
+		model:        strings.TrimSpace(strOrEmpty(req.Model)),
+	})
+}
+
+// RetryOutput implements POST /api/v1/outputs/{id}/retry: re-queue
+// a failed output (same row) on the caller's connection.
+func (s *Server) RetryOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, _ RetryOutputParams) {
+	user, _, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	row, ok := s.loadOutputForGenerate(w, r, user, id)
+	if !ok {
+		return
+	}
+	if row.Status != "failed" {
+		WriteProblem(w, r, ProblemDetails{
+			Status: http.StatusConflict,
+			Title:  "Conflict",
+			Detail: "only a failed output can be retried",
+		})
+		return
+	}
+	var req RegenerateOutputRequest
+	if r.ContentLength != 0 && !decodeJSON(w, r, &req) {
+		return
+	}
+	language, ok := resolveLanguage(w, r, strOrEmpty(req.Language), row.Language)
+	if !ok {
+		return
+	}
+	focus := row.Focus
+	if req.Focus != nil {
+		focus = strings.TrimSpace(*req.Focus)
+		if utf8.RuneCountInString(focus) > maxFocusChars {
+			WriteBadRequest(w, r, "focus must be at most 500 characters")
+			return
+		}
+	}
+	if s.enqueuer == nil {
+		WriteProblem(w, r, ProblemDetails{
+			Status: http.StatusServiceUnavailable,
+			Title:  "Service Unavailable",
+			Detail: "generation queue is unavailable on this deployment",
+		})
+		return
+	}
+	if _, ok := s.validateGenerationSources(w, r, row.NotebookID,
+		append([]pgtype.UUID(nil), row.SourceIds...)); !ok {
+		return
+	}
+	modelOverride := strings.TrimSpace(strOrEmpty(req.Model))
+	if utf8.RuneCountInString(modelOverride) > maxModelChars {
+		WriteBadRequest(w, r, "model is too long")
+		return
+	}
+	_, view, model, ok := s.resolveChatProvider(w, r, user, req.ConnectionId, modelOverride)
+	if !ok {
+		return
+	}
+	requeued, err := s.queries.RequeueOutput(r.Context(), db.RequeueOutputParams{
+		ID:           row.ID,
+		ConnectionID: view.ID,
+		Model:        pgtype.Text{String: model, Valid: model != ""},
+		Language:     language,
+		Focus:        focus,
+	})
+	if err != nil {
+		s.internalError(w, r, "requeue output", err)
+		return
+	}
+	s.enqueueGeneration(w, r, user, requeued, view.ID, model)
+}
+
+func strOrEmpty(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

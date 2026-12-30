@@ -16,7 +16,6 @@ import {
   Type,
   MonitorPlay,
   BookOpen,
-  NotebookPen,
   Sparkles,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -81,13 +80,11 @@ export function SourcesPanel({
   notebookId,
   highlightedSourceId,
   onOpenSource,
-  onCreateNote,
   usable,
 }: {
   notebookId: string;
   highlightedSourceId?: string;
   onOpenSource?: (source: Source) => void;
-  onCreateNote?: () => void;
   usable?: { connection: ProviderConnection; model: string };
 }) {
   const { t } = useTranslation();
@@ -217,10 +214,7 @@ export function SourcesPanel({
 
   return (
     <section aria-label={t("workspace.sources")} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-2 px-1">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("workspace.sources")}
-        </h2>
+      <div className="flex items-center justify-end gap-2 px-1">
         <span className="text-xs text-muted-foreground" aria-live="polite">
           {allSources.length > 0
             ? t("workspace.sourcesSelected", {
@@ -231,20 +225,16 @@ export function SourcesPanel({
         </span>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <Button type="button" size="sm" onClick={() => setAdding(true)}>
-          <Plus aria-hidden="true" />
-          {t("workspace.addSources")}
-        </Button>
+      {/* Notes live in the right pane; no duplicate create-note here. */}
+      <div className="mt-3">
         <Button
           type="button"
           size="sm"
-          variant="secondary"
-          onClick={onCreateNote}
-          disabled={!onCreateNote}
+          className="w-full"
+          onClick={() => setAdding(true)}
         >
-          <NotebookPen aria-hidden="true" />
-          {t("workspace.createNote")}
+          <Plus aria-hidden="true" />
+          {t("workspace.addSources")}
         </Button>
       </div>
 

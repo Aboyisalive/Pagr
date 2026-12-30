@@ -16,6 +16,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/Aboyisalive/Pagr/backend/internal/outputs"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 )
 
@@ -58,11 +59,25 @@ func (c *Client) EnqueueSummarize(ctx context.Context, sourceID, userID pgtype.U
 	return err
 }
 
-// RunWorkers starts the River worker client and blocks until ctx ends.
-func RunWorkers(ctx context.Context, pool *pgxpool.Pool, svc *Service, logger *slog.Logger) error {
+// EnqueueGenerateOutput queues a Phase 10 GenerateOutput job. The
+// output row already exists (queued); the job carries the
+// triggering user and their connection/model.
+func (c *Client) EnqueueGenerateOutput(ctx context.Context, args outputs.Args) error {
+	_, err := c.river.Insert(ctx, args,
+		&river.InsertOpts{MaxAttempts: MaxJobAttempts})
+	return err
+}
+
+// RunWorkers starts the River worker client and blocks until ctx
+// ends. gen is the Phase 10 generation service; nil leaves the
+// generate_output kind unregistered (jobs wait, never lost).
+func RunWorkers(ctx context.Context, pool *pgxpool.Pool, svc *Service, gen *outputs.Service, logger *slog.Logger) error {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &IngestWorker{Svc: svc})
 	river.AddWorker(workers, &SummarizeWorker{Svc: svc})
+	if gen != nil {
+		river.AddWorker(workers, &outputs.Worker{Svc: gen})
+	}
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}},
 		Workers: workers,

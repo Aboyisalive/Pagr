@@ -30,11 +30,10 @@ Shown (a) after first sign-up and (b) at sign-in whenever the user has no workin
 How do you want PAGR to think?
 
 [ Use the model on this device ]            [ Bring your own AI ]
-  Runs on your phone or computer.             Log in to get stronger answers.
-  No account. No cost.                        Continue with ChatGPT
-  Works offline after setup.                  Sign in with OpenRouter
-  Simpler answers.                            Use Meta (Muse Spark)
-  [Check my device]                           More options (Advanced)
+  Runs on your phone or computer.             Sign in, or paste an API key
+  No account. No cost.                        from a provider you already use.
+  Simpler answers.                            [Bring your own AI]
+  [Check my device]
 ```
 
 ### 2.1 Card behavior
@@ -43,8 +42,10 @@ How do you want PAGR to think?
   - `good`: button reads "Set up on this device".
   - `limited`: button reads "Set up (may be slow)" with a one-line warning.
   - `unsupported`: the button is disabled, with copy "This device can't run it. Bring your own AI instead." and the other card is highlighted.
-- **Bring your own AI card.** Three large buttons plus an Advanced disclosure.
-  - Each provider button shows an availability badge when needed: "Coming soon" (feature flag off), "Preview" (Meta), or no badge.
+- **Bring your own AI card.** One action into the Connect flow, where the second choice is **Sign in** vs **Use an API key**:
+  - **Sign in** is limited to a few providers: Continue with ChatGPT (availability badge "Coming soon" when its flag is off, else "Preview") and Sign in with OpenRouter. The UI says plainly that sign-in only works with a few providers right now.
+  - **Use an API key** is a provider dropdown (NVIDIA, Google, Meta — "Preview" badge, OpenAI, OpenRouter, Anthropic, DeepSeek, Custom OpenAI-compatible endpoint), then paste the key, then a model dropdown filled from the provider's `/models` list with a typed-model-id fallback. The endpoint-on-your-own-machine form lives under Advanced inside this path.
+  - The UI never advertises how many providers are supported; providers are added to the dropdown over time.
 - **Both can be configured.** The user can set up the on-device model and one or more provider connections. A default is chosen automatically (the most recently connected provider if any, else on-device) and can be changed in the model picker.
 
 ### 2.2 State machine
@@ -52,7 +53,9 @@ How do you want PAGR to think?
 ```
 no_connection -> chooser
 chooser -> device_setup -> downloading -> ready(on_device)
-chooser -> byo_provider_oauth -> ready(provider)
+chooser -> byo -> sign_in (chatgpt | openrouter) -> ready(provider)
+chooser -> byo -> api_key -> provider_dropdown -> paste_key -> test
+        -> model_dropdown (or typed model id) -> ready(provider)
 ready -> (provider error) -> error_banner with actions: retry | switch | disconnect
 ```
 
@@ -62,12 +65,13 @@ ready -> (provider error) -> error_banner with actions: retry | switch | disconn
 
 | Option | Who pays | How the user connects | Where requests run | Availability at launch |
 |---|---|---|---|---|
-| On-device model | Nobody | None (device check, then model download) | In the user's browser (WebGPU, Web Worker) | Yes, if the device supports it |
+| On-device model | Nobody | None (device check, then model download) | In the user's browser (WebGPU Web Worker preferred; WASM/CPU fallback worker without WebGPU, e.g. Firefox on Linux) | Yes; slower fallback where WebGPU is missing |
 | Continue with ChatGPT | The user's existing ChatGPT plan | Sign in with ChatGPT (OAuth + PKCE) with ChatGPT plan usage | PAGR server calls the Responses API with the user's token | Behind a flag. Open-source and locally hosted apps are supported now. Hosted/commercial apps need OpenAI's approval (interest form) |
 | Sign in with OpenRouter | The user's OpenRouter credits (free models available) | OAuth PKCE returns a user-controlled API key | PAGR server | Yes |
-| Meta Muse Spark | The user's Meta Model API credits | User pastes an API key from dev.meta.ai (not a login) | PAGR server | Yes, as Preview. Region limits may apply |
-| Personal API key (Advanced) | The user | Paste a key (any OpenAI-compatible provider) | PAGR server | Yes |
-| Custom or local endpoint (Advanced) | The user | URL, such as Ollama on their own machine | **Browser** (see 5.5) | Yes |
+| Meta Muse Spark | The user's Meta Model API credits | API-key dropdown: Meta; paste a key from dev.meta.ai (not a login) | PAGR server | Yes, as Preview. Region limits may apply |
+| NVIDIA / Google / OpenAI / OpenRouter / Anthropic / DeepSeek API key | The user (free tiers where offered) | API-key dropdown: pick provider, paste key, pick model from dropdown | PAGR server | Yes |
+| Custom OpenAI-compatible endpoint | The user | API-key dropdown: Custom; adapter + base URL + key (Anthropic adapter also available) | PAGR server | Yes |
+| Endpoint on your own machine (Advanced) | The user | URL, such as Ollama on their own machine | **Browser** (see 5.5) | Yes |
 | Claude or Gemini consumer subscriptions | n/a | **Not supported** (providers prohibit third-party use) | n/a | No |
 | T3 Code style CLI bridge | The user's own subscription via their own CLI | Sign in to the official CLI on their machine | The user's machine | **Desktop app only, later** |
 
@@ -117,16 +121,16 @@ Shared shapes (`ChatRequest`, `StreamEvent`, error codes) are defined once in th
 
 | Adapter | Used for | Notes |
 |---|---|---|
-| `openai_chat` | OpenRouter, Meta, personal API keys, any OpenAI-compatible server | Chat Completions format, SSE streaming. Configurable base URL, headers, model id |
+| `openai_chat` | NVIDIA, Google, Meta, OpenAI, OpenRouter, DeepSeek presets, custom OpenAI-compatible endpoints | Chat Completions format, SSE streaming. Configurable base URL, headers, model id |
 | `openai_responses` | ChatGPT plan usage | Different request and stream format from Chat Completions. Needs its own adapter |
-| `anthropic` | Personal Anthropic API keys (Advanced) | Messages API, streaming |
-| `on_device` (browser) | On-device model | WebLLM engine in a Web Worker |
+| `anthropic` | Anthropic API-key preset (and custom Anthropic endpoints) | Native Messages API (`x-api-key` + `anthropic-version` headers, `/v1/messages`, `/v1/models`), SSE streaming. No JSON-schema structured output: such requests fail as `unsupported_request` rather than being silently ignored |
+| `on_device` (browser) | On-device model | WebLLM engine in a Web Worker where WebGPU exists; Transformers.js WASM/CPU engine in its own worker otherwise. One `streamOnDevice` surface, routed by the stored model id |
 | `local_endpoint` (browser) | Ollama and similar on the user's machine | Browser calls the endpoint directly |
 | `cli_bridge` | Desktop only, later | Reserved, not implemented |
 
 ### 4.3 Where each call runs
 
-- **Server side** (key stored encrypted): OpenRouter, Meta, ChatGPT, personal keys. This lets River generation jobs run even if the user closes the tab.
+- **Server side** (key stored encrypted): ChatGPT, OpenRouter, and every API-key dropdown provider (NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom). This lets River generation jobs run even if the user closes the tab.
 - **Browser side**: on-device model and local endpoints. Generation for these runs in the browser, and the finished output is saved through the normal outputs API. Chat messages from these paths are saved through the normal messages API, and the server never calls a provider for them.
 
 ### 4.4 Routing and fallback
@@ -150,17 +154,18 @@ Shared shapes (`ChatRequest`, `StreamEvent`, error codes) are defined once in th
 
 ### 5.1 On-device model
 
-**What it is:** a small open model that runs on the user's own phone or computer inside the browser or installed PWA, using WebGPU. No account, no server cost, works offline after the first download.
+**What it is:** a small open model that runs on the user's own phone or computer inside the browser or installed PWA. WebGPU is preferred (faster, stronger tiers); browsers without WebGPU get a WASM/CPU fallback that is slower with simpler answers but actually runs there. No account, no server cost, works offline after the first download.
 
 **Facts (verified December 2026, re-check at implementation):**
 - WebLLM (`@mlc-ai/web-llm`, version 0.2.85 at the time) is WebGPU-only, offers an OpenAI-shaped `chat.completions.create()` API, and ships about 163 prebuilt model builds.
-- WebGPU support: Chrome and Edge 113+ on desktop, Chrome on Android 121+, Safari 26 on macOS and iOS, Samsung Internet 25, Firefox 141+ on Windows.
+- WebGPU support: Chrome and Edge 113+ on desktop, Chrome on Android 121+, Safari 26 on macOS and iOS, Samsung Internet 25, Firefox 141+ on Windows and 145/147+ on Apple Silicon Macs. **Firefox stable on Linux does not enable WebGPU by default** (Nightly only), and WebLLM has no WASM path — so without a fallback, Firefox/Linux users were told to switch browsers. That is the gap the fallback closes.
+- WASM fallback (implemented 2026-12-30, `feat/phase-11`): `@huggingface/transformers` 4.4.0, dynamically imported inside its own Web Worker (`wasmWorker.ts`), out of the main bundle and PWA precache like WebLLM. One model only: `HuggingFaceTB/SmolLM2-360M-Instruct`, dtype `q4`, device `wasm`, about 388 MB download, stored under a distinct `wasm:`-prefixed id so routing is explicit and a downloaded WebGPU model is unaffected. ONNX Runtime WASM binaries are self-hosted (not the library's CDN default) and excluded from the precache; weights are cached by the library in the Cache API (`transformers-cache`), and remove deletes those entries. Measured 2026-12-30 in Zen 1.28b (Firefox 162, Linux, `navigator.gpu` absent, separate headless profile, i5-1235U under load): setup offered with processor copy, worker download to ready in about 70 s, panel download + warm-up to Ready, cached reload still Ready, and a short cited-style answer streamed (first token about 6 s, complete in about 16 s). That is slow — honest `limited` copy, never a speed promise; idle-machine and phone timing still owed. Two Firefox traps found by that check: its storage estimate reported a 781 MiB quota with tens of GB free (so the fallback storage headroom is 100 MB, not 500 MB), and `navigator.storage.persist()` shows a permission prompt (so setup must not await it).
 - Rough sizes (4-bit): Qwen3 0.6B about 335 MB download and about 1.4 GB GPU memory; Llama 3.2 1B about 695 MB download and about 880 MB GPU memory; Qwen3.5 2B about 1.06 GB download and about 2.2 GB GPU memory. Llama 3.2 3B and similar are larger.
 - Weights are cached in the browser (IndexedDB or Cache API), so the download happens once.
 
 #### 5.1.1 Setup steps (implementation)
 
-1. Add `@mlc-ai/web-llm`. Run the engine inside a **dedicated Web Worker** (WebLLM supports this) so the UI never freezes.
+1. Add `@mlc-ai/web-llm`. Run the engine inside a **dedicated Web Worker** (WebLLM supports this) so the UI never freezes. Add `@huggingface/transformers` for the no-WebGPU fallback, likewise in its own worker, with token streaming (`TextStreamer`), temperature 0.3, the same max-token caps, and abort/cancel by terminating the worker.
 2. Wrap the engine in the `BrowserProvider` interface (streaming tokens, abort via `AbortSignal`).
 3. Put the model list in a **config file** (`web/src/config/ondevice-models.ts`), not in code paths:
 
@@ -183,19 +188,21 @@ Classify the device before offering the option:
 ```
 checks:
   hasWebGPU = 'gpu' in navigator
-  adapter   = await navigator.gpu.requestAdapter()   // null means unsupported
+  adapter   = await navigator.gpu.requestAdapter()   // null means processor fallback
   limits    = adapter.limits (maxBufferSize, maxStorageBufferBindingSize)
   memory    = navigator.deviceMemory (approximate, may be missing)
   storage   = (await navigator.storage.estimate()).quota - usage
   benchmark = optional: tiny matmul or 1-token generation timing after model load
 
 classification:
-  unsupported: no WebGPU, no adapter, or storage under model size + 500 MB
-  limited:     deviceMemory <= 4, or benchmark under ~5 tokens/s, or iOS (per-tab memory risk)
+  unsupported: storage under the offered model's size + 500 MB (the only hard floor)
+  limited:     no WebGPU or no adapter (processor fallback, reason `wasm`),
+               deviceMemory <= 4, benchmark under ~5 tokens/s, or iOS (per-tab memory risk)
   good:        otherwise
 tier selection:
   unsupported -> none
-  limited     -> tier S (or M if memory allows)
+  limited     -> fallback model when reason is `wasm` (the only choice offered there;
+                 never WebGPU tiers that cannot run), else tier S (or M if memory allows)
   good        -> tier M by default; tier L if memory >= 8 and benchmark is high
 ```
 
@@ -214,7 +221,7 @@ Thresholds are starting points. Record real-world results in `events` (`ondevice
 
 - Unit: device classification with mocked capabilities.
 - Contract: the on-device provider passes the same provider contract suite as remote providers (streaming, abort, error mapping).
-- E2E: Playwright with a mocked engine. Manual matrix: recent Chrome on Android, Safari 26 on iPhone, one low-end Android phone, Chrome on desktop.
+- E2E: Playwright with a mocked engine. Manual matrix: recent Chrome on Android, Safari 26 on iPhone, one low-end Android phone, Chrome on desktop, Firefox on Linux (fallback setup offered, download, warm-up, answer, remove).
 
 ---
 
@@ -325,21 +332,27 @@ Error handling: `400` method mismatch, `403` invalid code or verifier or expired
 
 ---
 
-### 5.5 Advanced: personal API key and custom endpoints
+### 5.5 API-key provider dropdown and custom endpoints
 
-#### Personal API key (server side)
+#### Provider presets (server side)
 
-- Provider dropdown (OpenAI-compatible presets, Anthropic) plus a free-form base URL.
-- Validation with `ListModels`. Store encrypted. Show masked.
-- **SSRF protection:** because the PAGR server will call the URL, resolve DNS first and block private, loopback, link-local, and metadata ranges, allow only https for remote hosts, re-check after redirects, set short timeouts and response size caps. Use an allowlist of known presets when possible.
+- The client sends only a preset id (`provider`: `nvidia`, `google`, `meta`, `openai`, `openrouter`, `anthropic`, `deepseek`, `custom`) with the pasted key. Kind, adapter and base URL are chosen server-side from the preset registry (`backend/internal/providers`), so a named preset can never be pointed at a client-supplied host: a client adapter/base URL that disagrees with the preset is rejected.
+- Preset base URLs: NVIDIA `https://integrate.api.nvidia.com/v1`, Google `https://generativelanguage.googleapis.com/v1beta/openai`, Meta `https://api.meta.ai/v1` (deployment-configurable for preview), OpenAI `https://api.openai.com/v1`, OpenRouter `https://openrouter.ai/api/v1`, DeepSeek `https://api.deepseek.com` (all OpenAI-compatible; the adapter appends `/models` and `/chat/completions`). Anthropic is the exception: base `https://api.anthropic.com/v1` on the native `anthropic` adapter (`x-api-key` + `anthropic-version` headers, `POST /messages`, `GET /models` for test/model list), not the OpenAI-compatible surface.
+- Adding a provider later is one server preset plus one dropdown entry. Connection kinds in storage do not change (`api_key` for NVIDIA/Google/OpenAI/Anthropic/DeepSeek/custom, `meta`, `openrouter`), so no migration is needed per provider.
+- After create, the connection is tested with `ListModels` (`GET /models` with the key); a key that does not test clean is deleted again rather than left broken. The returned models fill the model dropdown (free models first, searchable); when the list is empty or incomplete the user can type an exact model id instead. The chosen model is stored as the connection's default model.
+- Keys are stored encrypted, shown masked (last 4), and never returned or logged. A one-time consent card names the provider before the first key submit or sign-in for that provider.
 
-#### Local or custom endpoint (browser side)
+#### Custom endpoint (server side)
+
+- `provider: custom` keeps the client-supplied adapter (`openai_chat`, `openai_responses`, `anthropic`), optional base URL and label.
+- **SSRF protection:** because the PAGR server will call the URL, resolve DNS first and block private, loopback, link-local, and metadata ranges, allow only https for remote hosts, re-check after redirects (pinned dial), set short timeouts and response size caps. Named presets rely on the same guard at dial/redirect time for their allowlisted hosts.
+
+#### Endpoint on your own machine (browser side)
 
 - A server cannot reach `localhost` on the user's machine, so these connections run **from the browser**.
 - Example: Ollama at `http://localhost:11434`. The user may need to set Ollama's allowed origins to include PAGR's origin. Show these instructions.
 - Browser rules: calling `http://localhost` from an HTTPS page is allowed by modern browsers, but other `http://` hosts are blocked as mixed content. State that clearly in the UI.
 - Credentials for these connections are never sent to PAGR's server.
-
 ---
 
 ## 6. Credential and token security

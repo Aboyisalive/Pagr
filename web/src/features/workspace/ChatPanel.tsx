@@ -42,9 +42,11 @@ import { ApiProblemError } from "@/lib/api/client";
 import type { ProviderConnection } from "@/lib/api/connections";
 import { answerOnDevice } from "@/features/ondevice/generate";
 import { useModelPaths } from "@/features/ondevice/useModelPath";
+import { ModelPicker } from "@/features/workspace/ModelPicker";
 import type { TextAnchor } from "@/lib/highlight/match";
 import { useOnline } from "@/lib/useOnline";
 import { useUiStore, type ModelPath } from "@/store/ui";
+import { languageCode } from "@/lib/languages";
 import { cn } from "@/lib/utils";
 
 interface LocalMessage {
@@ -58,6 +60,7 @@ interface LocalMessage {
   pending?: boolean;
   note?: string;
   error?: string;
+  errorCode?: string;
 }
 
 function renderCited(
@@ -138,6 +141,7 @@ function MessageView({
   webUnavailable,
   note,
   error,
+  errorCode,
   pending,
   messageId,
   onShowSource,
@@ -152,6 +156,7 @@ function MessageView({
   webUnavailable?: boolean;
   note?: string;
   error?: string;
+  errorCode?: string;
   pending?: boolean;
   messageId?: string;
   onShowSource: (citation: Citation) => void;
@@ -212,13 +217,31 @@ function MessageView({
         </p>
       ) : null}
       {error ? (
-        <p
-          role="alert"
-          className="mt-2 flex items-start gap-2 text-sm text-destructive-text"
-        >
-          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </p>
+        <div role="alert" className="mt-2 text-sm text-destructive-text">
+          <p className="flex items-start gap-2">
+            <AlertCircle
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0"
+            />
+            {error}
+          </p>
+          {errorCode === "rate_limited" ? (
+            <p className="mt-1 pl-6">{t("workspace.errorWait")}</p>
+          ) : errorCode ? (
+            <p className="mt-1 pl-6">
+              <Link
+                to="/app/connect"
+                className="font-semibold underline underline-offset-4"
+              >
+                {errorCode === "auth_failed"
+                  ? t("workspace.errorReconnect")
+                  : errorCode === "no_credits"
+                    ? t("workspace.errorAddCredits")
+                    : t("workspace.errorChooseAnother")}
+              </Link>
+            </p>
+          ) : null}
+        </div>
       ) : null}
       {content && !pending ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -260,33 +283,36 @@ function MessageView({
             </span>
           ) : null}
           {onSaveToNote ? (
-          <>
-          <button
-            type="button"
-            disabled={saveState === "saving" || saveState === "saved"}
-            onClick={() => {
-              setSaveState("saving");
-              onSaveToNote({ content, citations, messageId })
-                .then(() => setSaveState("saved"))
-                .catch(() => setSaveState("failed"));
-            }}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:text-foreground disabled:opacity-70"
-          >
-            {saveState === "saving" ? (
-              <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-            ) : (
-              <NotebookPen aria-hidden="true" className="size-3.5" />
-            )}
-            {saveState === "saved"
-              ? t("workspace.savedToNote")
-              : t("workspace.saveToNote")}
-          </button>
-          {saveState === "failed" ? (
-            <span role="alert" className="text-xs text-destructive-text">
-              {t("workspace.saveToNoteFailed")}
-            </span>
-          ) : null}
-          </>
+            <>
+              <button
+                type="button"
+                disabled={saveState === "saving" || saveState === "saved"}
+                onClick={() => {
+                  setSaveState("saving");
+                  onSaveToNote({ content, citations, messageId })
+                    .then(() => setSaveState("saved"))
+                    .catch(() => setSaveState("failed"));
+                }}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:text-foreground disabled:opacity-70"
+              >
+                {saveState === "saving" ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-3.5 animate-spin"
+                  />
+                ) : (
+                  <NotebookPen aria-hidden="true" className="size-3.5" />
+                )}
+                {saveState === "saved"
+                  ? t("workspace.savedToNote")
+                  : t("workspace.saveToNote")}
+              </button>
+              {saveState === "failed" ? (
+                <span role="alert" className="text-xs text-destructive-text">
+                  {t("workspace.saveToNoteFailed")}
+                </span>
+              ) : null}
+            </>
           ) : null}
         </div>
       ) : null}
@@ -374,6 +400,7 @@ export function ChatPanel({
   notebookId,
   enabledSourceIds,
   usable,
+  language,
   onShowSource,
   onSaveToNote,
   pendingSelection,
@@ -382,6 +409,7 @@ export function ChatPanel({
   notebookId: string;
   enabledSourceIds: string[];
   usable?: { connection: ProviderConnection; model: string };
+  language?: string;
   onShowSource: (citation: Citation) => void;
   pendingSelection?: {
     text: string;
@@ -398,13 +426,18 @@ export function ChatPanel({
 }) {
   const { t } = useTranslation();
   const online = useOnline();
-  const { active, available, browserEngine, activeModelLabel } =
-    useModelPaths(usable);
+  const { active, available, browserEngine, activeModelLabel } = useModelPaths(
+    usable,
+    notebookId,
+  );
   const setModelPath = useUiStore((s) => s.setModelPath);
   const canChat = Boolean(active) && online;
   const queryClient = useQueryClient();
   const ids = useId();
   const [draft, setDraft] = useState("");
+  // Answers use the notebook output language, set only in notebook
+  // Settings (left sidebar) — no per-chat selector in the composer.
+  const answerLanguage = languageCode(language);
   const [local, setLocal] = useState<LocalMessage[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [banner, setBanner] = useState<string | undefined>();
@@ -501,6 +534,7 @@ export function ChatPanel({
           notebookId,
           chatId,
           question: content,
+          language: answerLanguage,
           sourceIds: enabledSourceIds,
           history,
           selection: pendingSelection
@@ -535,6 +569,7 @@ export function ChatPanel({
         chatId,
         {
           content,
+          language: answerLanguage,
           sourceIds: enabledSourceIds,
           connectionId: usable?.connection.id,
           model: usable?.model,
@@ -587,7 +622,11 @@ export function ChatPanel({
       if (controller.signal.aborted) {
         patchAssistant({ pending: false, note: t("workspace.stopped") });
       } else if (err instanceof ChatStreamError) {
-        patchAssistant({ pending: false, error: err.message });
+        patchAssistant({
+          pending: false,
+          error: err.message,
+          errorCode: err.code,
+        });
       } else if (browserEngine) {
         patchAssistant({
           pending: false,
@@ -677,6 +716,7 @@ export function ChatPanel({
                 webUnavailable={message.webUnavailable}
                 note={message.note}
                 error={message.error}
+                errorCode={message.errorCode}
                 pending={message.pending}
                 onShowSource={onShowSource}
                 onSaveToNote={onSaveToNote}
@@ -746,6 +786,7 @@ export function ChatPanel({
             ? t("workspace.answeringWith", { model: activeModelLabel })
             : ""}
         </p>
+        <ModelPicker notebookId={notebookId} usable={usable} />
         {available.length > 1 ? (
           <div
             role="group"

@@ -51,7 +51,7 @@ Primary audience: students and self-learners who want control over their AI and 
 - Highlighting: colored overlays anchored to text ranges.
 - Specific replying: select text, ask about it in chat.
 - Save a chat response as a note.
-- AI connection: a launch choice between the on-device model and bring your own AI (ChatGPT, OpenRouter, Meta), a model picker per chat, and a usage meter.
+- AI connection: a launch choice between the on-device model and bring your own AI; BYO then offers sign-in (ChatGPT, OpenRouter — limited providers) or an API key chosen from a provider dropdown (NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom OpenAI-compatible endpoint), followed by a model dropdown. A model picker per chat and a usage meter are included.
 - Multi-language outputs.
 - Basic generation: summaries, study guides, FAQs, briefing docs. Multiple saved outputs per notebook.
 - Events logging table (append-only) to feed adaptive study later.
@@ -104,7 +104,9 @@ A highlight stores the source id, a text-quote anchor (exact text with surroundi
 On first launch and at sign-in, the user chooses between two paths. The interface never uses the words “local model”.
 
 - **Use the model on this device (the default).** A small model runs on the user’s own phone or computer. No account, no cost, works offline after a one-time download. The app checks the device first and suggests bring-your-own when the device is too weak. Answers are simpler than with a stronger model.
-- **Bring your own AI.** Three connections at launch: **Continue with ChatGPT** (the user’s ChatGPT plan through OpenAI’s Sign in with ChatGPT; open-source and self-hosted use is allowed now, the hosted site needs OpenAI’s approval), **Sign in with OpenRouter** (OAuth; the user’s own OpenRouter credits, with free models available), and **Meta (Muse Spark)** (the user pastes a key from Meta’s developer site; preview, region limits may apply, charges after free credits). Under Advanced: a personal API key for any provider, and a local or custom endpoint such as Ollama, which is called from the user’s browser.
+- **Bring your own AI.** Two ways in, chosen after the first choice:
+  - **Sign in** (limited providers): **Continue with ChatGPT** (the user's ChatGPT plan through OpenAI's Sign in with ChatGPT; open-source and self-hosted use is allowed now, the hosted site needs OpenAI's approval) and **Sign in with OpenRouter** (OAuth; the user's own OpenRouter credits, with free models available).
+  - **Use an API key:** a provider dropdown — **NVIDIA**, **Google**, **Meta** (Muse Spark; preview, region limits may apply, charges after free credits), **OpenAI**, **OpenRouter**, **Anthropic** (native Messages API), **DeepSeek**, and **Custom** (any other OpenAI-compatible endpoint) — then paste the key, then pick a model from a dropdown filled from the provider's model list (a typed model id is the fallback when the list is empty or incomplete). More providers can be added to the dropdown over time; the UI never advertises how many are supported. An endpoint on the user's own machine (such as Ollama) stays available under Advanced and is called from the user's browser.
 
 Rules: Pagr never pays for users’ model usage and aims for users to spend nothing. Credentials are encrypted at rest and never returned to the client. A chat or generation job always runs on the connection of the person who triggered it. Claude and Gemini consumer-subscription logins are not supported, because those providers prohibit third-party use. Chat history is never read through these connections; Pagr offers an MCP server and chat-export import instead (Phase 2). A hosted default model is deferred until premium revenue can fund it. A CLI-based login in the style of T3 Code (driving each provider’s official CLI) is desktop only. Full details are in docs/AI\_INTEGRATION\_PLAN.md.
 
@@ -149,14 +151,14 @@ Rule of thumb: generation is allowed only on notebooks the user owns or is a mem
 | Job queue | River (Postgres-backed) for ingestion and generation |
 | Extraction sidecar | Small Python service (PyMuPDF or Docling) for PDF parsing and OCR; yt-dlp for YouTube transcripts |
 | Realtime | SSE for chat; WebSockets (coder/websocket) for note sync; Yjs on the clients |
-| LLM providers | Go provider interface with adapters: OpenAI-compatible chat (OpenRouter, Meta, personal keys), OpenAI Responses (ChatGPT plan usage), and Anthropic |
+| LLM providers | Go provider interface with adapters: OpenAI-compatible chat (server-pinned presets for NVIDIA, Google, Meta, OpenAI, OpenRouter, DeepSeek, plus custom endpoints), OpenAI Responses (ChatGPT plan usage), and Anthropic (native Messages preset) |
 | Auth | Cookie sessions with argon2id; OAuth later |
 | Storage | S3-compatible (Garage or MinIO locally) |
 | Frontend | Vite, React, TypeScript, installable PWA (vite-plugin-pwa), TanStack Query, Zustand, Tailwind and shadcn/ui |
 | Doc viewer and editor | PDF.js, TipTap |
 | Diagrams | D3; Three.js for curated 3D |
 | Proxy and packaging | Caddy, Docker and docker-compose |
-| On-device model | WebLLM (WebGPU) in a Web Worker in the browser, with a matching TypeScript provider interface; device check before it is offered |
+| On-device model | WebLLM (WebGPU) in a Web Worker in the browser where WebGPU is available (preferred: faster, stronger tiers); browsers without WebGPU — Firefox on Linux today, where WebGPU is not enabled by default — get a WASM/CPU fallback (`@huggingface/transformers`, SmolLM2 360M Instruct q4, about 388 MB) in its own worker, slower with simpler answers. Matching TypeScript provider interface either way; device check before it is offered, and only storage too low for the download is unsupported |
 
 Go is the main backend language. Python is used for separate services where deep logic, heavy parsing or ML work calls for it, decided per component, and never for the core API. Repo layout: `/backend` (Go), `/web` (React), `/sidecar` (Python extractor), `/api` (OpenAPI spec).
 
@@ -178,7 +180,7 @@ Go is the main backend language. Python is used for separate services where deep
 
 ## 8. Non-functional requirements
 
-- **Security:** keys encrypted at rest, secrets never logged, per-notebook authorization on every endpoint.
+- **Security:** keys encrypted at rest and shown masked, secrets never logged or returned, per-notebook authorization on every endpoint. Named API-key providers are pinned server-side to their known hosts (the client sends only a provider id); custom endpoints are SSRF-validated.
 - **Privacy:** behavioral data is per user, exportable and deletable.
 - **Cost control:** generation and chat run on the caller’s key; per-user rate limits. Pagr minimizes provider requests (batched generation, cached and shared outputs, lazy per-source summaries on free tiers, local embeddings in the sidecar) because free tiers allow only tens to a few thousand requests a day.
 - **Performance:** ingestion is asynchronous; first token of a chat answer should stream quickly.
@@ -206,7 +208,7 @@ Go is the main backend language. Python is used for separate services where deep
 | Product name | Decided: PAGR |
 | Sign in with ChatGPT plan usage for the hosted product | Open: hosted apps need OpenAI approval (interest form); open-source and locally hosted use is allowed now |
 | Default AI at launch | Decided: the on-device model (no cost), with a two-path launch choice screen |
-| Bring-your-own options at launch | Decided: ChatGPT, OpenRouter, Meta (Muse Spark key). Advanced: personal API key and local endpoint |
+| Bring-your-own options at launch | Decided: sign-in for ChatGPT and OpenRouter (limited); API-key provider dropdown (NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom OpenAI-compatible endpoint) -> paste key -> model dropdown. Advanced: endpoint on the user's own machine |
 | Hosted default model | Decided: deferred until premium revenue can fund it |
 | CLI-based provider login (T3 Code style) | Decided: desktop only, later |
 
@@ -217,6 +219,6 @@ Go is the main backend language. Python is used for separate services where deep
 3. Cited streaming chat, source toggles, per-notebook instructions.
 4. UI: source sidebar, viewer, chat pane, notes editor.
 5. Highlighting, specific replying, save-to-note.
-6. Launch choice screen, AI connections (OpenRouter, ChatGPT, Meta), on-device model, and model switching.
+6. Launch choice screen, AI connections (sign-in: ChatGPT, OpenRouter; API-key provider dropdown: NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom), on-device model, and model switching.
 7. Basic generation set, multi-language.
 8. Phase 2 features, then Phase 3.

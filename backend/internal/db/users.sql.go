@@ -100,19 +100,26 @@ const updateUser = `-- name: UpdateUser :one
 UPDATE users
 SET display_name = $2,
     ui_language  = $3,
+    auto_summarize = $4,
     updated_at   = now()
 WHERE id = $1
 RETURNING id, email, password_hash, display_name, ui_language, created_at, updated_at, auto_summarize
 `
 
 type UpdateUserParams struct {
-	ID          pgtype.UUID `json:"id"`
-	DisplayName string      `json:"display_name"`
-	UiLanguage  string      `json:"ui_language"`
+	ID            pgtype.UUID `json:"id"`
+	DisplayName   string      `json:"display_name"`
+	UiLanguage    string      `json:"ui_language"`
+	AutoSummarize bool        `json:"auto_summarize"`
 }
 
 func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error) {
-	row := q.db.QueryRow(ctx, updateUser, arg.ID, arg.DisplayName, arg.UiLanguage)
+	row := q.db.QueryRow(ctx, updateUser,
+		arg.ID,
+		arg.DisplayName,
+		arg.UiLanguage,
+		arg.AutoSummarize,
+	)
 	var i User
 	err := row.Scan(
 		&i.ID,

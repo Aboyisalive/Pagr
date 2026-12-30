@@ -21,6 +21,7 @@ import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/features/workspace/ChatPanel";
 import { HighlightsPanel } from "@/features/workspace/HighlightsPanel";
+import { NotebookSettingsPanel } from "@/features/workspace/NotebookSettingsPanel";
 import { NotesPanel } from "@/features/workspace/NotesPanel";
 import { OutputsPanel } from "@/features/workspace/OutputsPanel";
 import {
@@ -48,6 +49,7 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
 
 type Tab = "sources" | "chat" | "notes" | "outputs";
+type LeftView = "sources" | "settings";
 type RightView = "studio" | "notes" | "highlights";
 
 const PANELS_KEY = "pagr.workspace.panels";
@@ -69,10 +71,16 @@ export function WorkspacePage() {
   const initialTab: Tab =
     searchParams.get("tab") === "notes"
       ? "notes"
-      : searchParams.get("tab") === "sources"
+      : searchParams.get("tab") === "sources" ||
+          searchParams.get("tab") === "settings"
         ? "sources"
         : "chat";
   const [tab, setTab] = useState<Tab>(initialTab);
+  // Notebook Settings lives in the left (sources) sidebar, not with
+  // Studio/Notes/Highlights on the right.
+  const [leftView, setLeftView] = useState<LeftView>(
+    searchParams.get("tab") === "settings" ? "settings" : "sources",
+  );
   const [rightView, setRightView] = useState<RightView>(
     initialTab === "notes" ? "notes" : "studio",
   );
@@ -107,6 +115,7 @@ export function WorkspacePage() {
   const queryClient = useQueryClient();
   const selectedConnectionId = useUiStore((s) => s.selectedConnectionId);
   const selectedModel = useUiStore((s) => s.selectedModel);
+  const notebookChoice = useUiStore((s) => s.notebookModels[id]);
 
   const notebook = useQuery({
     queryKey: notebookQueryKey(id),
@@ -124,8 +133,8 @@ export function WorkspacePage() {
   });
 
   const usable = usableConnection(connections.data, {
-    connectionId: selectedConnectionId,
-    model: selectedModel,
+    connectionId: notebookChoice?.connectionId ?? selectedConnectionId,
+    model: notebookChoice?.model ?? selectedModel,
   });
   const enabledSourceIds = useMemo(
     () =>
@@ -327,26 +336,57 @@ export function WorkspacePage() {
                   collapsed.left && "lg:hidden",
                 )}
               >
-                <div className="flex justify-end pb-1 lg:flex">
+                <div className="flex items-center gap-1 pb-2">
+                  <div
+                    role="tablist"
+                    aria-label={t("workspace.sources") + " / " + t("workspace.notebookSettings")}
+                    className="glass flex min-w-0 flex-wrap rounded-3xl p-1"
+                  >
+                    {(
+                      [
+                        ["sources", t("workspace.sources")],
+                        ["settings", t("workspace.notebookSettings")],
+                      ] as [LeftView, string][]
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="tab"
+                        aria-selected={leftView === value}
+                        onClick={() => setLeftView(value)}
+                        className={cn(
+                          "min-h-10 rounded-full px-3 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          leftView === value
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="button"
                     aria-label={t("workspace.collapseSources")}
                     title={t("workspace.collapseSources")}
                     onClick={() => setCollapsed((c) => ({ ...c, left: true }))}
-                    className="hidden size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex"
+                    className="ml-auto hidden size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex"
                   >
                     <PanelLeftClose aria-hidden="true" className="size-4" />
                   </button>
                 </div>
-                <SourcesPanel
-                  notebookId={id}
-                  usable={usable}
-                  highlightedSourceId={highlightedSourceId}
-                  onOpenSource={(source) =>
-                    setViewer({ sourceId: source.id })
-                  }
-                  onCreateNote={() => void createNoteFromSources()}
-                />
+                {leftView === "settings" && notebook.data ? (
+                  <NotebookSettingsPanel notebook={notebook.data} />
+                ) : (
+                  <SourcesPanel
+                    notebookId={id}
+                    usable={usable}
+                    highlightedSourceId={highlightedSourceId}
+                    onOpenSource={(source) =>
+                      setViewer({ sourceId: source.id })
+                    }
+                  />
+                )}
               </div>
             </div>
 
@@ -355,6 +395,7 @@ export function WorkspacePage() {
                 notebookId={id}
                 enabledSourceIds={enabledSourceIds}
                 usable={usable}
+                language={notebook.data?.output_language}
                 onShowSource={openCitation}
                 onSaveToNote={saveToNote}
                 pendingSelection={pendingSelection}
@@ -389,7 +430,7 @@ export function WorkspacePage() {
                   <div
                     role="tablist"
                     aria-label={t("workspace.studio")}
-                    className="glass flex rounded-full p-1"
+                    className="glass flex min-w-0 flex-wrap rounded-3xl p-1"
                   >
                     {(
                       [
@@ -408,7 +449,7 @@ export function WorkspacePage() {
                           setTab(value === "notes" ? "notes" : "outputs");
                         }}
                         className={cn(
-                          "min-h-10 rounded-full px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "min-h-10 rounded-full px-2.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           rightView === value
                             ? "bg-primary text-primary-foreground"
                             : "text-muted-foreground hover:text-foreground",

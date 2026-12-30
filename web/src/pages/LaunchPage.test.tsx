@@ -5,47 +5,107 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
+import { probeDevice } from "@/features/ondevice/deviceCheck";
 import { LaunchPage } from "./LaunchPage";
+
+vi.mock("@/features/ondevice/deviceCheck", () => ({
+  probeDevice: vi.fn(),
+}));
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("launch choice (F8)", () => {
-  it("offers both paths with the exact on-device copy and decide later", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        new Response(JSON.stringify({ items: [] }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
+function renderLaunch() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async (request: Request) =>
+        new Response(
+          JSON.stringify(
+            request.url.endsWith("/api/v1/config")
+              ? { chatgpt_sign_in: "coming_soon" }
+              : { items: [] },
+          ),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+    ),
+  );
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/app/start"]}>
+        <LaunchPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("launch choice (Phase 11)", () => {
+  it("shows device result and the two first choices, decide later", async () => {
+    vi.mocked(probeDevice).mockResolvedValue({
+      classification: "good",
+      reason: "ok",
     });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={["/app/start"]}>
-          <LaunchPage />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    renderLaunch();
     expect(
       await screen.findByRole("heading", { name: /How do you want PaGR to/ }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Runs on your phone or computer. No AI account needed. No cost. Answers are simpler.",
+        "Runs on your phone or computer. No account, no cost, works offline after setup. Answers are simpler.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Good news: this device should handle it well."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Set up on this device/ }),
+    ).toBeEnabled();
+    expect(
+      screen.getByText(/Sign in, or paste an API key/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Bring your own AI/ }),
+    ).toHaveAttribute("href", "/app/connect#byo");
+    // Provider choices live on Connect, not on the launch screen.
+    expect(
+      screen.queryByRole("button", { name: "Continue with ChatGPT" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Decide later" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/local model/i)).not.toBeInTheDocument();
+  });
+
+  it("disables on-device setup when the device is unsupported", async () => {
+    vi.mocked(probeDevice).mockResolvedValue({
+      classification: "unsupported",
+      reason: "storage",
+    });
+    renderLaunch();
+    expect(
+      await screen.findByText(
+        "On-device setup isn't available here right now. Bring your own AI instead.",
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Set up on this device/ }),
+    ).toBeDisabled();
+  });
+  it("enables setup in a browser without WebGPU via the processor fallback", async () => {
+    vi.mocked(probeDevice).mockResolvedValue({
+      classification: "limited",
+      reason: "wasm",
+    });
+    renderLaunch();
+    expect(
+      await screen.findByText(
+        "This browser can run it on the processor, including Firefox. Answers will be slower and simpler.",
+      ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /See your options/ }),
-    ).toHaveAttribute("href", "/app/connect");
-    expect(
-      screen.getByRole("button", { name: "Decide later" }),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: /Set up \(may be slow\)/ }),
+    ).toBeEnabled();
   });
 });

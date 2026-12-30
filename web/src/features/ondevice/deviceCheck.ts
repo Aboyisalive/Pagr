@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { ONDEVICE_MODELS, type OnDeviceModel } from "@/config/ondevice-models";
+import {
+  ONDEVICE_MODELS,
+  WASM_FALLBACK_MODEL,
+  type OnDeviceModel,
+} from "@/config/ondevice-models";
 
 /**
  * Device check (AI integration plan 5.1.2). Ordinary users never see
@@ -22,10 +26,18 @@ export interface DeviceVerdict {
   classification: DeviceClass;
   /** Recommended tier; undefined when unsupported. */
   model?: OnDeviceModel;
-  reason: "ok" | "no-webgpu" | "no-adapter" | "storage" | "memory" | "ios";
+  reason: "ok" | "wasm" | "storage" | "memory" | "ios" | "unknown";
 }
 
 const STORAGE_HEADROOM_MB = 500;
+// The fallback gets a smaller headroom on purpose: Firefox's
+// storage estimate can report a quota around 780 MB even with tens
+// of GB free on disk (measured in Zen/Firefox 162 on Linux), and
+// the fallback download plus runtime is about 420 MB. Requiring
+// 500 MB on top would block exactly the browsers this path exists
+// for, while 100 MB still leaves room for the runtime and cache
+// padding.
+const WASM_STORAGE_HEADROOM_MB = 100;
 
 export function classifyDevice(caps: DeviceCapabilities): DeviceVerdict {
   const [small, medium, large] = ONDEVICE_MODELS as [
@@ -33,11 +45,24 @@ export function classifyDevice(caps: DeviceCapabilities): DeviceVerdict {
     OnDeviceModel,
     OnDeviceModel,
   ];
-  if (!caps.hasWebGpu) {
-    return { classification: "unsupported", reason: "no-webgpu" };
-  }
-  if (!caps.hasAdapter) {
-    return { classification: "unsupported", reason: "no-adapter" };
+  // No WebGPU (Firefox on Linux today: WebGPU is Windows and Apple
+  // Silicon Mac only there) no longer means unsupported. WebLLM is
+  // WebGPU-only, so those browsers get the WASM/CPU fallback model:
+  // limited, slower, simpler — but it runs. Storage is still a hard
+  // floor either way.
+  if (!caps.hasWebGpu || !caps.hasAdapter) {
+    if (
+      caps.freeStorageMB !== undefined &&
+      caps.freeStorageMB <
+        WASM_FALLBACK_MODEL.approxDownloadMB + WASM_STORAGE_HEADROOM_MB
+    ) {
+      return { classification: "unsupported", reason: "storage" };
+    }
+    return {
+      classification: "limited",
+      model: WASM_FALLBACK_MODEL,
+      reason: "wasm",
+    };
   }
   if (
     caps.freeStorageMB !== undefined &&
@@ -80,7 +105,7 @@ export async function probeDevice(): Promise<DeviceVerdict> {
     if (estimate?.quota !== undefined) {
       freeStorageMB = Math.max(
         0,
-        Math.round(((estimate.quota - (estimate.usage ?? 0)) / 1024 / 1024)),
+        Math.round((estimate.quota - (estimate.usage ?? 0)) / 1024 / 1024),
       );
     }
   } catch {

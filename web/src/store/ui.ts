@@ -19,7 +19,19 @@ export interface LocalEndpointConfig {
   apiKey?: string;
 }
 
+export interface NotebookModelChoice {
+  connectionId?: string;
+  model?: string;
+  path: ModelPath;
+}
+
 interface UiState {
+  /** Per-notebook model choice (Phase 11 picker), remembered on this device. */
+  notebookModels: Record<string, NotebookModelChoice>;
+  setNotebookModel: (notebookId: string, choice: NotebookModelChoice) => void;
+  /** Provider kinds whose one-time consent card was accepted (Phase 11). */
+  consentKinds: string[];
+  acceptConsent: (kind: string) => void;
   theme: Theme;
   /** Model picked on this device (see lib/api/connections). */
   selectedConnectionId?: string;
@@ -53,6 +65,18 @@ export const useUiStore = create<UiState>()(
   persist(
     (set, get) => ({
       theme: "dark",
+      notebookModels: {},
+      setNotebookModel: (notebookId, choice) =>
+        set((s) => ({
+          notebookModels: { ...s.notebookModels, [notebookId]: choice },
+        })),
+      consentKinds: [],
+      acceptConsent: (kind) =>
+        set((s) => ({
+          consentKinds: s.consentKinds.includes(kind)
+            ? s.consentKinds
+            : [...s.consentKinds, kind],
+        })),
       launchSeen: false,
       onDeviceDownloaded: false,
       setSelectedModel: (connectionId, model) =>

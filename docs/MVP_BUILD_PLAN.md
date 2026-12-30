@@ -35,7 +35,7 @@ Effort labels: S (under half a day), M (about a day), L (2 to 3 days).
 | Notes | Manual notes with no source required (rich text editor). Autosave |
 | Highlighting | Colored highlights anchored to text ranges in sources. Personal to the user. Optional note on a highlight |
 | Specific replying | Select text, ask about it in chat (selection becomes priority context and citation target) |
-| AI connection | Two-path chooser at first launch and at sign-in: the on-device model (default, no account, no cost) or bring your own AI (Continue with ChatGPT, Sign in with OpenRouter, Meta Muse Spark key). Personal API key and local endpoint under Advanced. Model picker. Usage meter |
+| AI connection | Two-path chooser at first launch and at sign-in: the on-device model (default, no account, no cost) or bring your own AI (then sign-in for ChatGPT/OpenRouter, or an API-key provider dropdown: NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom endpoint -> paste key -> model dropdown). Endpoint on your own machine under Advanced. Model picker. Usage meter |
 | Generation | Summary, study guide, FAQ, briefing doc. Multiple saved outputs per notebook. Multi-language outputs |
 | Platform | Responsive web app, installable PWA, works at 360px width |
 | Groundwork | `events` table logging; `notebook_access` roles; `groups` tables created but unused in UI |
@@ -61,7 +61,7 @@ The schema may include tables for some of these (marked below) so migrations sta
 | Database | Postgres 16+ with `pgvector` and full-text search |
 | Jobs | River (`riverqueue/river`, pgx driver) |
 | Sidecar | Python 3.12 FastAPI service for extraction and embeddings (PyMuPDF/`pymupdf4llm`, `fastembed`, `yt-dlp`). Python is only for separate services needing deep logic or ML. Core API stays in Go |
-| Frontend | Vite, React, TypeScript, TanStack Query, Zustand, Tailwind, shadcn/ui, `vite-plugin-pwa`, PDF.js, TipTap, `react-i18next`, `@mlc-ai/web-llm` (on-device model via WebGPU, in a Web Worker) |
+| Frontend | Vite, React, TypeScript, TanStack Query, Zustand, Tailwind, shadcn/ui, `vite-plugin-pwa`, PDF.js, TipTap, `react-i18next`, `@mlc-ai/web-llm` (on-device model via WebGPU, in a Web Worker; preferred) + `@huggingface/transformers` (WASM/CPU fallback in its own worker for browsers without WebGPU, e.g. Firefox on Linux) |
 | Mobile | Installable PWA now; native Android in Kotlin after launch; desktop later |
 | Realtime | SSE for chat streaming (WebSockets and Yjs come later) |
 | Storage | Local disk behind a `BlobStore` interface; S3-compatible implementation (Garage or MinIO) |
@@ -355,36 +355,46 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
 
 ### Phase 10: Generation, outputs, and languages (L)
 
-- [ ] **Generators** in `outputs/` as prompt templates plus output schema. Kinds: `summary`, `study_guide`, `faq`, `briefing`. Each takes: selected sources (default: all ready sources), language, optional focus text.
-- [ ] Context strategy: for small notebooks include the full text; otherwise use a map-reduce style (summarize per source, then combine) with a hard token budget. Always batch into the fewest provider calls possible.
-- [ ] Output format: Markdown with `[n]` citations plus a citations array (same shape as chat). Study guide sections: key concepts, glossary, review questions (open-ended), things to revisit. FAQ: 8 to 15 Q&As. Briefing: title, executive summary, key points, open questions.
-- [ ] River job `GenerateOutput` with statuses `queued`, `running`, `ready`, `failed`; UI shows progress and handles retries.
-- [ ] **Multiple saved outputs per notebook:** each generation creates a new row (never overwrites). "Regenerate" creates a new version linked by `title` and `kind`.
-- [ ] **Multi-language:** the notebook has a default `output_language`; every generation and chat can override. Language list: start with English, French, Spanish, Portuguese, German, Arabic, Hindi, Chinese, Yoruba, Igbo, Hausa (prompts say "Write in {language}" and keep citation markers unchanged). UI strings are already i18n-ready; add translation files for English now, others later.
-- [ ] Outputs panel: list, open in a reader view with citation chips, copy as Markdown, delete, "Save to notes".
-- [ ] Permission: `generate` only for owner and member. Generation runs on the triggering user's connection.
-- [ ] Events: `output_generated`.
-- [ ] Tests: schema validation of outputs, language injected into the prompt, multiple outputs coexist.
+- [x] **Generators** in `outputs/` as prompt templates plus output schema. Kinds: `summary`, `study_guide`, `faq`, `briefing`. Each takes: selected sources (default: all ready sources), language, optional focus text.
+- [x] Context strategy: for small notebooks include the full text; otherwise use a map-reduce style (summarize per source, then combine) with a hard token budget. Always batch into the fewest provider calls possible.
+- [x] Output format: Markdown with `[n]` citations plus a citations array (same shape as chat). Study guide sections: key concepts, glossary, review questions (open-ended), things to revisit. FAQ: 8 to 15 Q&As. Briefing: title, executive summary, key points, open questions.
+- [x] River job `GenerateOutput` with statuses `queued`, `running`, `ready`, `failed`; UI shows progress and handles retries.
+- [x] **Multiple saved outputs per notebook:** each generation creates a new row (never overwrites). "Regenerate" creates a new version linked by `title` and `kind`.
+- [x] **Multi-language:** the notebook has a default `output_language`; every generation and chat can override. Language list: start with English, French, Spanish, Portuguese, German, Arabic, Hindi, Chinese, Yoruba, Igbo, Hausa (prompts say "Write in {language}" and keep citation markers unchanged). UI strings are already i18n-ready; add translation files for English now, others later.
+- [x] Outputs panel: list, open in a reader view with citation chips, copy as Markdown, delete, "Save to notes".
+- [x] Permission: `generate` only for owner and member. Generation runs on the triggering user's connection.
+- [x] Events: `output_generated`.
+- [x] Tests: schema validation of outputs, language injected into the prompt, multiple outputs coexist.
 
 **Acceptance:** from a notebook with two sources, the user can generate each of the four output kinds in two different languages, and all are saved and viewable.
 
+> Status (2026-12-29, `feat/phase-10`, not merged): done — generators in `backend/internal/outputs` (Appendix B templates, per-kind schema validation counting structure so localized headings pass, full-text single call for small notebooks and map-reduce per source over an 8000-token hard budget otherwise), River `GenerateOutput` job (queued/running/ready/failed, 3 attempts, error kept for UI retry; connection/model/ready-sources validated before enqueue so 422s persist nothing), regenerate as a new version linked by title+kind, retry endpoint for failed rows, notebook `output_language` default with per-generation and per-chat overrides across the 11 launch languages ("Write in {language}", markers unchanged; English i18n file already existed, new strings added), outputs panel with language/focus controls, polling progress, reader with citation chips, copy Markdown, delete, Save to notes, `generate` owner+member only on the triggering user's connection, `output_generated` events. Verified: backend `go test ./...` 171 pass on throwaway pgvector incl. Phase 10 acceptance (2 sources, 4 kinds x 2 languages all ready/viewable/coexisting, recipient 403, member on own connection, failure -> failed -> retry -> ready, chat language override in prompt), web lint (0 errors) / typecheck / 78 tests / build, live stack screenshots desktop + mobile 360 (queued job on a fake-key connection failed honestly after retries with a scrubbed error). Not verified: real provider key generation in any language (mock provider only), on-device generation quality per language.
+
 ### Phase 11: Launch choice, AI connection UI, and per-notebook instructions (L)
 
-- [ ] **Two-path launch screen** (shown after first sign-up, and at sign-in whenever the user has no working connection; reopenable from Settings; never blocks the app, with a "Decide later" link and a banner):
+- [x] **Two-path launch screen** (shown after first sign-up, and at sign-in whenever the user has no working connection; reopenable from Settings; never blocks the app, with a "Decide later" link and a banner):
   - Card 1: **"Use the model on this device."** Copy: runs on your phone or computer, no account, no cost, works offline after setup, simpler answers. Never use the words "local model". Shows the device check result (good, limited, unsupported) and disables the primary button when unsupported.
-  - Card 2: **"Bring your own AI."** Copy: log in to get stronger answers. Three large buttons: **Continue with ChatGPT**, **Sign in with OpenRouter**, **Use Meta (Muse Spark)**. A "More options" disclosure for a personal API key and a custom or local endpoint.
+  - Card 2: **"Bring your own AI."** Copy: sign in, or paste an API key from a provider you already use. (Superseded by the provider-selector follow-up below: one BYO action into Connect, then sign-in vs API-key provider dropdown.) A "More options" disclosure for a personal API key and a custom or local endpoint.
   - Availability badges: ChatGPT shows "Coming soon" when its flag is off; Meta shows "Preview".
   - Copy deck and states are in `AI_INTEGRATION_PLAN.md` sections 2 and 10.
-- [ ] **Meta key screen:** short guide, paste field, Test button, masked storage, honest note about preview, region limits, and charges after free credits.
-- [ ] **ChatGPT button:** "Continue with ChatGPT" with approved branding, plain explanation ("Uses your ChatGPT plan. PAGR can't see your ChatGPT chats."), link to ChatGPT usage settings, Disconnect.
-- [ ] **OpenRouter button:** starts the PKCE flow, shows a notice on free models ("may keep or learn from what you send").
-- [ ] **Connections settings:** list (masked), set default, test, reconnect, remove.
-- [ ] **Consent card** the first time each provider is used, naming where the text goes.
-- [ ] **Model picker** in the chat composer and generation dialog (searchable, free badge, remembers the last choice per notebook). The on-device model appears as "This device".
-- [ ] **Usage meter** and friendly error actions: reconnect, add credits, wait, choose another model, switch connection (never an automatic switch).
-- [ ] **Per-notebook instructions:** settings panel (textarea, 2000 characters, examples). Applied to chat and generation prompts.
-- [ ] Notebook output language dropdown. `auto_summarize` user setting with a request-usage warning.
-- [ ] Tests: connection creation and masking, launch screen shows only when no working connection exists, ChatGPT button hidden or "Coming soon" per flag, instructions appear in the prompt.
+- [x] **Meta key screen:** short guide, paste field, Test button, masked storage, honest note about preview, region limits, and charges after free credits.
+- [x] **ChatGPT button:** "Continue with ChatGPT" with approved branding, plain explanation ("Uses your ChatGPT plan. PAGR can't see your ChatGPT chats."), link to ChatGPT usage settings, Disconnect.
+- [x] **OpenRouter button:** starts the PKCE flow, shows a notice on free models ("may keep or learn from what you send").
+- [x] **Connections settings:** list (masked), set default, test, reconnect, remove.
+- [x] **Consent card** the first time each provider is used, naming where the text goes.
+- [x] **Model picker** in the chat composer and generation dialog (searchable, free badge, remembers the last choice per notebook). The on-device model appears as "This device".
+- [x] **Usage meter** and friendly error actions: reconnect, add credits, wait, choose another model, switch connection (never an automatic switch).
+- [x] **Per-notebook instructions:** settings panel (textarea, 2000 characters, examples). Applied to chat and generation prompts.
+- [x] Notebook output language dropdown. `auto_summarize` user setting with a request-usage warning.
+- [x] Tests: connection creation and masking, launch screen shows only when no working connection exists, ChatGPT button hidden or "Coming soon" per flag, instructions appear in the prompt.
+
+> Status (2026-12-29, `feat/phase-11`, not merged): done — launch screen now runs the device check (good/limited/unsupported, primary button disabled when unsupported, "Set up (may be slow)" when limited) with three large BYO buttons (Continue with ChatGPT + Coming soon/Preview badge per flag, Sign in with OpenRouter, Use Meta (Muse Spark) + Preview) and a More options disclosure to Advanced; Connect page anchors (#meta/#advanced/#sign-in, Advanced auto-opens), Meta numbered guide, ChatGPT usage-settings link, connections list set-as-default + Default badge + reconnect (ChatGPT/OpenRouter/Meta/personal key) alongside masked/test/remove, one-time consent card per provider kind naming the destination before sign-in/key submit (persisted), shared searchable ModelPicker in chat composer and Studio generation (free badge, "This device", local endpoint, other connections, remembered per notebook), friendly provider-error actions in chat (reconnect/add credits/wait/choose another, never auto-switch) and switch/reconnect link on failed outputs, notebook Settings panel (instructions textarea 2000 + examples + count, output-language dropdown, saved via PATCH; instructions already applied to chat and generation prompts), `auto_summarize` exposed on `GET/PATCH /me` with a Connect-page toggle and request-usage warning. Verified: backend `go test ./...` on throwaway pgvector (295 test/subtest runs incl. Phase 11 auto_summarize round-trip + instructions in generation prompt), web lint (0 errors, 2 pre-existing warnings) / typecheck / 82 tests / build, live-stack screenshots desktop + mobile 360. Not verified: real ChatGPT/OpenRouter OAuth end to end and real Meta/personal keys (no keys/accounts available — flows are the Phase 3 server flows behind these buttons), on-device model setup/answers (Phase 11A), instructions visibly changing a real model's answers (mock/prompt-level only).
+
+> Provider selector follow-up (2026-12-29, `feat/phase-11`, not merged; pre-change snapshot tag `snapshot/phase11-pre-provider-selector` at `dbd993e`): launch is now the two first choices only (on this device vs bring your own AI). Connect steps through BYO sign-in (ChatGPT/OpenRouter, limited) vs API key; the API-key path is a provider dropdown (NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom OpenAI-compatible endpoint) -> paste key -> model dropdown from the provider `/models` list, with a typed model id fallback. Named presets are server-pinned (`provider` field on create; client adapter/base_url that disagrees is rejected, custom keeps SSRF validation), keys stay encrypted/masked, consent is per provider. Real provider keys not verified (none available). Anthropic (native Messages adapter, server-pinned `https://api.anthropic.com/v1`) and DeepSeek (OpenAI-compatible, server-pinned `https://api.deepseek.com`) presets were added to the same dropdown on 2026-12-29, bringing it to eight entries including Custom; both follow the same consent, encrypted/masked key, test-via-`/models`, model-dropdown/typed-fallback flow, and their real keys are likewise unverified.
+
+> Settings-left follow-up (2026-12-30, `feat/phase-11`, not merged): notebook Settings (instructions + output language) moved from the right Studio/Notes/Highlights sidebar to a Sources/Settings tab pair in the left sources sidebar (mobile: under the Sources tab, `?tab=settings` deep-links it); the chat composer's answer-language selector and Studio's per-generation language selector are removed, so output language is set only in Settings and chat/generation (incl. on-device) send the notebook `output_language`; the duplicate Create-note button in the left sources panel is removed (notes stay in the right pane; Add sources is full-width). Verified: web lint (0 errors, 2 pre-existing warnings) / typecheck / 85 tests / build, live-stack screenshots desktop 1440 + mobile 390. Backend untouched (its language-override API remains, unused by the web UI).
+
+> Firefox on-device follow-up (2026-12-30, `feat/phase-11`, not merged): Firefox stable on Linux has no WebGPU by default and WebLLM is WebGPU-only, so on-device setup told Firefox users to switch browsers. No WebGPU/adapter now classifies `limited` (reason `wasm`) with a single WASM/CPU fallback model (SmolLM2 360M Instruct q4, about 388 MB, `@huggingface/transformers` in its own worker, distinct stored id, WebGPU tiers still preferred and unaffected); only storage too low is unsupported. Launch/panel copy says plainly it runs on the processor and answers will be slower and simpler, size up front, one model choice; download progress/cancel/warm-up/ready/remove work on the fallback and chat/outputs paths are unchanged. Verified: web lint (0 errors, 2 pre-existing warnings) / typecheck / tests / build (fallback chunk and ONNX WASM out of main bundle and PWA precache), plus real Zen 1.28b (Firefox 162, Linux, no WebGPU, separate headless profile, live profile untouched): launch and Connect panel offered processor setup, download + warm-up reached Ready, cached reload stayed Ready, short answer streamed. Not verified: idle-machine/phone generation speed, Safari-before-26 fallback, WebGPU tier regression on a WebGPU browser.
 
 **Acceptance:** a new user sees the two-path choice; connects ChatGPT (where enabled) or OpenRouter in two clicks, or sets up the on-device model; a technical user can add a key under More options; instructions visibly change answers.
 
@@ -394,15 +404,15 @@ Read `AI_INTEGRATION_PLAN.md` section 5.1 first. Goal: the default path. A small
 
 - [ ] Add `@mlc-ai/web-llm`. Run the engine in a **dedicated Web Worker**. Wrap it in the TypeScript `BrowserProvider` interface (streaming tokens, abort via `AbortSignal`, same contract tests as server providers).
 - [ ] **Model config file** (`web/src/config/ondevice-models.ts`) with tiers S, M, L, each with model id, approximate download size, minimum memory and context length. Verify ids, sizes and licenses against the current WebLLM model list. No ids in code paths.
-- [ ] **Device check:** WebGPU present, adapter available, memory estimate, free storage, optional timing benchmark. Classify as `good`, `limited` or `unsupported`; pick a tier. Log results to `events` (`ondevice_check`) for tuning. Treat iPhones as `limited` by default because of per-tab memory limits, and retry with a smaller tier if the page is killed.
+- [ ] **Device check:** WebGPU present, adapter available, memory estimate, free storage, optional timing benchmark. Classify as `good`, `limited` or `unsupported`; pick a tier. No WebGPU or no adapter (Firefox on Linux, where WebGPU is not on by default and WebLLM has no non-WebGPU path) is `limited` with the WASM/CPU fallback model (SmolLM2 360M Instruct q4, about 388 MB, `@huggingface/transformers` in a worker), not unsupported; only storage under the download plus headroom is unsupported. Log results to `events` (`ondevice_check`) for tuning. Treat iPhones as `limited` by default because of per-tab memory limits, and retry with a smaller tier if the page is killed.
 - [ ] **Download manager:** show size first, recommend Wi-Fi, progress bar, pause and resume where possible, retry, persistent storage request, "Remove downloaded model" in Settings, storage-low warning. Warm-up generation after download.
 - [ ] **Small-model prompting:** top 3 to 4 chunks, trimmed; strict grounded instructions with `[n]` citations; low temperature; max output length. Long outputs (study guide, briefing) are generated per section and stitched in the browser, then saved through the outputs API.
 - [ ] Use the on-device flow of Phase 5 (`/retrieve` then `/messages/client`) and the outputs API for generation results.
 - [ ] Battery and heat: pause when the tab is hidden for long; warn on low battery where the Battery API exists. Be honest in the UI that answers on this path are simpler and some languages are best effort.
-- [ ] Test matrix: recent Chrome on Android, Safari 26 on iPhone, one low-end Android phone (fallback path), Chrome on desktop.
+- [ ] Test matrix: recent Chrome on Android, Safari 26 on iPhone, one low-end Android phone (fallback path), Chrome on desktop, Firefox on Linux (processor fallback: setup offered, download, warm-up, cited answer, remove).
 - [ ] Tests: device classification with mocked capabilities, provider contract tests, Playwright with a mocked engine.
 
-**Acceptance:** on a supported phone, a user with no accounts can add a source, ask a question, and get a streamed answer with citations from the on-device model; on an unsupported device the app steers cleanly to bring-your-own.
+**Acceptance:** on a supported phone, a user with no accounts can add a source, ask a question, and get a streamed answer with citations from the on-device model; in Firefox on Linux the same journey works via the slower processor fallback; only a device that cannot hold the download steers cleanly to bring-your-own.
 
 ### Phase 12: Hardening (L)
 
@@ -443,7 +453,7 @@ Full detail lives in `docs/AI_INTEGRATION_PLAN.md`. Summary:
 
 **Launch**
 
-1. **On-device model (default).** WebGPU in a Web Worker; no account, no cost (Phase 11A).
+1. **On-device model (default).** WebGPU in a Web Worker where available, WASM/CPU fallback worker otherwise (Firefox on Linux); no account, no cost (Phase 11A).
 2. **Bring your own AI:** Continue with ChatGPT (official Sign in with ChatGPT plan usage; open-source and self-hosted now, hosted site after OpenAI approval), Sign in with OpenRouter (OAuth PKCE), Meta Muse Spark (API key, public preview).
 3. **Advanced:** personal API key for any provider; custom or local endpoint called from the browser.
 

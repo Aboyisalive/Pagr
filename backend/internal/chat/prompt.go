@@ -79,28 +79,6 @@ type PromptInput struct {
 	Question string
 }
 
-// languageNames maps the launch language codes (build plan Phase 10) to
-// names a model follows more reliably than bare codes.
-var languageNames = map[string]string{
-	"en": "English", "fr": "French", "es": "Spanish", "pt": "Portuguese",
-	"de": "German", "ar": "Arabic", "hi": "Hindi", "zh": "Chinese",
-	"yo": "Yoruba", "ig": "Igbo", "ha": "Hausa",
-}
-
-// LanguageName renders an output_language value for the prompt: known
-// codes become names, anything else passes through verbatim, empty
-// means English.
-func LanguageName(code string) string {
-	code = strings.TrimSpace(code)
-	if code == "" {
-		return "English"
-	}
-	if name, ok := languageNames[strings.ToLower(code)]; ok {
-		return name
-	}
-	return code
-}
-
 // BuildPrompt returns the system prompt and the message list (budgeted
 // history + current question) for one chat turn. Four answer bases:
 //

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CheckCircle2, Cloud, Cpu } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -12,13 +12,18 @@ import {
   listConnections,
   usableConnection,
 } from "@/lib/api/connections";
+import {
+  probeDevice,
+  type DeviceVerdict,
+} from "@/features/ondevice/deviceCheck";
 import { dismissLaunch, useUiStore } from "@/store/ui";
 
 /**
  * Launch choice (plan F8): shown on first launch and whenever there
- * is no working AI connection. Both paths stay reachable afterwards
- * from Connect a model; "Decide later" goes to the notebook list
- * with its banner.
+ * is no working AI connection. First choice only — on this device
+ * vs bring your own AI; the BYO sign-in/API-key steps live on
+ * Connect a model. "Decide later" goes to the notebook list with
+ * its banner.
  */
 export function LaunchPage() {
   const { t } = useTranslation();
@@ -34,6 +39,23 @@ export function LaunchPage() {
     queryKey: connectionsQueryKey,
     queryFn: listConnections,
   });
+  const [verdict, setVerdict] = useState<DeviceVerdict | undefined>();
+  useEffect(() => {
+    let live = true;
+    probeDevice()
+      .then((v) => {
+        if (live) setVerdict(v);
+      })
+      .catch(() => {
+        if (live)
+          setVerdict({ classification: "unsupported", reason: "unknown" });
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const unsupported =
+    verdict?.classification === "unsupported" && !onDeviceDownloaded;
   const hasConnection = Boolean(
     usableConnection(connections.data, {
       connectionId: selectedConnectionId,
@@ -82,12 +104,24 @@ export function LaunchPage() {
             <h2 className="mt-3 text-lg font-semibold">
               {t("launch.onDeviceTitle")}
             </h2>
-            <p className="mt-1 flex-1 text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
               {t("launch.onDeviceBody")}
+            </p>
+            <p role="status" className="mt-2 flex-1 text-sm font-medium">
+              {!verdict
+                ? t("launch.deviceChecking")
+                : verdict.classification === "good"
+                  ? t("launch.deviceGood")
+                  : verdict.reason === "wasm"
+                    ? t("launch.deviceWasm")
+                    : verdict.classification === "limited"
+                      ? t("launch.deviceLimited")
+                      : t("launch.deviceUnsupported")}
             </p>
             <Button
               type="button"
               className="mt-4 self-start"
+              disabled={unsupported}
               onClick={() => {
                 setModelPath("on-device");
                 navigate("/app/connect#on-device");
@@ -95,7 +129,9 @@ export function LaunchPage() {
             >
               {onDeviceDownloaded
                 ? t("launch.onDeviceReady")
-                : t("launch.onDeviceAction")}
+                : verdict?.classification === "limited"
+                  ? t("launch.onDeviceLimitedAction")
+                  : t("launch.onDeviceAction")}
               <ArrowRight aria-hidden="true" />
             </Button>
           </section>
@@ -105,16 +141,23 @@ export function LaunchPage() {
             className="glass app-panel flex flex-col p-5"
           >
             <Cloud aria-hidden="true" className="size-6" />
-            <h2 className="mt-3 text-lg font-semibold">{t("launch.byoTitle")}</h2>
-            <p className="mt-1 flex-1 text-sm leading-relaxed text-muted-foreground">
+            <h2 className="mt-3 text-lg font-semibold">
+              {t("launch.byoTitle")}
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
               {t("launch.byoBody")}
             </p>
-            <Button asChild variant="outline" className="mt-4 self-start">
-              <Link to="/app/connect">
-                {t("launch.byoAction")}
-                <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
+            <div className="mt-4 flex flex-1 flex-col justify-end gap-2">
+              <Button
+                asChild
+                className="min-h-11 w-full sm:w-auto sm:self-start"
+              >
+                <Link to="/app/connect#byo">
+                  {t("launch.byoAction")}
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
           </section>
         </div>
 

@@ -17,6 +17,7 @@
     "generate:api": "openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.d.ts"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.4.0",
     "@mlc-ai/web-llm": "^0.2.89",
     "@radix-ui/react-label": "^2.1.23",
     "@radix-ui/react-slot": "^1.5.6",
@@ -28,6 +29,7 @@
     "clsx": "^2.1.1",
     "i18next": "^27.2.17",
     "lucide-react": "^1.96.0",
+    "onnxruntime-web": "^1.31.1",
     "openapi-fetch": "^0.17.0",
     "pdfjs-dist": "^6.5.438",
     "react": "19.1.0",

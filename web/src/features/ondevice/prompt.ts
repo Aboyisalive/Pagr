@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Citation } from "@/lib/api/chat";
+import { languageName } from "@/lib/languages";
 
 /**
  * Short prompts for the on-device path (plan 6.2): chunks capped near
@@ -76,8 +77,8 @@ export function buildCitedMessages(input: {
     "Answer only from the numbered sources below. Cite every claim with its [n] marker.",
     "If the sources do not contain the answer, say so plainly instead of guessing.",
     "Keep the answer short and clear.",
-    input.language && input.language !== "en"
-      ? `Answer in language: ${input.language}.`
+    input.language
+      ? `Write in ${languageName(input.language)}. Keep citation markers unchanged.`
       : "",
     context ? `\nSources:\n${context}` : "\nNo sources were retrieved.",
   ]
@@ -109,8 +110,8 @@ export function buildGenerationMessages(input: {
         "You write short study material from the user's own sources in PaGR.",
         "Use only the numbered sources. Cite claims with [n] markers.",
         "Keep it tight; this runs on a small on-device model.",
-        input.language && input.language !== "en"
-          ? `Write in language: ${input.language}.`
+        input.language
+          ? `Write in ${languageName(input.language)}. Keep citation markers unchanged.`
           : "",
         context ? `\nSources:\n${context}` : "",
       ]

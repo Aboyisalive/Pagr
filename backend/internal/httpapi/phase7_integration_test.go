@@ -24,6 +24,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
 	"github.com/Aboyisalive/Pagr/backend/internal/httpapi"
 	"github.com/Aboyisalive/Pagr/backend/internal/migrations"
+	"github.com/Aboyisalive/Pagr/backend/internal/outputs"
 	"github.com/Aboyisalive/Pagr/backend/internal/providers"
 )
 
@@ -55,6 +56,13 @@ func TestIntegrationPhase7(t *testing.T) {
 	for i := range masterKey {
 		masterKey[i] = byte(i + 7)
 	}
+	enq := &fakeEnqueuer{}
+	mockFactory := func(providers.Config) (providers.Provider, error) {
+		return &providers.MockProvider{Response: "## Overview\nCells make ATP [1]. Bogus [9]. " +
+			"This summary keeps going with enough words to pass the Phase 10 schema check for a summary body.\n\n" +
+			"## Key ideas\nMitochondria produce ATP for the cell [1], and that energy powers the work cells do every day.\n\n" +
+			"## Conclusion\nATP is the point of the source [1]."}, nil
+	}
 	router := httpapi.NewRouter(httpapi.Options{
 		Logger:        slog.New(slog.NewTextHandler(io.Discard, nil)),
 		DB:            pool,
@@ -63,12 +71,11 @@ func TestIntegrationPhase7(t *testing.T) {
 		PasswordParams: auth.PasswordParams{
 			MemoryKiB: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32,
 		},
-		SessionTTL: time.Hour,
-		MasterKey:  masterKey,
-		Blobs:      blobs,
-		ProviderFactory: func(providers.Config) (providers.Provider, error) {
-			return &providers.MockProvider{Response: "Cells make ATP [1]. Bogus [9]."}, nil
-		},
+		SessionTTL:      time.Hour,
+		MasterKey:       masterKey,
+		Blobs:           blobs,
+		Enqueuer:        enq,
+		ProviderFactory: mockFactory,
 	})
 	alice := &client{t: t, router: router}
 	bob := &client{t: t, router: router}   // recipient
@@ -203,11 +210,21 @@ func TestIntegrationPhase7(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, string(body))
 	assert.Contains(t, string(body), "mock-1")
 
+	ring, err := providers.NewSingleKeyCipher(masterKey)
+	require.NoError(t, err)
+	genSvc := &outputs.Service{Store: q, Connections: providers.NewConnectionService(
+		q, ring, providers.ConnectionOptions{ProviderFactory: mockFactory})}
+	runGen := func() {
+		t.Helper()
+		require.NotEmpty(t, enq.generated)
+		require.NoError(t, genSvc.Run(ctx, enq.generated[len(enq.generated)-1], 1, 3))
+	}
 	code, body = alice.do(http.MethodPost, "/api/v1/notebooks/"+nb.ID+"/outputs", `{"kind":"summary"}`)
-	require.Equal(t, http.StatusCreated, code, string(body))
+	require.Equal(t, http.StatusAccepted, code, string(body))
 	var out struct {
 		ID      string `json:"id"`
 		Version int    `json:"version"`
+		Status  string `json:"status"`
 		Payload struct {
 			Body      string `json:"body"`
 			Citations []any  `json:"citations"`
@@ -215,14 +232,32 @@ func TestIntegrationPhase7(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(body, &out))
 	assert.Equal(t, 1, out.Version)
-	assert.Contains(t, out.Payload.Body, "[1]")
-	assert.NotContains(t, out.Payload.Body, "[9]", "invalid markers stripped")
-	assert.Len(t, out.Payload.Citations, 1)
-	// Regenerate -> new version; recipient cannot generate.
+	assert.Equal(t, "queued", out.Status)
+	runGen()
+	code, body = alice.do(http.MethodGet, "/api/v1/notebooks/"+nb.ID+"/outputs", "")
+	require.Equal(t, http.StatusOK, code, string(body))
+	var listed struct {
+		Items []struct {
+			ID      string `json:"id"`
+			Status  string `json:"status"`
+			Payload struct {
+				Body      string `json:"body"`
+				Citations []any  `json:"citations"`
+			} `json:"payload"`
+		} `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(body, &listed))
+	require.Len(t, listed.Items, 1)
+	assert.Equal(t, "ready", listed.Items[0].Status)
+	assert.Contains(t, listed.Items[0].Payload.Body, "[1]")
+	assert.NotContains(t, listed.Items[0].Payload.Body, "[9]", "invalid markers stripped")
+	assert.Len(t, listed.Items[0].Payload.Citations, 1)
+	// Regenerate -> new queued version; recipient cannot generate.
 	code, body = alice.do(http.MethodPost, "/api/v1/outputs/"+out.ID+"/regenerate", `{}`)
-	require.Equal(t, http.StatusCreated, code, string(body))
+	require.Equal(t, http.StatusAccepted, code, string(body))
 	require.NoError(t, json.Unmarshal(body, &out))
 	assert.Equal(t, 2, out.Version)
+	runGen()
 	code, _ = bob.do(http.MethodPost, "/api/v1/notebooks/"+nb.ID+"/outputs", `{"kind":"faq"}`)
 	assert.Equal(t, http.StatusForbidden, code)
 

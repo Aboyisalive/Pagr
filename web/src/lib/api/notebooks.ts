@@ -24,7 +24,12 @@ export async function createNotebook(title: string): Promise<Notebook> {
   return unwrap(
     await api.POST("/api/v1/notebooks", {
       params: csrf,
-      body: { title, instructions: "", output_language: "en", access_mode: "invite_only" },
+      body: {
+        title,
+        instructions: "",
+        output_language: "en",
+        access_mode: "invite_only",
+      },
     }),
   );
 }
@@ -37,6 +42,19 @@ export async function renameNotebook(
     await api.PATCH("/api/v1/notebooks/{id}", {
       params: { ...csrf, path: { id } },
       body: { title },
+    }),
+  );
+}
+
+/** Save notebook settings: instructions (<=2000) and output language (Phase 11). */
+export async function updateNotebook(
+  id: string,
+  input: { instructions?: string; output_language?: string; title?: string },
+): Promise<Notebook> {
+  return unwrap(
+    await api.PATCH("/api/v1/notebooks/{id}", {
+      params: { ...csrf, path: { id } },
+      body: input,
     }),
   );
 }

@@ -10,7 +10,7 @@ Where this file differs from them on the items in sections 5 and 6, this file wi
 - Tailwind, shadcn/ui
 - PDF.js (source viewer), TipTap (notes)
 - `react-i18next`: every string goes through `t()`, English only for now
-- `@mlc-ai/web-llm` in a Web Worker (on-device model)
+- `@mlc-ai/web-llm` in a Web Worker (on-device model, WebGPU, preferred), plus `@huggingface/transformers` in its own worker as the WASM/CPU fallback for browsers without WebGPU (Firefox on Linux): SmolLM2 360M Instruct q4, about 388 MB, slower and simpler. Both lazy-loaded, out of the main bundle and PWA precache; the device check offers only the fallback model there, never WebGPU tiers that cannot run
 - `vite-plugin-pwa`
 - `openapi-typescript` + `openapi-fetch`, generated from `api/openapi.yaml`; mutating calls send `X-Pagr-CSRF`
 
@@ -55,13 +55,13 @@ Before F1: `api/openapi.yaml` must exist. Where a backend endpoint is not ready,
 |---|---|---|
 | F1 | App shell, tokens, API client, sign up, sign in, PWA base | A user can sign in on a phone |
 | F2 | Notebook list: create, rename, delete | Notebooks persist after reload |
-| F3 | Basic model connection: paste an OpenRouter key, test, pick a model | A model is connected |
+| F3 | Basic model connection: provider dropdown, paste a key, test, pick a model from the model dropdown | A model is connected |
 | F4 | Sources and chat: add, status, toggle, streaming, citations, stop | A question gets a cited answer |
 | F5 | Notes: TipTap, autosave, save from chat | Notes work with zero sources |
 | F6 | Source viewer highlights, Ask, Save to note | Highlights survive a reload |
 | F7 | Outputs: summary, study guide, FAQ, briefing | Several versions coexist |
-| F8 | Launch choice, ChatGPT, OpenRouter sign-in, Meta, Advanced, usage meter | Both paths are reachable |
-| F9 | On-device model: device check, download manager, short prompts | A cited answer comes from the device |
+| F8 | Launch choice (on-device vs BYO), Connect steps (sign-in vs API-key provider dropdown -> key -> model dropdown), usage meter | Both paths are reachable |
+| F9 | On-device model: device check, download manager, short prompts; no WebGPU (e.g. Firefox on Linux) classifies `limited` with the processor fallback instead of unsupported | A cited answer comes from the device, including in Firefox via the slower fallback |
 | F10 | **Capture (important):** camera photo notes/sources with OCR review, mic voice notes/dictation with transcript review; entry points on notebook home bottom bar and in-notebook | A photographed page and a spoken note each become an editable, citable note/source |
 
 Without a connection, the chat composer is disabled and shows "Connect a model".
@@ -124,3 +124,25 @@ Each needs the usual permission and CSRF checks, and none calls a provider. Chat
 - [ ] **On-device context:** cap chunks near 500 tokens (3 to 4 chunks) and history at about 2 turns, to stay within 4,096 tokens.
 
 The first two affect F8, so until they are done, F8 runs against mocks.
+
+### 5.5 Provider selector flow (Phase 11 follow-up)
+
+One decision at a time, same flow on desktop and mobile (cards side by
+side on desktop, stacked on mobile):
+
+1. **Where should PaGR think?** On this device vs bring your own AI.
+   The launch screen shows only this first choice; BYO continues on
+   Connect a model.
+2. **How do you want to connect?** Sign in (ChatGPT, OpenRouter —
+   labelled as limited to a few providers) vs use an API key.
+3. **Use an API key:** provider dropdown (NVIDIA, Google, Meta, OpenAI,
+   OpenRouter, Anthropic, DeepSeek, Custom OpenAI-compatible endpoint), paste the key, test,
+   then a model dropdown from the provider's model list (searchable,
+   free first) with a typed model id fallback. The endpoint-on-your-own
+   -machine form is an Advanced disclosure inside this path.
+
+Consent (once per provider), masked connections, set-as-default, the
+usage meter and friendly provider errors stay as built in Phase 11.
+Old anchors keep working: `#on-device`, `#sign-in`, `#meta` (BYO ->
+API key -> Meta preselected), `#advanced` (Custom preselected),
+`#byo` / `#api-key`.

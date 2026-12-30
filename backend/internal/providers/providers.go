@@ -176,7 +176,63 @@ const (
 	OpenRouterBaseURL = "https://openrouter.ai/api/v1"
 	MetaBaseURL       = "https://api.meta.ai/v1"
 	AnthropicBaseURL  = "https://api.anthropic.com/v1"
+	NvidiaBaseURL     = "https://integrate.api.nvidia.com/v1"
+	// DeepSeekBaseURL is DeepSeek's OpenAI-compatible endpoint;
+	// the adapter appends /models and /chat/completions to it
+	// (no /v1 suffix in DeepSeek's documented base URL).
+	DeepSeekBaseURL = "https://api.deepseek.com"
+	// GoogleBaseURL is Gemini's OpenAI-compatible endpoint; the
+	// adapter appends /models and /chat/completions to it.
+	GoogleBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
 )
+
+// ProviderPreset is one entry in the API-key provider dropdown. The
+// client sends only the preset id; kind, adapter and base URL are
+// chosen here, server-side, so a preset can never be pointed at a
+// client-supplied host (the SSRF guard still validates the pinned
+// dial and every redirect). Adding a provider later is one entry
+// here plus one dropdown entry in the web client. The custom preset
+// is the escape hatch: the client supplies adapter + base URL and
+// the existing SSRF rules apply unchanged.
+type ProviderPreset struct {
+	ID      string
+	Label   string
+	Kind    ConnectionKind
+	Adapter ProviderKind
+	BaseURL string // empty for custom (client-supplied, SSRF-checked)
+}
+
+var providerPresets = []ProviderPreset{
+	{ID: "nvidia", Label: "NVIDIA", Kind: ConnectionAPIKey, Adapter: KindOpenAIChat, BaseURL: NvidiaBaseURL},
+	{ID: "google", Label: "Google", Kind: ConnectionAPIKey, Adapter: KindOpenAIChat, BaseURL: GoogleBaseURL},
+	{ID: "meta", Label: "Meta", Kind: ConnectionMeta, Adapter: KindOpenAIChat, BaseURL: MetaBaseURL},
+	{ID: "openai", Label: "OpenAI", Kind: ConnectionAPIKey, Adapter: KindOpenAIChat, BaseURL: OpenAIBaseURL},
+	{ID: "openrouter", Label: "OpenRouter", Kind: ConnectionOpenRouter, Adapter: KindOpenAIChat, BaseURL: OpenRouterBaseURL},
+	// Anthropic uses the native Messages adapter (x-api-key +
+	// anthropic-version headers, /v1/messages, /v1/models), not
+	// the OpenAI-compatible surface.
+	{ID: "anthropic", Label: "Anthropic", Kind: ConnectionAPIKey, Adapter: KindAnthropic, BaseURL: AnthropicBaseURL},
+	{ID: "deepseek", Label: "DeepSeek", Kind: ConnectionAPIKey, Adapter: KindOpenAIChat, BaseURL: DeepSeekBaseURL},
+	{ID: "custom", Label: "Custom", Kind: ConnectionAPIKey, Adapter: KindOpenAIChat},
+}
+
+// LookupProviderPreset resolves a dropdown preset id.
+func LookupProviderPreset(id string) (ProviderPreset, bool) {
+	for _, preset := range providerPresets {
+		if preset.ID == id {
+			return preset, true
+		}
+	}
+	return ProviderPreset{}, false
+}
+
+// ProviderPresets returns the supported API-key providers, in
+// dropdown order.
+func ProviderPresets() []ProviderPreset {
+	out := make([]ProviderPreset, len(providerPresets))
+	copy(out, providerPresets)
+	return out
+}
 
 // MetaDefaultModel is the current recommended Muse Spark model id.
 // It is only a fallback: callers must fetch the live list (ListModels)
@@ -213,6 +269,15 @@ func AnthropicPreset(apiKey string) Config {
 	return Config{
 		Kind:    KindAnthropic,
 		BaseURL: AnthropicBaseURL,
+		APIKey:  apiKey,
+	}
+}
+
+// DeepSeekPreset returns the openai_chat Config for a DeepSeek key.
+func DeepSeekPreset(apiKey string) Config {
+	return Config{
+		Kind:    KindOpenAIChat,
+		BaseURL: DeepSeekBaseURL,
 		APIKey:  apiKey,
 	}
 }

@@ -67,3 +67,17 @@ WHERE s.notebook_id = sqlc.arg('notebook_id')
        OR c.source_id = ANY(sqlc.arg('source_ids')::uuid[]))
 ORDER BY s.created_at, c.source_id, c.position
 LIMIT sqlc.arg('limit_count');
+
+-- name: CountGenerationChunks :one
+-- Phase 10 pre-enqueue validation: generation needs at least one
+-- non-blank chunk in ready, enabled sources (empty source_ids means
+-- every such source) before a queued row is persisted.
+SELECT COUNT(*)::int AS chunk_count
+FROM chunks c
+JOIN sources s ON s.id = c.source_id
+WHERE s.notebook_id = sqlc.arg('notebook_id')
+  AND s.enabled
+  AND s.status = 'ready'
+  AND btrim(c.text) <> ''
+  AND (COALESCE(cardinality(sqlc.arg('source_ids')::uuid[]), 0) = 0
+       OR c.source_id = ANY(sqlc.arg('source_ids')::uuid[]));

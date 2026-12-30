@@ -91,12 +91,13 @@ func validPassword(pw string) bool { return len(pw) >= 8 && len(pw) <= 1024 }
 
 func toAPIUser(u db.User) User {
 	return User{
-		Id:          openapi_types.UUID(u.ID.Bytes),
-		Email:       openapi_types.Email(u.Email),
-		DisplayName: u.DisplayName,
-		UiLanguage:  u.UiLanguage,
-		CreatedAt:   u.CreatedAt.Time,
-		UpdatedAt:   u.UpdatedAt.Time,
+		Id:            openapi_types.UUID(u.ID.Bytes),
+		Email:         openapi_types.Email(u.Email),
+		DisplayName:   u.DisplayName,
+		UiLanguage:    u.UiLanguage,
+		AutoSummarize: u.AutoSummarize,
+		CreatedAt:     u.CreatedAt.Time,
+		UpdatedAt:     u.UpdatedAt.Time,
 	}
 }
 
@@ -398,10 +399,15 @@ func (s *Server) UpdateMe(w http.ResponseWriter, r *http.Request, _ UpdateMePara
 			return
 		}
 	}
+	autoSummarize := user.AutoSummarize
+	if req.AutoSummarize != nil {
+		autoSummarize = *req.AutoSummarize
+	}
 	updated, err := s.queries.UpdateUser(r.Context(), db.UpdateUserParams{
-		ID:          user.ID,
-		DisplayName: displayName,
-		UiLanguage:  uiLanguage,
+		ID:            user.ID,
+		DisplayName:   displayName,
+		UiLanguage:    uiLanguage,
+		AutoSummarize: autoSummarize,
 	})
 	if err != nil {
 		s.internalError(w, r, "update user", err)

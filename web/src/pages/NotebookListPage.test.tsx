@@ -12,7 +12,7 @@ const user = {
   id: "00000000-0000-4000-8000-000000000001",
   email: "ada@example.com",
   display_name: "Ada",
-  ui_language: "en",
+  ui_language: "en", auto_summarize: false,
   created_at: "2026-12-27T00:00:00Z",
   updated_at: "2026-12-27T00:00:00Z",
 };

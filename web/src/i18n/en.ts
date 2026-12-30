@@ -288,7 +288,8 @@ export const en = {
     delete: "Delete",
     deleteLabel: "Delete {{title}}",
     deleteTitle: "Delete this notebook?",
-    deleteBody: "\u201c{{title}}\u201d and its sources will be deleted. This cannot be undone.",
+    deleteBody:
+      "\u201c{{title}}\u201d and its sources will be deleted. This cannot be undone.",
     deleting: "Deleting…",
     deleteFailed: "Delete failed. Try again.",
     open: "Open {{title}}",
@@ -319,8 +320,7 @@ export const en = {
     filterShared: "Shared",
     filterDownloaded: "Downloaded",
     sharedEmptyTitle: "Nothing shared with you yet",
-    sharedEmptyBody:
-      "Notebooks other people share with you will show up here.",
+    sharedEmptyBody: "Notebooks other people share with you will show up here.",
     downloadedEmptyTitle: "No downloaded notebooks",
     downloadedEmptyBody:
       "Downloading a notebook for offline use is not available on this PaGR yet.",
@@ -332,14 +332,14 @@ export const en = {
     comingSoon: "Soon",
     cameraSoon:
       "Camera capture is coming soon — add a PDF, link or text for now.",
-    micSoon:
-      "Voice notes are coming soon — add a PDF, link or text for now.",
+    micSoon: "Voice notes are coming soon — add a PDF, link or text for now.",
   },
   connect: {
     short: "Model",
     title: "Connect a",
     titleAccent: "model.",
-    subtitle: "Bring your own AI, or run on this device. PaGR never meters you.",
+    subtitle:
+      "Bring your own AI, or run on this device. PaGR never meters you.",
     keyLabel: "OpenRouter API key",
     keyPlaceholder: "sk-or-…",
     keyHint: "Stored encrypted on the server. Never shown again.",
@@ -347,11 +347,12 @@ export const en = {
     hideKey: "Hide key",
     testAndConnect: "Test and connect",
     testing: "Testing…",
-    keyRequired: "Paste your OpenRouter key.",
+    keyRequired: "Paste your API key first.",
     createFailed: "We couldn't save that connection. Try again.",
     testFailed: "That key didn't work. Check it and try again.",
     pickModel: "Pick a model",
-    pickModelBody: "Free models cost nothing. You can change this later.",
+    pickModelBody:
+      "Choose from the models your key can use. Free models cost nothing. You can change this later.",
     free: "Free",
     context: "{{count}}k context",
     useModel: "Use {{model}}",
@@ -362,7 +363,8 @@ export const en = {
     noModels: "No models match.",
     connectedTitle: "Connected",
     noConnectionTitle: "No model connected yet",
-    noConnectionBody: "Chat needs a model. Connect one to ask your sources questions.",
+    noConnectionBody:
+      "Chat needs a model. Connect one to ask your sources questions.",
     statusActive: "Active",
     statusNeedsReconnect: "Needs reconnect",
     statusDisabled: "Disabled",
@@ -376,7 +378,8 @@ export const en = {
     loadFailed: "We couldn't load your connections.",
     goToNotebooks: "Go to your notebooks",
     bannerTitle: "Connect a model to chat",
-    bannerBody: "Your notebooks work without one — asking questions needs your AI account or the model on this device.",
+    bannerBody:
+      "Your notebooks work without one — asking questions needs your AI account or the model on this device.",
     bannerAction: "Connect a model",
   },
   shell2: {
@@ -384,7 +387,8 @@ export const en = {
     connectModel: "Connect a model",
     modelConnected: "Model connected",
     offline: "You're offline",
-    offlineBody: "PaGR needs the server to load and save. Reconnect to keep going.",
+    offlineBody:
+      "PaGR needs the server to load and save. Reconnect to keep going.",
   },
   workspace: {
     sources: "Sources",
@@ -430,7 +434,8 @@ export const en = {
     page: "p. {{page}}",
     chatEmptyTitle: "Ask your",
     chatEmptyAccent: "sources.",
-    chatEmptyBody: "Answers come from this notebook, with citations you can check.",
+    chatEmptyBody:
+      "Answers come from this notebook, with citations you can check.",
     composerPlaceholder: "Ask about your sources…",
     connectModelPlaceholder: "Connect a model",
     send: "Send",
@@ -445,8 +450,7 @@ export const en = {
     fromWeb: "From the web — your sources don't cover this.",
     generalUnverified:
       "Not from your sources — general knowledge, unverified (web search unavailable).",
-    webCheckUnavailable:
-      "Answered from your sources — web check unavailable.",
+    webCheckUnavailable: "Answered from your sources — web check unavailable.",
     webCitationsLabel: "Web sources",
     webCitationLabel: "Web source W{{n}}: {{title}}",
     sourcesDontCover: "Your sources don't cover this.",
@@ -456,8 +460,7 @@ export const en = {
     you: "You",
     assistant: "PaGR",
     onDevice: "On this device",
-    onDeviceHint:
-      "Saved in this browser for now — it does not sync yet.",
+    onDeviceHint: "Saved in this browser for now — it does not sync yet.",
     newNote: "New note",
     untitledNote: "Untitled note",
     noteTitleLabel: "Note title",
@@ -521,8 +524,7 @@ export const en = {
     viewerNotReady: "This source is still being read. Try again shortly.",
     viewerTextFallback:
       "Showing the extracted text — the original file is not available from the server yet.",
-    passageNotMarked:
-      "Opened the page, but that passage could not be marked.",
+    passageNotMarked: "Opened the page, but that passage could not be marked.",
     passageMarked: "Passage marked on {{page}}.",
     prevPage: "Previous page",
     nextPage: "Next page",
@@ -595,12 +597,39 @@ export const en = {
     outputDeleteFailed: "Delete failed. Try again.",
     saveOutputToNote: "Save to note",
     regenerateOutput: "Regenerate",
-    regenerateOutputHint: "Make a new version on your connected model. The current version stays.",
+    regenerateOutputHint:
+      "Make a new version on your connected model. The current version stays.",
     outputTitle: "{{kind}} — {{date}}",
     pathConnection: "Your AI account",
     pathOnDevice: "On this device",
     pathLocal: "Local endpoint",
     modelPickerLabel: "Choose how PaGR answers",
+    thisDevice: "This device",
+    searchModels: "Search models",
+    modelPickerFailed:
+      "Couldn't load the model list. Your current model stays selected.",
+    noModelsFound: "No models match that search.",
+    notebookSettings: "Settings",
+    instructionsTitle: "Notebook instructions",
+    instructionsBody:
+      "Tell the model how to answer in this notebook. Applied to chat and generated study material.",
+    instructionsPlaceholder:
+      "e.g. Explain like a tutor. Use simple examples first, then the formal definition.",
+    instructionsExamples:
+      "Examples: \u201cAnswer in short bullet points.\u201d \u201cQuiz me after each explanation.\u201d \u201cUse Nigerian curriculum terms.\u201d",
+    instructionsCount: "{{count}} / 2000",
+    notebookLanguage: "Output language",
+    notebookLanguageBody:
+      "Default language for answers and generated material in this notebook.",
+    saveSettings: "Save settings",
+    savingSettings: "Saving…",
+    settingsSaved: "Settings saved.",
+    settingsSaveFailed: "Couldn't save settings. Try again.",
+    errorReconnect: "Reconnect your AI",
+    errorAddCredits: "Add credits or switch connection",
+    errorWait: "Wait a bit, then try again — or choose another model below.",
+    errorChooseAnother: "Choose another model or switch connection",
+    outputSwitchConnection: "Switch or reconnect your AI",
     answeringWith: "Answering with {{model}}",
     savedOnDeviceOnly:
       "Saved on this device only — this server can't store on-device answers yet.",
@@ -611,6 +640,22 @@ export const en = {
     noSourcesOn: "No sources on — answers use general knowledge",
     studio: "Studio",
     savedOutputs: "Saved outputs",
+    outputFocusLabel: "Focus (optional)",
+    outputFocusMeta: "Focus",
+    outputFocusPlaceholder: "e.g. exam traps, chapter 3 only",
+    outputFromSelected_one: "From {{count}} selected source",
+    outputFromSelected_other: "From {{count}} selected sources",
+    outputQueued: "Queued",
+    outputRunning: "Generating",
+    outputFailed: "Failed",
+    outputQueueing: "Queueing…",
+    outputQueuedBody: "Queued — generation starts in a moment.",
+    outputRunningBody: "Generating on your connected model…",
+    outputFailedBody: "Generation failed. You can retry it.",
+    retryOutput: "Retry",
+    copyMarkdown: "Copy Markdown",
+    outputCopied: "Copied",
+    outputCopyFailed: "Copy failed. Select the text and copy it manually.",
     createNote: "Create note",
     addSources: "Add sources",
     selectAllSources: "Select all sources",
@@ -643,15 +688,28 @@ export const en = {
   launch: {
     title: "How do you want PaGR to",
     titleAccent: "think?",
-    subtitle: "Pick one now. You can set up the other later, and switch any time.",
+    subtitle:
+      "Pick one now. You can set up the other later, and switch any time.",
     onDeviceTitle: "Use the model on this device",
     onDeviceBody:
-      "Runs on your phone or computer. No AI account needed. No cost. Answers are simpler.",
+      "Runs on your phone or computer. No account, no cost, works offline after setup. Answers are simpler.",
     onDeviceAction: "Set up on this device",
+    onDeviceLimitedAction: "Set up (may be slow)",
+    deviceGood: "Good news: this device should handle it well.",
+    deviceLimited: "This device can try, but answers may be slow.",
+    deviceWasm:
+      "This browser can run it on the processor, including Firefox. Answers will be slower and simpler.",
+    deviceUnsupported:
+      "On-device setup isn't available here right now. Bring your own AI instead.",
+    deviceChecking: "Checking this device…",
+    metaAction: "Use Meta (Muse Spark)",
+    moreOptions: "More options",
+    moreOptionsBody: "A personal API key, or an endpoint on your own machine.",
     onDeviceReady: "Ready on this device",
     byoTitle: "Bring your own AI",
-    byoBody: "Log in to get stronger answers. PaGR never meters you — your account, your bill.",
-    byoAction: "See your options",
+    byoBody:
+      "Sign in, or paste an API key from a provider you already use. Stronger answers, your account, your bill — PaGR never meters you.",
+    byoAction: "Bring your own AI",
     decideLater: "Decide later",
     alreadyConnected: "You already have a model connected.",
     goToNotebooks: "Go to your notebooks",
@@ -704,7 +762,7 @@ export const en = {
     labelLabel: "Name (optional)",
     labelPlaceholder: "e.g. My provider",
     personalKeyLabel: "API key",
-    localTitle: "Local endpoint",
+    localTitle: "Endpoint on your own machine",
     localBody:
       "Ollama or similar on your own machine. Your browser talks to it directly — nothing goes through PaGR's server, and any key stays in this browser.",
     localUrlLabel: "Endpoint URL",
@@ -717,15 +775,16 @@ export const en = {
     localSaved: "Saved. {{model}} at {{url}} is ready in your notebooks.",
     localFailed:
       "Couldn't reach that endpoint from your browser. Check it's running and allows this site (for Ollama, set OLLAMA_ORIGINS). Plain http only works for localhost.",
-    localRemove: "Remove local endpoint",
+    localRemove: "Remove endpoint",
     localCurrent: "Using {{model}} at {{url}}",
     kindOpenrouter: "OpenRouter",
     kindMeta: "Meta",
     kindChatgpt: "ChatGPT",
     kindApiKey: "Personal key",
-    kindLocal: "Local endpoint",
+    kindLocal: "Own endpoint",
     usageTitle: "Usage today",
-    usageBody: "Requests PaGR made to your providers today (UTC). On-device answers don't count.",
+    usageBody:
+      "Requests PaGR made to your providers today (UTC). On-device answers don't count.",
     usageCalls_one: "{{count}} request today",
     usageCalls_other: "{{count}} requests today",
     usageTokens: "{{tokensIn}} in · {{tokensOut}} out",
@@ -741,9 +800,74 @@ export const en = {
     returnBody: "One moment while PaGR saves your connection.",
     returnFailed: "Sign-in didn't finish. Head back and try again.",
     backToConnect: "Back to connect a model",
-    offlineNote: "You're offline, so sign-in and key checks can't run right now.",
+    offlineNote:
+      "You're offline, so sign-in and key checks can't run right now.",
     useThisPath: "Use this in notebooks",
     inUse: "In use",
+    setDefault: "Set as default",
+    defaultBadge: "Default",
+    reconnect: "Reconnect",
+    chatgptUsageSettings: "ChatGPT usage settings",
+    metaGuide1: "1. Go to dev.meta.ai and sign in.",
+    metaGuide2: "2. Create an API key for Muse Spark.",
+    metaGuide3:
+      "3. Paste it below and test it. It's stored encrypted and shown masked.",
+    consentTitle: "Before you connect {{provider}}",
+    consentBody:
+      "When you ask questions or generate study material, your source text and questions are sent to {{provider}} so it can answer. PaGR doesn't send your notebooks anywhere else. You can disconnect any time.",
+    consentContinue: "Continue",
+    consentCancel: "Not now",
+    stepWhere: "1. Where should PaGR think?",
+    stepHow: "2. How do you want to connect?",
+    choiceOnDevice: "On this device",
+    choiceOnDeviceBody:
+      "No AI account, no cost. Answers are simpler — good for private, everyday study.",
+    choiceByo: "Bring your own AI",
+    choiceByoBody:
+      "Use an AI account you already have. Stronger answers; your account, your bill.",
+    choiceSignIn: "Sign in",
+    choiceSignInBody: "No key to copy. Available for a few providers.",
+    choiceApiKey: "Use an API key",
+    choiceApiKeyBody: "Pick a provider, paste your key, choose a model.",
+    signInLimited:
+      "Sign-in only works with a few providers right now. For any other provider, use an API key instead.",
+    apiKeyTitle: "Use an API key",
+    providerDropdownLabel: "Provider",
+    providerCustomOption: "Custom (OpenAI-compatible endpoint)",
+    providerHintNvidia:
+      "Create a key at build.nvidia.com, then paste it here. Many models have a free tier with rate limits.",
+    providerHintGoogle:
+      "Create a key in Google AI Studio, then paste it here. Gemini models may have a free tier with daily limits.",
+    providerHintMeta:
+      "Create a key at dev.meta.ai, then paste it here. Meta's API is in preview, may not work in every country, and charges after free credits.",
+    providerHintOpenai:
+      "Create a key at platform.openai.com, then paste it here. Usage is billed to your OpenAI account.",
+    providerHintOpenrouter:
+      "Create a key at openrouter.ai, then paste it here. Free models are available; they may keep or learn from what you send, and daily limits apply.",
+    providerHintAnthropic:
+      "Create a key at platform.claude.com, then paste it here. Usage is billed to your Anthropic account.",
+    providerHintDeepseek:
+      "Create a key at platform.deepseek.com, then paste it here. Usage is billed to your DeepSeek account.",
+    providerHintCustom:
+      "Any OpenAI-compatible provider, or Anthropic. Stored encrypted on the server.",
+    keyLabelFor: "{{provider}} API key",
+    keyPlaceholderFor: "Paste your {{provider}} key",
+    modelDropdownLabel: "Model",
+    useThisModel: "Use this model",
+    manualModelLabel: "Or type a model id",
+    manualModelPlaceholder: "e.g. provider/model-name",
+    manualModelBody:
+      "If the list is empty or your model is missing, type its exact id.",
+    useTypedModel: "Use typed model",
+    noModelsListed:
+      "Your key worked, but the provider didn't list any models. Type a model id below.",
+    ownEndpointTitle: "Advanced — endpoint on your own machine",
+    autoSummarizeTitle: "Summarise new sources automatically",
+    autoSummarizeBody:
+      "When a source finishes loading, PaGR asks your connected model for a summary and key topics. That uses one request on your connection for each new source, so it can count against free limits or credits.",
+    autoSummarizeOn: "On",
+    autoSummarizeOff: "Off",
+    autoSummarizeFailed: "Couldn't save that setting. Try again.",
   },
   ondevice: {
     title: "On this device",
@@ -752,7 +876,10 @@ export const en = {
     checking: "Checking…",
     good: "This device should handle it well.",
     limited: "This device can try, but answers may be slow.",
-    unsupported: "This device can't run it. Bring your own AI instead.",
+    wasmLimited:
+      "This browser works too, including Firefox: the model runs on the processor instead of the graphics chip. Answers will be slower and simpler. One-time download of about {{size}}.",
+    unsupported:
+      "On-device setup isn't available here right now. Bring your own AI instead.",
     storageLow: "Not enough free storage for the download.",
     download: "Download (about {{size}})",
     downloading: "Downloading… {{percent}}%",
@@ -765,6 +892,7 @@ export const en = {
     retry: "Try again",
     failed: "The download didn't finish. Check your connection and try again.",
     warmup: "Warming up…",
+    modelCpu: "Processor mode — slowest, simplest answers",
     modelSmall: "Small — fastest, simplest answers",
     modelMedium: "Balanced — recommended",
     modelLarge: "Larger — better answers, slower",
@@ -772,8 +900,10 @@ export const en = {
     sizeGb: "{{size}} GB",
     chosenModel: "Model: {{model}}",
     notDownloaded: "Not downloaded yet",
+    wasmDownloadNote:
+      "One-time download. Wi-Fi is recommended. You can remove it any time here. In a browser with graphics support, a faster and stronger model is offered instead.",
     unsupportedHint:
-      "Try a recent Chrome, Edge or Safari. Your notebooks still work with a connected AI account.",
+      "Free up some storage, then check again. Your notebooks still work with a connected AI account.",
   },
   shell: {
     loading: "Loading PaGR…",

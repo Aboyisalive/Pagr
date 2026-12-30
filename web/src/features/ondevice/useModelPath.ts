@@ -23,8 +23,13 @@ export interface ModelPaths {
  */
 export function useModelPaths(
   usable?: { connection: ProviderConnection; model: string },
+  notebookId?: string,
 ): ModelPaths {
-  const modelPath = useUiStore((s) => s.modelPath);
+  const modelPath = useUiStore((s) =>
+    notebookId
+      ? (s.notebookModels[notebookId]?.path ?? s.modelPath)
+      : s.modelPath,
+  );
   const onDeviceModelId = useUiStore((s) => s.onDeviceModelId);
   const onDeviceDownloaded = useUiStore((s) => s.onDeviceDownloaded);
   const localEndpoint = useUiStore((s) => s.localEndpoint);
@@ -48,7 +53,7 @@ export function useModelPaths(
     active === "connection"
       ? usable?.model
       : active === "on-device"
-        ? onDeviceModelId
+        ? "This device"
         : localEndpoint?.model;
 
   return { active, available, browserEngine, activeModelLabel };

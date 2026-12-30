@@ -16,19 +16,21 @@ cited responses anchored to the exact source text.
 
 Two ways to run the AI, and Pagr never pays for model usage either way:
 
-- **On-device** — a small model runs in your browser (WebLLM). No AI account
-  needed, no cost, simpler answers.
+- **On-device** — a small model runs in your browser (WebLLM on WebGPU
+  where available; Firefox and other browsers without WebGPU get a
+  slower processor fallback, SmolLM2 360M, about a 388 MB one-time
+  download). No AI account needed, no cost, simpler answers.
 - **Bring your own AI** — sign in with ChatGPT or OpenRouter, paste a Meta
   API key, or point Pagr at your own key / local endpoint (e.g. Ollama).
   Provider credentials are encrypted at rest (AES-256-GCM) and never
   returned to clients.
 
-> **Status: Phases 0–6 merged to `main`; Phase 7 (MVP finish) on
-> `feat/mvp-finish`.** Notes, highlights, source-file download, and
-> server-side output generation/regenerate are real backend endpoints
-> (no localStorage mocks), the guest entry is removed, and production
-> deployment (Compose + Caddy HTTPS, backup/restore) is in `deploy/`
-> and `docs/DEPLOY.md`. See
+> **Status: Phases 0–9 merged to `main`; Phase 10 (generation,
+> outputs, languages) on `feat/phase-10`.** Notes, highlights,
+> source-file download, and queued server-side output generation
+> are real backend endpoints (no localStorage mocks), the guest
+> entry is removed, and production deployment (Compose + Caddy
+> HTTPS, backup/restore) is in `deploy/` and `docs/DEPLOY.md`. See
 > [Honest gaps](#honest-gaps) for what is not yet verified or wired, and
 > `docs/MVP_BUILD_PLAN.md` / `docs/SPEC.md` / `docs/FRONTEND_PLAN.md` for
 > the plans.
@@ -63,7 +65,13 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
   citations as footnote links. Notes work with zero sources, and
   search covers title + text.
 - **Studio outputs** — generate summaries, study guides, FAQs, and
-  briefings; versions coexist, citations are clickable.
+  briefings as background jobs (queued/running/ready/failed with
+  retry) from selected sources, in 11 languages (English, French,
+  Spanish, Portuguese, German, Arabic, Hindi, Chinese, Yoruba,
+  Igbo, Hausa) with an optional focus; the notebook sets a default
+  language and chat can override per question. Versions coexist,
+  citations are clickable, outputs copy as Markdown or save to
+  notes.
 - **Adaptive study** (planned, prominent in the spec) — right-time revision
   scheduling plus content adaptation (difficulty, depth, next steps) tuned
   to weak topics and study patterns, in plain language.
@@ -156,7 +164,7 @@ cd web && npm ci && npm run dev   # http://localhost:5173
 `pagr serve` does not run migrations: `/healthz` answers regardless and
 `/readyz` returns 503 problem details until the database answers a ping
 (so: migrate first, then serve). Migrations live in
-`backend/internal/migrations` (0001–0011) plus River's own.
+`backend/internal/migrations` (0001–0012) plus River's own.
 
 ### Tests
 
@@ -208,6 +216,11 @@ Generate secrets with `openssl rand -base64 32` (`PAGR_MASTER_KEY`) and
 
 Built and tested is not the same as proven end-to-end. Current known gaps:
 
+- **Generation not live-tested with a real provider key** — the
+  Phase 10 job pipeline, prompts, schema validation, and languages
+  are verified with a mock provider (4 kinds x 2 languages) and a
+  fake-key live job that failed honestly; a real key producing a
+  ready output in each language is still owed.
 - **Streaming chat not live-tested with a real provider key** — unit and
   component tested, persisted cited rendering verified live; a real
   OpenRouter/ChatGPT/Meta round-trip is still owed. The OpenRouter
@@ -235,11 +248,10 @@ Built and tested is not the same as proven end-to-end. Current known gaps:
 
 ## Roadmap
 
-Phases 0–6 are merged; Phase 7 (MVP finish: notes/highlights/outputs
-backends, security headers + rate limits, guest removal, production
-deploy) is on `feat/mvp-finish`. Next: real-provider and on-device
-verification, alpha/beta launch, and `v0.1.0` — then post-MVP, starting
-with camera + voice capture. The full phased plan is in `docs/MVP_BUILD_PLAN.md`;
+Phases 0–9 are merged; Phase 10 (generation, outputs, languages) is
+on `feat/phase-10`. Next: Phase 11 (launch choice + AI connection
+UI), real-provider and on-device verification, alpha/beta launch,
+and `v0.1.0` — then post-MVP, starting with camera + voice capture. The full phased plan is in `docs/MVP_BUILD_PLAN.md`;
 frontend build steps F1–F10 are in `docs/FRONTEND_PLAN.md`.
 
 ## Licence

@@ -166,7 +166,14 @@ func (s *ConnectionService) requireConfigured() error {
 // CreateInput is the validated-create payload (already JSON-decoded by
 // the HTTP layer). APIKey is the plaintext credential being stored.
 type CreateInput struct {
-	Kind         string
+	Kind string
+	// Provider is an optional preset id from the API-key provider
+	// dropdown (see ProviderPresets). When set, the server picks
+	// kind/adapter/base URL; a client base URL or adapter that
+	// disagrees with the preset is rejected, so presets stay pinned
+	// to their allowlisted hosts. "custom" keeps the client-supplied
+	// adapter/base URL under the existing SSRF rules.
+	Provider     string
 	Adapter      string
 	APIKey       string
 	BaseURL      string
@@ -272,6 +279,26 @@ func (s *ConnectionService) Create(ctx context.Context, userID pgtype.UUID, in C
 	if !ValidConnectionKind(kind) {
 		return ConnectionView{}, fmt.Errorf("%w: kind %q is not recognised", ErrInvalidConnectionInput, in.Kind)
 	}
+	var preset *ProviderPreset
+	if providerID := strings.TrimSpace(in.Provider); providerID != "" {
+		found, ok := LookupProviderPreset(providerID)
+		if !ok {
+			return ConnectionView{}, fmt.Errorf("%w: provider %q is not recognised", ErrInvalidConnectionInput, in.Provider)
+		}
+		preset = &found
+		if preset.ID != "custom" {
+			// Presets are server-pinned: refuse a client adapter or
+			// base URL that disagrees instead of silently honouring
+			// it (that would turn the preset into an SSRF bypass).
+			if adapterInput := strings.TrimSpace(in.Adapter); adapterInput != "" && ProviderKind(adapterInput) != preset.Adapter {
+				return ConnectionView{}, fmt.Errorf("%w: adapter does not match provider %q", ErrInvalidConnectionInput, preset.ID)
+			}
+			if baseInput := strings.TrimSuffix(strings.TrimSpace(in.BaseURL), "/"); baseInput != "" && baseInput != preset.BaseURL {
+				return ConnectionView{}, fmt.Errorf("%w: base_url does not match provider %q", ErrInvalidConnectionInput, preset.ID)
+			}
+			kind = preset.Kind
+		}
+	}
 	switch kind {
 	case ConnectionAPIKey, ConnectionMeta, ConnectionOpenRouter:
 		// Direct-create kinds for Phase 3A. chatgpt_plan arrives via
@@ -284,7 +311,9 @@ func (s *ConnectionService) Create(ctx context.Context, userID pgtype.UUID, in C
 	}
 	adapterInput := strings.TrimSpace(in.Adapter)
 	adapter := KindOpenAIChat // default for meta/openrouter/api_key creates
-	if adapterInput != "" {
+	if preset != nil && preset.ID != "custom" {
+		adapter = preset.Adapter
+	} else if adapterInput != "" {
 		adapter = ProviderKind(adapterInput)
 	}
 	if !adapter.Valid() || !adapter.Implemented() {
@@ -301,6 +330,9 @@ func (s *ConnectionService) Create(ctx context.Context, userID pgtype.UUID, in C
 		return ConnectionView{}, fmt.Errorf("%w: api_key must not contain whitespace", ErrInvalidConnectionInput)
 	}
 	label := strings.TrimSpace(in.Label)
+	if label == "" && preset != nil && preset.ID != "custom" && kind == ConnectionAPIKey {
+		label = preset.Label
+	}
 	if label == "" {
 		label = defaultLabel(kind)
 	}
@@ -312,7 +344,14 @@ func (s *ConnectionService) Create(ctx context.Context, userID pgtype.UUID, in C
 		return ConnectionView{}, fmt.Errorf("%w: default_model is too long", ErrInvalidConnectionInput)
 	}
 	baseURL := strings.TrimSpace(in.BaseURL)
-	if baseURL == "" {
+	if preset != nil && preset.ID != "custom" {
+		// Server-pinned allowlisted host; no client URL to validate.
+		// Meta keeps the deployment-configured base (preview hosts).
+		baseURL = preset.BaseURL
+		if preset.ID == "meta" {
+			baseURL = s.metaBase
+		}
+	} else if baseURL == "" {
 		baseURL = s.defaultBaseURL(kind, adapter)
 	} else {
 		parsed, err := s.guard.ValidateURL(ctx, baseURL)
@@ -341,11 +380,15 @@ func (s *ConnectionService) Create(ctx context.Context, userID pgtype.UUID, in C
 	if err != nil {
 		return ConnectionView{}, fmt.Errorf("providers: store connection: %w", err)
 	}
-	_ = s.logEvent(ctx, userID, "connection_added", map[string]any{
+	added := map[string]any{
 		"connection_id": row.ID.String(),
 		"kind":          row.Kind,
 		"adapter":       row.Adapter,
-	})
+	}
+	if preset != nil {
+		added["provider"] = preset.ID
+	}
+	_ = s.logEvent(ctx, userID, "connection_added", added)
 	return viewOf(row, Last4(apiKey)), nil
 }
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Aboyisalive/Pagr/backend/internal/access"
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
+	"github.com/Aboyisalive/Pagr/backend/internal/events"
 	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
 )
 
@@ -189,12 +190,17 @@ func toAPIOutput(row db.Output) (NotebookOutput, error) {
 	for _, sid := range row.SourceIds {
 		sourceIDs = append(sourceIDs, openapi_types.UUID(sid.Bytes))
 	}
+	if payload.Citations == nil {
+		empty := []Citation{}
+		payload.Citations = &empty
+	}
 	out := NotebookOutput{
 		Id:         openapi_types.UUID(row.ID.Bytes),
 		NotebookId: openapi_types.UUID(row.NotebookID.Bytes),
 		Kind:       NotebookOutputKind(row.Kind),
 		Title:      row.Title,
 		Language:   row.Language,
+		Focus:      row.Focus,
 		Payload:    payload,
 		SourceIds:  sourceIDs,
 		Version:    row.Version,
@@ -204,6 +210,9 @@ func toAPIOutput(row db.Output) (NotebookOutput, error) {
 	}
 	if row.Model.Valid {
 		out.Model = &row.Model.String
+	}
+	if row.Error.Valid {
+		out.Error = &row.Error.String
 	}
 	return out, nil
 }
@@ -231,12 +240,19 @@ func (s *Server) SaveClientOutput(w http.ResponseWriter, r *http.Request, id Not
 		WriteBadRequest(w, r, "payload.body must be 1-100000 characters")
 		return
 	}
-	language := "en"
-	if req.Language != nil && strings.TrimSpace(*req.Language) != "" {
-		language = strings.TrimSpace(*req.Language)
+	notebookID := pgtype.UUID{Bytes: id, Valid: true}
+	nb, err := s.queries.GetNotebook(r.Context(), notebookID)
+	if err != nil {
+		s.internalError(w, r, "load output notebook", err)
+		return
 	}
-	if utf8.RuneCountInString(language) > 35 {
-		WriteBadRequest(w, r, "language is too long")
+	language, ok := resolveLanguage(w, r, strOrEmpty(req.Language), nb.OutputLanguage)
+	if !ok {
+		return
+	}
+	focus := strings.TrimSpace(strOrEmpty(req.Focus))
+	if utf8.RuneCountInString(focus) > maxFocusChars {
+		WriteBadRequest(w, r, "focus must be at most 500 characters")
 		return
 	}
 	model := ""
@@ -247,8 +263,6 @@ func (s *Server) SaveClientOutput(w http.ResponseWriter, r *http.Request, id Not
 		WriteBadRequest(w, r, "model is too long")
 		return
 	}
-	notebookID := pgtype.UUID{Bytes: id, Valid: true}
-
 	var sourceIDs []pgtype.UUID
 	if req.SourceIds != nil {
 		if len(*req.SourceIds) > 100 {
@@ -283,8 +297,8 @@ func (s *Server) SaveClientOutput(w http.ResponseWriter, r *http.Request, id Not
 	// chat messages: a chunk outside this notebook rejects the save.
 	payload := OutputPayload{Body: body}
 	if req.Payload.Citations != nil {
-		if len(*req.Payload.Citations) > 64 {
-			WriteBadRequest(w, r, "payload.citations must contain at most 64 items")
+		if len(*req.Payload.Citations) > 512 {
+			WriteBadRequest(w, r, "payload.citations must contain at most 512 items")
 			return
 		}
 		seenN := map[int32]bool{}
@@ -336,6 +350,7 @@ func (s *Server) SaveClientOutput(w http.ResponseWriter, r *http.Request, id Not
 	maxVersion, err := s.queries.MaxOutputVersion(r.Context(), db.MaxOutputVersionParams{
 		NotebookID: notebookID,
 		Kind:       string(req.Kind),
+		Title:      title,
 	})
 	if err != nil {
 		s.internalError(w, r, "next output version", err)
@@ -352,11 +367,20 @@ func (s *Server) SaveClientOutput(w http.ResponseWriter, r *http.Request, id Not
 		Model:      pgtype.Text{String: model, Valid: model != ""},
 		Version:    maxVersion + 1,
 		Status:     "ready",
+		Focus:      focus,
 	})
 	if err != nil {
 		s.internalError(w, r, "save client output", err)
 		return
 	}
+	eventPayload, _ := json.Marshal(map[string]any{
+		"output_id": row.ID.String(),
+		"kind":      row.Kind,
+		"language":  row.Language,
+		"version":   row.Version,
+		"client":    true,
+	})
+	_ = events.Log(r.Context(), s.queries, user.ID, notebookID, "output_generated", eventPayload)
 	out, err := toAPIOutput(row)
 	if err != nil {
 		s.internalError(w, r, "encode client output", err)

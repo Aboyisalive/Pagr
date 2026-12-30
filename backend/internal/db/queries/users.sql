@@ -15,6 +15,7 @@ SELECT * FROM users WHERE email = $1;
 UPDATE users
 SET display_name = $2,
     ui_language  = $3,
+    auto_summarize = $4,
     updated_at   = now()
 WHERE id = $1
 RETURNING *;

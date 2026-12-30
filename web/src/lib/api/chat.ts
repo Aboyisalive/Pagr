@@ -182,6 +182,7 @@ export async function streamChatMessage(
     sourceIds?: string[];
     connectionId?: string;
     model?: string;
+    language?: string;
     selection?: ChatSelection;
   },
   handlers: ChatStreamHandlers,
@@ -203,6 +204,7 @@ export async function streamChatMessage(
           : {}),
         ...(input.connectionId ? { connection_id: input.connectionId } : {}),
         ...(input.model ? { model: input.model } : {}),
+        ...(input.language ? { language: input.language } : {}),
         ...(input.selection ? { selection: input.selection } : {}),
       }),
       signal,

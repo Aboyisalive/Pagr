@@ -217,14 +217,16 @@ export async function answerOnDevice(input: {
   return { answer, citations: cited, mockedSave: mocked };
 }
 
+// Same structures as the server generators (Phase 10), shortened
+// for a small on-device model.
 const OUTPUT_INSTRUCTIONS: Record<OutputKind, string> = {
   summary:
-    "Write a clear summary of these sources. Cover the main ideas in order and cite with [n] markers.",
+    "Write a summary in Markdown: ## Overview, ## Key ideas in logical order, ## Conclusion. Cite with [n] markers.",
   study_guide:
-    "Write a short study guide: key concepts with brief definitions, how they connect, and three practice questions with answers. Cite with [n] markers.",
-  faq: "Write a short FAQ: the questions a student is most likely to ask, each with a brief direct answer. Cite with [n] markers.",
+    "Write a study guide in Markdown with four sections: ## Key concepts, ## Glossary, ## Review questions (open-ended, no answers), ## Things to revisit. Cite with [n] markers.",
+  faq: "Write a FAQ in Markdown: 8 questions as ## headings ending in a question mark, each with a short direct answer. Cite with [n] markers.",
   briefing:
-    "Write a short briefing: what matters most, why, the key evidence, and what to watch next. Cite with [n] markers.",
+    "Write a briefing in Markdown: a # title, ## Executive summary, ## Key points, ## Open questions. Cite with [n] markers.",
 };
 
 export async function generateOutputOnDevice(input: {
@@ -233,6 +235,7 @@ export async function generateOutputOnDevice(input: {
   kind: OutputKind;
   title: string;
   language?: string;
+  focus?: string;
   sourceIds: string[];
   signal: AbortSignal;
   onToken: (body: string) => void;
@@ -244,7 +247,9 @@ export async function generateOutputOnDevice(input: {
     maxTokens: 1800,
   });
   const messages = buildGenerationMessages({
-    instruction: OUTPUT_INSTRUCTIONS[input.kind],
+    instruction:
+      OUTPUT_INSTRUCTIONS[input.kind] +
+      (input.focus ? ` Focus: ${input.focus}` : ""),
     sections: context.sections.map((s) => ({
       n: s.n,
       sourceTitle: s.source_title,
@@ -268,6 +273,7 @@ export async function generateOutputOnDevice(input: {
     kind: input.kind,
     title: input.title,
     language: input.language,
+    focus: input.focus,
     body: body.trim(),
     citations: citedOnly(body, context.citations.items),
     sourceIds: input.sourceIds,
