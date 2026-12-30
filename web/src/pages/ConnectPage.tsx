@@ -25,6 +25,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 import { AppShell } from "@/components/app/AppShell";
@@ -849,44 +850,68 @@ export function ConnectPage() {
           </div>
         ) : null}
 
-        {pendingConsent ? (
-          <section
-            role="dialog"
-            aria-label={t("connect2.consentTitle", {
-              provider: pendingConsent.provider,
-            })}
-            className="glass-strong app-panel mt-6 space-y-3 p-5"
-          >
-            <h2 className="text-lg font-semibold">
-              {t("connect2.consentTitle", {
-                provider: pendingConsent.provider,
-              })}
-            </h2>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {t("connect2.consentBody", { provider: pendingConsent.provider })}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                onClick={() => {
-                  acceptConsent(pendingConsent.kind);
-                  const action = pendingConsent.action;
-                  setPendingConsent(undefined);
-                  action();
+        {pendingConsent
+          ? createPortal(
+              // Modal, not an inline card: the sign-in buttons sit far
+              // down the page, so an inline consent card rendered at
+              // the top was off-screen and clicking OpenRouter looked
+              // like it did nothing (alpha report 2026-12-30). Portal
+              // escapes backdrop-filter ancestors that trap fixed
+              // overlays, same as AddSourceModal.
+              <div
+                className="app-scope fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"
+                onPointerDown={(e) => {
+                  if (e.target === e.currentTarget)
+                    setPendingConsent(undefined);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setPendingConsent(undefined);
                 }}
               >
-                {t("connect2.consentContinue")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setPendingConsent(undefined)}
-              >
-                {t("connect2.consentCancel")}
-              </Button>
-            </div>
-          </section>
-        ) : null}
+                <section
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={t("connect2.consentTitle", {
+                    provider: pendingConsent.provider,
+                  })}
+                  className="app-panel w-full max-w-lg space-y-3 border border-[var(--glass-border)] bg-card p-5 text-card-foreground shadow-2xl sm:p-6"
+                >
+                  <h2 className="text-lg font-semibold">
+                    {t("connect2.consentTitle", {
+                      provider: pendingConsent.provider,
+                    })}
+                  </h2>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {t("connect2.consentBody", {
+                      provider: pendingConsent.provider,
+                    })}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      autoFocus
+                      onClick={() => {
+                        acceptConsent(pendingConsent.kind);
+                        const action = pendingConsent.action;
+                        setPendingConsent(undefined);
+                        action();
+                      }}
+                    >
+                      {t("connect2.consentContinue")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setPendingConsent(undefined)}
+                    >
+                      {t("connect2.consentCancel")}
+                    </Button>
+                  </div>
+                </section>
+              </div>,
+              document.body,
+            )
+          : null}
 
         {connections.isPending ? (
           <p

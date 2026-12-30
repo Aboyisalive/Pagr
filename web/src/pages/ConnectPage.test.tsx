@@ -239,9 +239,24 @@ describe("launch paths (F8)", () => {
     });
     expect(chatgpt).toBeDisabled();
     expect(screen.getByText("Coming soon")).toBeInTheDocument();
-    expect(
+    // Clicking OpenRouter must visibly ask for consent as a modal.
+    // Regression: the consent card used to render inline at the top
+    // of the page, off-screen from this button, so the click looked
+    // like it did nothing on prod.
+    await actor.click(
       screen.getByRole("button", { name: "Sign in with OpenRouter" }),
-    ).toBeInTheDocument();
+    );
+    const consent = await screen.findByRole("dialog", {
+      name: /Before you connect OpenRouter/,
+    });
+    expect(consent).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveFocus();
+    await actor.click(screen.getByRole("button", { name: "Not now" }));
+    expect(
+      screen.queryByRole("dialog", {
+        name: /Before you connect OpenRouter/,
+      }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "ChatGPT usage settings" }),
     ).toBeInTheDocument();
