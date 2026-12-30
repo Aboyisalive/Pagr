@@ -89,7 +89,7 @@ describe("chat panel (F4)", () => {
               : input.toString();
         const method =
           init?.method ?? (input instanceof Request ? input.method : "GET");
-        if (url.endsWith("/chats") && method === "GET") {
+        if (url.split("?")[0].endsWith("/chats") && method === "GET") {
           return json({
             items: [
               {
@@ -102,7 +102,7 @@ describe("chat panel (F4)", () => {
             ],
           });
         }
-        if (url.endsWith("/messages") && method === "POST") {
+        if (url.split("?")[0].endsWith("/messages") && method === "POST") {
           sent = true;
           sentBody = JSON.parse(
             input instanceof Request ? await input.text() : String(init?.body),
@@ -117,7 +117,7 @@ describe("chat panel (F4)", () => {
             },
           );
         }
-        if (url.endsWith("/messages")) {
+        if (url.split("?")[0].endsWith("/messages")) {
           return json({
             items: sent
               ? [
@@ -191,7 +191,7 @@ describe("chat panel (F4)", () => {
             : input instanceof Request
               ? input.url
               : input.toString();
-        if (url.endsWith("/chats")) {
+        if (url.split("?")[0].endsWith("/chats")) {
           return json({
             items: [
               {
@@ -204,7 +204,7 @@ describe("chat panel (F4)", () => {
             ],
           });
         }
-        if (url.endsWith("/messages")) {
+        if (url.split("?")[0].endsWith("/messages")) {
           return json({
             items: [
               {
@@ -314,7 +314,7 @@ describe("chat panel (F4)", () => {
             : input instanceof Request
               ? input.url
               : input.toString();
-        if (url.endsWith("/chats")) {
+        if (url.split("?")[0].endsWith("/chats")) {
           return json({
             items: [
               {
@@ -327,7 +327,7 @@ describe("chat panel (F4)", () => {
             ],
           });
         }
-        if (url.endsWith("/messages")) {
+        if (url.split("?")[0].endsWith("/messages")) {
           return json({
             items: [
               {
@@ -412,7 +412,7 @@ describe("chat panel (F4)", () => {
               : input.toString();
         const method =
           init?.method ?? (input instanceof Request ? input.method : "GET");
-        if (url.endsWith("/chats")) {
+        if (url.split("?")[0].endsWith("/chats")) {
           return json({
             items: [
               {
@@ -425,7 +425,7 @@ describe("chat panel (F4)", () => {
             ],
           });
         }
-        if (url.endsWith("/messages") && method === "POST") {
+        if (url.split("?")[0].endsWith("/messages") && method === "POST") {
           posts += 1;
           expect(String(init?.body)).toContain("How should I revise?");
           return new Response(
@@ -434,7 +434,7 @@ describe("chat panel (F4)", () => {
             { status: 200, headers: { "content-type": "text/event-stream" } },
           );
         }
-        if (url.endsWith("/messages")) {
+        if (url.split("?")[0].endsWith("/messages")) {
           return json({
             items: [
               {
@@ -486,7 +486,7 @@ describe("chat panel (F4)", () => {
               : input.toString();
         const method =
           init?.method ?? (input instanceof Request ? input.method : "GET");
-        if (url.endsWith("/chats") && method === "GET") {
+        if (url.split("?")[0].endsWith("/chats") && method === "GET") {
           return json({
             items: [
               {
@@ -499,7 +499,7 @@ describe("chat panel (F4)", () => {
             ],
           });
         }
-        if (url.endsWith("/messages") && method === "POST") {
+        if (url.split("?")[0].endsWith("/messages") && method === "POST") {
           sentBody = JSON.parse(String(init?.body ?? "{}")) as Record<
             string,
             unknown

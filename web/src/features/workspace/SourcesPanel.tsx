@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
+  useInfiniteQuery,
   useMutation,
-  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import {
@@ -35,7 +35,11 @@ import { summariseSourceOnDevice } from "@/features/ondevice/generate";
 import { useModelPaths } from "@/features/ondevice/useModelPath";
 import type { ProviderConnection } from "@/lib/api/connections";
 import { forgetPdf } from "@/lib/pdfCache";
+import { DEFAULT_LIST_LIMIT } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
+
+/** Sources list page size (Phase 12 pagination): one API page per load. */
+const SOURCES_PAGE_SIZE = DEFAULT_LIST_LIMIT;
 
 const TYPE_ICONS = {
   pdf: FileText,
@@ -97,13 +101,22 @@ export function SourcesPanel({
   const { browserEngine } = useModelPaths(usable);
   const [, setMockSummaryTick] = useState(0);
 
-  const sources = useQuery({
+  const sources = useInfiniteQuery({
     queryKey: sourcesQueryKey(notebookId),
-    queryFn: () => listSources(notebookId),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      listSources(notebookId, {
+        limit: SOURCES_PAGE_SIZE,
+        offset: pageParam,
+      }),
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length === SOURCES_PAGE_SIZE
+        ? allPages.reduce((total, page) => total + page.length, 0)
+        : undefined,
     // Ingestion is async: poll while anything is queued/processing,
     // and while a requested summary has not landed yet.
     refetchInterval: (query) => {
-      const data = query.state.data ?? [];
+      const data = query.state.data?.pages.flatMap((page) => page) ?? [];
       if (
         data.some((s) => s.status === "queued" || s.status === "processing")
       ) {
@@ -201,7 +214,7 @@ export function SourcesPanel({
     },
   });
 
-  const allSources = sources.data ?? [];
+  const allSources = sources.data?.pages.flatMap((page) => page) ?? [];
   const selectedCount = allSources.filter((s) => s.enabled).length;
   const bulkMutation = useMutation({
     mutationFn: async (enabled: boolean) => {
@@ -294,7 +307,7 @@ export function SourcesPanel({
               {t("shell.retry")}
             </Button>
           </div>
-        ) : sources.data.length === 0 ? (
+        ) : allSources.length === 0 ? (
           <div className="glass app-panel p-5 text-center">
             <FileText aria-hidden="true" className="mx-auto size-7 text-muted-foreground" />
             <h3 className="mt-2 font-semibold">{t("workspace.noSourcesTitle")}</h3>
@@ -304,7 +317,7 @@ export function SourcesPanel({
           </div>
         ) : (
           <ul className="space-y-2 pb-2">
-            {sources.data.map((source) => {
+            {allSources.map((source) => {
               const Icon = TYPE_ICONS[source.type];
               const highlighted = source.id === highlightedSourceId;
               return (
@@ -444,6 +457,29 @@ export function SourcesPanel({
             })}
           </ul>
         )}
+
+        {sources.hasNextPage ? (
+          <div className="flex flex-col items-center gap-2 pb-2 pt-1">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={sources.isFetchNextPagePending}
+              aria-busy={sources.isFetchNextPagePending}
+              onClick={() => void sources.fetchNextPage()}
+            >
+              {sources.isFetchNextPagePending ? (
+                <Loader2 aria-hidden="true" className="animate-spin" />
+              ) : null}
+              {t("workspace.loadMoreSources")}
+            </Button>
+            {sources.isFetchNextPageError ? (
+              <p role="alert" className="text-sm text-destructive-text">
+                {t("workspace.loadMoreSourcesFailed")}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {adding ? (

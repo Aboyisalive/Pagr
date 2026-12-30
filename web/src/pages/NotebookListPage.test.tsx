@@ -145,6 +145,46 @@ describe("notebook list (F2)", () => {
     expect(methods).toContain("DELETE");
   });
 
+  it("pages with limit/offset and a Load more button (Phase 12)", async () => {
+    const all = Array.from({ length: 205 }, (_, i) => ({
+      ...notebook,
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      title: `Notebook ${i + 1}`,
+    }));
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        urls.push(request.url);
+        const url = new URL(request.url);
+        if (url.pathname === "/api/v1/notebooks" && request.method === "GET") {
+          const limit = Number(url.searchParams.get("limit") ?? "200");
+          const offset = Number(url.searchParams.get("offset") ?? "0");
+          return json({ items: all.slice(offset, offset + limit) });
+        }
+        return json({ items: [] });
+      }),
+    );
+    const actor = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText("Notebook 1")).toBeInTheDocument();
+    expect(screen.getByText("Notebook 200")).toBeInTheDocument();
+    expect(screen.queryByText("Notebook 201")).not.toBeInTheDocument();
+    expect(urls[0]).toContain("limit=200");
+    expect(urls[0]).toContain("offset=0");
+
+    await actor.click(
+      screen.getByRole("button", { name: "Load more notebooks" }),
+    );
+    expect(await screen.findByText("Notebook 205")).toBeInTheDocument();
+    expect(screen.getByText("Notebook 201")).toBeInTheDocument();
+    expect(urls.some((u) => u.includes("limit=200") && u.includes("offset=200"))).toBe(true);
+    expect(
+      screen.queryByRole("button", { name: "Load more notebooks" }),
+    ).not.toBeInTheDocument();
+  }, 15000);
+
   it("searches, switches view (persisted) and shows honest collections", async () => {
     const history = {
       ...notebook,

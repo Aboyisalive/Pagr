@@ -43,7 +43,7 @@ describe("model picker (Phase 11)", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (request: Request) => {
-        const body = request.url.endsWith("/models")
+        const body = request.url.split("?")[0].endsWith("/models")
           ? {
               items: [
                 {

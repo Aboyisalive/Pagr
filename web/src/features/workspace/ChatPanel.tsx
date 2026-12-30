@@ -496,7 +496,9 @@ export function ChatPanel({
 
   const messages = useQuery({
     queryKey: messagesQueryKey(activeChatId ?? "none"),
-    queryFn: () => listMessages(activeChatId as string),
+    // One chat view, no Load-more UI: fetch the widest page the API
+    // allows so a long conversation is not silently cut at 200.
+    queryFn: () => listMessages(activeChatId as string, { limit: 500 }),
     enabled: Boolean(activeChatId),
   });
 

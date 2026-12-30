@@ -108,7 +108,7 @@ function mockServer() {
         JSON.parse(
           input instanceof Request ? await input.text() : String(init?.body),
         ) as Record<string, unknown>;
-      if (url.endsWith("/outputs") && method === "POST") {
+      if (url.split("?")[0].endsWith("/outputs") && method === "POST") {
         const body = await readBody();
         bodies.push(body);
         const queued = makeOutput(body, "queued");
@@ -149,7 +149,7 @@ function mockServer() {
         }
         return json({}, 409);
       }
-      if (url.endsWith("/outputs") && method === "GET") {
+      if (url.split("?")[0].endsWith("/outputs") && method === "GET") {
         return json({ items: saved });
       }
       if (method === "DELETE") return new Response(null, { status: 204 });

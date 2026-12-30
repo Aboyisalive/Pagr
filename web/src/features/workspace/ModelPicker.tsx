@@ -48,7 +48,10 @@ export function ModelPicker({
   });
   const models = useQuery({
     queryKey: ["connection-models", usable?.connection.id],
-    queryFn: () => listConnectionModels(usable?.connection.id as string),
+    // Provider catalogues can run to hundreds of models and the
+    // picker searches them client-side: take the widest API page.
+    queryFn: () =>
+      listConnectionModels(usable?.connection.id as string, { limit: 500 }),
     enabled: open && Boolean(usable),
     retry: false,
   });

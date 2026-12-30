@@ -5,7 +5,9 @@ import {
   ApiProblemError,
   CSRF_HEADER,
   CSRF_VALUE,
+  listPageQuery,
   unwrap,
+  type ListPageParams,
   type Problem,
 } from "./client";
 import type { components } from "./schema";
@@ -23,10 +25,13 @@ export const chatsQueryKey = (notebookId: string) =>
 export const messagesQueryKey = (chatId: string) =>
   ["chats", chatId, "messages"] as const;
 
-export async function listChats(notebookId: string): Promise<Chat[]> {
+export async function listChats(
+  notebookId: string,
+  page?: ListPageParams,
+): Promise<Chat[]> {
   const data = unwrap(
     await api.GET("/api/v1/notebooks/{id}/chats", {
-      params: { path: { id: notebookId } },
+      params: { path: { id: notebookId }, query: listPageQuery(page) },
     }),
   );
   return data.items;
@@ -59,10 +64,13 @@ export interface ChatSelection {
   anchor?: TextAnchor;
 }
 
-export async function listMessages(chatId: string): Promise<Message[]> {
+export async function listMessages(
+  chatId: string,
+  page?: ListPageParams,
+): Promise<Message[]> {
   const data = unwrap(
     await api.GET("/api/v1/chats/{id}/messages", {
-      params: { path: { id: chatId } },
+      params: { path: { id: chatId }, query: listPageQuery(page) },
     }),
   );
   return data.items;
