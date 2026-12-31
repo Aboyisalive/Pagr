@@ -226,8 +226,9 @@ docs/       SPEC.md, SRS.md, MVP_BUILD_PLAN.md, FRONTEND_PLAN.md,
 ## Configuration
 
 Copy `.env.example` to `.env` and fill in secrets locally — `.env` is
-gitignored and must never be committed. All variables are listed in
-`docs/MVP_BUILD_PLAN.md` section 11. In `PAGR_ENV=prod`,
+gitignored and must never be committed. `.env.example` lists every
+local variable (deploy-only variables such as `PAGR_DOMAIN` are in
+`deploy/.env.prod.example`). In `PAGR_ENV=prod`,
 `PAGR_DATABASE_URL`, `PAGR_MASTER_KEY`, and `PAGR_SIDECAR_SECRET` are
 required; config fails fast on invalid values and never logs secrets.
 Generate secrets with `openssl rand -base64 32` (`PAGR_MASTER_KEY`) and
@@ -296,4 +297,6 @@ comments; `scripts/check-spdx.sh` enforces this in CI.
 
 See `CONTRIBUTING.md`. In short: work on a feature branch, use Conventional
 Commits, run the tests, and note that a CLA is required before outside
-pull requests can be merged.
+pull requests can be merged. See also `CODE_OF_CONDUCT.md`,
+`SECURITY.md`, and the pre-launch gates in `docs/VERIFICATION.md`
+and `docs/LAUNCH_CHECKLIST.md`.

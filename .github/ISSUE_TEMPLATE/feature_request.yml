@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+name: Feature request
+description: Suggest an improvement or a new capability
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Pagr's direction lives in `docs/SPEC.md` and the phased plan
+        in `docs/MVP_BUILD_PLAN.md`. Requests that fit the plan move
+        fastest; requests listed as out of scope there need a strong
+        case. Either way, the study problem matters more than the
+        proposed solution — lead with that.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What study/research problem are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like Pagr to do?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds you have tried
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where would this live?
+      options:
+        - Not sure
+        - Notebooks / sources
+        - Chat and citations
+        - Notes
+        - Studio outputs
+        - Connect / providers
+        - On-device / local endpoint
+        - Self-hosting / deployment
+        - Mobile / PWA

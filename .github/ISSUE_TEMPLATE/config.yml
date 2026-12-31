@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Aboyisalive/Pagr/blob/main/SECURITY.md
+    about: Please do not open a public issue for security problems — see SECURITY.md for private reporting.
+  - name: Contributing guide
+    url: https://github.com/Aboyisalive/Pagr/blob/main/CONTRIBUTING.md
+    about: How to propose changes, including the CLA requirement for outside pull requests.
