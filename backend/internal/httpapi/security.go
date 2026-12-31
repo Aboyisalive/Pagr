@@ -160,7 +160,7 @@ func (s *Server) rateLimit(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		identity := clientIP(r)
+		identity := s.clientIP(r)
 		if cookie, err := r.Cookie(s.cookieName); err == nil && cookie.Value != "" {
 			sum := sha256.Sum256([]byte(cookie.Value))
 			identity += ":" + hex.EncodeToString(sum[:8])

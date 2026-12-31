@@ -204,7 +204,7 @@ describe("notebook list (F2)", () => {
     ).not.toBeInTheDocument();
   }, 15000);
 
-  it("searches, switches view (persisted) and shows honest collections", async () => {
+  it("searches, switches view (persisted) and hides stub tabs", async () => {
     const history = {
       ...notebook,
       id: "00000000-0000-4000-8000-000000000004",
@@ -232,15 +232,29 @@ describe("notebook list (F2)", () => {
       "true",
     );
 
-    await actor.click(screen.getByRole("tab", { name: "Collections" }));
-    expect(screen.getByText("No collections yet")).toBeInTheDocument();
-    expect(screen.queryByText("Biology")).not.toBeInTheDocument();
-
-    await actor.click(screen.getByRole("tab", { name: "Downloaded" }));
-    expect(screen.getByText("No downloaded notebooks")).toBeInTheDocument();
-
-    await actor.click(screen.getByRole("tab", { name: "Shared" }));
-    expect(screen.getByText("Nothing shared with you yet")).toBeInTheDocument();
+    // Stub tabs and capture buttons are hidden from primary UI; the
+    // default All tab stays selected and notebooks remain visible.
+    expect(
+      screen.queryByRole("tab", { name: "Collections" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "Downloaded" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "Shared" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Camera/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Microphone/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "All" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByText("Biology")).toBeInTheDocument();
+    expect(screen.getByText("History")).toBeInTheDocument();
   });
 
   it("opens settings and account menus from the clean header", async () => {
@@ -277,7 +291,8 @@ describe("notebook list (F2)", () => {
     expect(
       screen.getByRole("menuitem", { name: "Profile" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Premium soon")).toBeInTheDocument();
+    expect(screen.getByText("Free")).toBeInTheDocument();
+    expect(screen.queryByText("Premium soon")).not.toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "Sign out" }),
     ).toBeInTheDocument();

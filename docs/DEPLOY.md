@@ -4,9 +4,12 @@
 
 Live at https://pagr.boxd.sh since 2026-12-30 on one boxd machine
 (2 vCPU / 8 GiB, auto-suspend/hibernate off), everything including
-the frontend on that host. `main` auto-deploys within about
-2 minutes (timer on the VM: fast-forward, rebuild the prod Compose
-stack with `deploy/docker-compose.boxd.yml`, health-check).
+the frontend on that host. `main` auto-deploys once CI is green for
+that exact commit (timer on the VM polls every 2 minutes:
+`deploy/auto-deploy.sh` verifies the GitHub check runs, then
+fast-forwards, rebuilds the prod Compose stack with
+`deploy/docker-compose.boxd.yml`, and health-checks). A commit with
+failing or unfinished CI does not deploy.
 Production secrets exist only in `~/Pagr/deploy/.env.prod` on that
 VM (chmod 600, never printed); a secure off-VM backup of the master
 key is still outstanding — losing it makes stored provider keys
@@ -73,7 +76,9 @@ CSRF origin checks, SSE) behaves as in production.
 
 ## Upgrades
 
-Hosted alpha: merging to `main` deploys automatically (~2 min).
+Hosted alpha: merging to `main` deploys automatically once CI
+passes for the merge commit (the VM polls every 2 minutes and waits
+for the `All CI checks` aggregate check; see `deploy/auto-deploy.sh`).
 The manual path below is for self-hosting, recovery, or pinned
 deploys — back up first.
 
@@ -85,6 +90,53 @@ docker compose -f deploy/docker-compose.prod.yml \
 
 Migrations run automatically via the `migrate` service. Take a
 backup first (below).
+
+## CI-gated deploy and rollback (hosted alpha)
+
+`deploy/auto-deploy.sh` is the deploy gate, because the VM polls
+`main` rather than GitHub pushing to it:
+
+- The target commit must have a completed, successful
+  `All CI checks` check run (the aggregate job in
+  `.github/workflows/ci.yml`, which needs every other CI job) and no
+  failed or cancelled check runs, verified against the GitHub API.
+  Pending CI waits for the next 2-minute poll; failed CI never
+  deploys; an unreachable API fails closed (nothing deploys).
+- Every healthy deploy records `<sha> <date>` in
+  `deploy/.deployed-commit` on the VM. A deploy that never becomes
+  healthy is not retried in a loop.
+- One-command rollback, on the VM:
+
+  ```sh
+  deploy/rollback.sh --status          # HEAD, pin, last healthy commit
+  deploy/rollback.sh <known-good-sha>  # pin production to that commit
+  deploy/rollback.sh --unpin           # resume tracking main (CI-gated)
+  ```
+
+  The pin (`deploy/.deploy-pin`) stops the timer redeploying `main`
+  over the rollback. Rollback moves code only; migrations are
+  forward-only and must stay backward compatible with the previous
+  release.
+- Emergency override, only if GitHub's API is down and the commit is
+  known-good: `PAGR_DEPLOY_SKIP_CI_CHECK=1 deploy/auto-deploy.sh`.
+
+Branch protection on `main` (a GitHub setting, not in this repo):
+require a pull request and require the `All CI checks` status check
+before merging. With `gh` authenticated as a repo admin:
+
+```sh
+gh api -X PUT repos/Aboyisalive/Pagr/branches/main/protection \
+  -H 'Accept: application/vnd.github+json' \
+  -f 'required_status_checks[strict]=true' \
+  -f 'required_status_checks[contexts][]=All CI checks' \
+  -F 'enforce_admins=false' \
+  -F 'required_pull_request_reviews[required_approving_review_count]=0' \
+  -F 'restrictions=null'
+```
+
+(One required check, the aggregate, so renaming a CI job cannot
+silently un-gate `main`. `enforce_admins=false` keeps an emergency
+admin merge possible; the deploy gate still applies either way.)
 
 ## Backup and restore
 
@@ -145,6 +197,10 @@ does not test blob-file restore — that path is the tar in
 
 - Logs: `docker compose -f deploy/docker-compose.prod.yml logs -f api worker caddy`
   (structured JSON; secrets are scrubbed by the API logger).
+  Container logs rotate (`json-file`, 10 MiB × 3 files per service
+  in both compose files), and the prod stack caps each service's
+  memory/CPU (`mem_limit`/`cpus` sized for a 2 vCPU / 8 GiB host;
+  see the comment in `deploy/docker-compose.prod.yml`).
 - Readiness (`/readyz`): 200 only when every configured dependency
   answers, each within 2s — Postgres (required; unconfigured means
   not-ready), the sidecar, and the blob store. Unconfigured
@@ -160,7 +216,14 @@ does not test blob-file restore — that path is the tar in
   multiple API replicas would need a shared limiter — not supported
   yet; run one API + one worker. Expect the limiter to be the
   first ceiling you hit in any load test (see
-  `docs/PERFORMANCE.md`).
+  `docs/PERFORMANCE.md`). The client IP these limits key on is the
+  peer IP unless that peer is a trusted proxy
+  (`PAGR_TRUSTED_PROXIES`: comma-separated CIDRs/bare IPs, empty =
+  trust nobody): a trusted peer's `X-Forwarded-For` is walked
+  right-to-left past trusted hops to the first untrusted entry.
+  The prod compose default trusts the private ranges because the
+  API is reachable only via Caddy on the internal network;
+  override it in `deploy/.env.prod` if your proxy chain differs.
 - Timeouts: requests default to 30s; the chat streaming route and
   output-generation enqueue get 10 minutes (a long model answer is
   not killed at the default deadline, and a client disconnect

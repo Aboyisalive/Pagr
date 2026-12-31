@@ -45,6 +45,7 @@ import {
 import { DEFAULT_LIST_LIMIT } from "@/lib/api/client";
 import type { Highlight } from "@/lib/api/highlights";
 import { listSources, sourcesQueryKey } from "@/lib/api/sources";
+import { SHOW_CAPTURE_SOON_BUTTONS } from "@/lib/featureFlags";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
 
@@ -245,7 +246,6 @@ export function WorkspacePage() {
     setTab("notes");
   }
 
-
   const panelClass = (value: Tab) =>
     cn(
       "glass app-panel min-h-0 min-w-0 flex-1 flex-col p-3 lg:flex",
@@ -372,7 +372,11 @@ export function WorkspacePage() {
                 <div className="flex items-center gap-1 pb-2">
                   <div
                     role="tablist"
-                    aria-label={t("workspace.sources") + " / " + t("workspace.notebookSettings")}
+                    aria-label={
+                      t("workspace.sources") +
+                      " / " +
+                      t("workspace.notebookSettings")
+                    }
                     className="glass flex min-w-0 flex-wrap rounded-3xl p-1"
                   >
                     {(
@@ -565,27 +569,31 @@ export function WorkspacePage() {
             aria-label={t("workspace.addSources")}
             className="mt-3 flex shrink-0 items-center gap-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
           >
-            {(
-              [
-                [Camera, t("notebooks.camera"), t("notebooks.cameraSoon")],
-                [Mic, t("notebooks.microphone"), t("notebooks.micSoon")],
-              ] as const
-            ).map(([Icon, label, message]) => (
-              <button
-                key={label}
-                type="button"
-                aria-label={`${label} — ${t("notebooks.comingSoon")}`}
-                onClick={() =>
-                  setSoonMessage(soonMessage === message ? undefined : message)
-                }
-                className="relative flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Icon aria-hidden="true" className="size-5" />
-                <span className="absolute -right-0.5 -top-0.5 rounded-full bg-primary px-1.5 py-px text-[9px] font-bold uppercase text-primary-foreground">
-                  {t("notebooks.comingSoon")}
-                </span>
-              </button>
-            ))}
+            {SHOW_CAPTURE_SOON_BUTTONS
+              ? (
+                  [
+                    [Camera, t("notebooks.camera"), t("notebooks.cameraSoon")],
+                    [Mic, t("notebooks.microphone"), t("notebooks.micSoon")],
+                  ] as const
+                ).map(([Icon, label, message]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-label={`${label} — ${t("notebooks.comingSoon")}`}
+                    onClick={() =>
+                      setSoonMessage(
+                        soonMessage === message ? undefined : message,
+                      )
+                    }
+                    className="relative flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Icon aria-hidden="true" className="size-5" />
+                    <span className="absolute -right-0.5 -top-0.5 rounded-full bg-primary px-1.5 py-px text-[9px] font-bold uppercase text-primary-foreground">
+                      {t("notebooks.comingSoon")}
+                    </span>
+                  </button>
+                ))
+              : null}
             <button
               type="button"
               aria-label={t("workspace.createNote")}

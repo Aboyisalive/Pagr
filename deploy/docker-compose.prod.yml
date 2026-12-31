@@ -10,6 +10,13 @@
 # internal network. See docs/DEPLOY.md (backup/restore, upgrades).
 name: pagr-prod
 
+# Bounded container logs for every service (10 MiB x 3 files each).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-backend-environment: &backend-environment
   PAGR_ENV: prod
   PAGR_HTTP_ADDR: ":8080"
@@ -28,11 +35,23 @@ x-backend-environment: &backend-environment
   PAGR_RETRIEVAL_MIN_SCORE: "${PAGR_RETRIEVAL_MIN_SCORE:-0.02}"
   PAGR_WEB_CROSS_REFERENCE: "${PAGR_WEB_CROSS_REFERENCE:-true}"
   PAGR_LOG_LEVEL: "${PAGR_LOG_LEVEL:-info}"
+  # The api is only reachable via Caddy on the internal network, so
+  # private-range peers are the trusted proxies whose
+  # X-Forwarded-For identifies the real client for rate limiting.
+  PAGR_TRUSTED_PROXIES: "${PAGR_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7}"
 
+# Per-service mem_limit/cpus below are sized for the 2 vCPU / 8 GiB
+# boxd VM: memory caps total 7424 MiB (~7.25 GiB) across postgres
+# (2 GiB headroom), api, worker, sidecar, converter, caddy and
+# migrate, leaving the rest of the 8 GiB for the OS/page cache. CPU
+# caps are ceilings (4.0 summed), not reservations.
 services:
   postgres:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
+    logging: *logging
+    mem_limit: 2g
+    cpus: "1.0"
     environment:
       POSTGRES_USER: "${POSTGRES_USER:-pagr}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
@@ -53,6 +72,9 @@ services:
     # run as pagr and must write uploads. Chown, then migrate.
     user: "0:0"
     entrypoint: ["sh", "-c", "mkdir -p /data/blobs && chown -R pagr:pagr /data/blobs && exec /usr/local/bin/pagr migrate"]
+    logging: *logging
+    mem_limit: 256m
+    cpus: "0.25"
     volumes:
       - blob-data:/data/blobs
     environment: *backend-environment
@@ -66,6 +88,9 @@ services:
       context: ../backend
     command: ["serve"]
     restart: unless-stopped
+    logging: *logging
+    mem_limit: 512m
+    cpus: "0.5"
     environment: *backend-environment
     depends_on:
       migrate:
@@ -86,6 +111,9 @@ services:
       context: ../backend
     command: ["worker"]
     restart: unless-stopped
+    logging: *logging
+    mem_limit: 768m
+    cpus: "0.5"
     environment: *backend-environment
     depends_on:
       migrate:
@@ -99,7 +127,9 @@ services:
     build:
       context: ../sidecar
     restart: unless-stopped
-    mem_limit: 3g
+    logging: *logging
+    mem_limit: 2g
+    cpus: "1.0"
     pids_limit: 512
     environment:
       PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:?set PAGR_SIDECAR_SECRET}"
@@ -122,7 +152,9 @@ services:
     build:
       context: ../sidecar
     restart: unless-stopped
-    mem_limit: 2g
+    logging: *logging
+    mem_limit: 1536m
+    cpus: "0.5"
     pids_limit: 512
     # Bubblewrap needs unprivileged user namespaces; Docker's default
     # seccomp profile blocks them. Only this isolated service (no
@@ -150,6 +182,9 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.caddy
     restart: unless-stopped
+    logging: *logging
+    mem_limit: 256m
+    cpus: "0.25"
     environment:
       PAGR_DOMAIN: "${PAGR_DOMAIN:?set PAGR_DOMAIN}"
     ports:

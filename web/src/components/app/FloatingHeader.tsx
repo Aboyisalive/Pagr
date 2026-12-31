@@ -21,6 +21,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { meQueryKey, signOut } from "@/lib/api/auth";
 import type { User } from "@/lib/api/client";
+import { SHOW_PREMIUM_SOON } from "@/lib/featureFlags";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
 
@@ -350,7 +351,9 @@ export function FloatingHeader({
                 <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-foreground">
                   {t("shell2.planFree")}
                 </span>
-                <span className="text-xs">{t("shell2.premiumSoon")}</span>
+                {SHOW_PREMIUM_SOON ? (
+                  <span className="text-xs">{t("shell2.premiumSoon")}</span>
+                ) : null}
               </div>
               <div
                 className="mx-3 my-1.5 border-t border-border"
