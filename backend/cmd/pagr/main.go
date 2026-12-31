@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Command pagr is the single Pagr binary with serve, worker, and migrate
-// modes: config loading, goose + River migrations, the httpapi server
-// (health/readyz, auth, notebooks, sources, provider connections), and
-// the River worker (ingest + summarize + generation jobs).
+// Command pagr is the single Pagr binary with serve, worker, migrate,
+// and migrate-blobs modes: config loading, goose + River migrations,
+// the httpapi server (health/readyz, auth, notebooks, sources,
+// provider connections), and the River worker (ingest + summarize +
+// generation jobs).
 package main
 
 import (
@@ -41,9 +42,17 @@ func main() {
 		os.Exit(2)
 	}
 
+	dryRun := false
 	switch args[0] {
 	case "serve", "worker", "migrate":
 		if len(args) != 1 {
+			usage(os.Stderr)
+			os.Exit(2)
+		}
+	case "migrate-blobs":
+		if len(args) == 2 && args[1] == "--dry-run" {
+			dryRun = true
+		} else if len(args) != 1 {
 			usage(os.Stderr)
 			os.Exit(2)
 		}
@@ -71,6 +80,9 @@ func main() {
 	if cfg.SidecarSecret != "" {
 		loggerSecrets = append(loggerSecrets, cfg.SidecarSecret)
 	}
+	if cfg.SupabaseServiceKey != "" {
+		loggerSecrets = append(loggerSecrets, cfg.SupabaseServiceKey)
+	}
 	logger := providers.NewScrubbingLogger(
 		slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogSlogLevel()}),
 		loggerSecrets...,
@@ -85,6 +97,8 @@ func main() {
 		runErr = worker(cfg, logger)
 	case "migrate":
 		runErr = migrate(cfg, logger)
+	case "migrate-blobs":
+		runErr = migrateBlobs(cfg, dryRun)
 	}
 	if runErr != nil {
 		logger.Error("command failed", "mode", args[0], "error", runErr)
@@ -93,7 +107,20 @@ func main() {
 }
 
 func usage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: pagr <serve|worker|migrate>")
+	_, _ = fmt.Fprintln(w, "Usage: pagr <serve|worker|migrate|migrate-blobs [--dry-run]>")
+}
+
+// openBlobStore builds the configured blob store. Unknown drivers
+// (config validation already rejects them) are rejected here too.
+func openBlobStore(cfg *config.Config) (blobstore.BlobStore, error) {
+	switch cfg.BlobDriver {
+	case config.BlobDriverLocal:
+		return blobstore.NewLocal(cfg.BlobPath)
+	case config.BlobDriverSupabase:
+		return blobstore.NewSupabase(cfg.SupabaseURL, cfg.SupabaseServiceKey, cfg.SupabaseBucket)
+	default:
+		return nil, fmt.Errorf("blobstore: driver %q not implemented", cfg.BlobDriver)
+	}
 }
 
 func serve(cfg *config.Config, logger *slog.Logger) error {
@@ -120,13 +147,10 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 	}
 
 	var blobs blobstore.BlobStore
-	if cfg.BlobDriver == config.BlobDriverLocal {
-		local, err := blobstore.NewLocal(cfg.BlobPath)
-		if err != nil {
-			logger.Warn("blob store root unavailable", "path", cfg.BlobPath, "error", err)
-		} else {
-			blobs = local
-		}
+	if store, err := openBlobStore(cfg); err != nil {
+		logger.Warn("blob store unavailable", "driver", cfg.BlobDriver, "path", cfg.BlobPath, "error", err)
+	} else {
+		blobs = store
 	}
 	var enqueuer *ingest.Client
 	if pool != nil {
@@ -288,7 +312,7 @@ func worker(cfg *config.Config, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 	queries := db.New(pool)
-	blobs, err := blobstore.NewLocal(cfg.BlobPath)
+	blobs, err := openBlobStore(cfg)
 	if err != nil {
 		return fmt.Errorf("blob store: %w", err)
 	}
@@ -321,6 +345,52 @@ func worker(cfg *config.Config, logger *slog.Logger) error {
 	}
 	logger.Info("worker starting", "sidecar", cfg.SidecarURL)
 	return ingest.RunWorkers(ctx, pool, svc, gen, logger)
+}
+
+// migrateBlobs copies local blobs to Supabase Storage. It builds both
+// stores directly from config regardless of PAGR_BLOB_DRIVER: cutover
+// runs it while the driver is still local. A dry run creates nothing;
+// if the bucket is not reachable the dry run lists every local blob as
+// would-copy. A real run ensures the (private) bucket first.
+func migrateBlobs(cfg *config.Config, dryRun bool) error {
+	if cfg.SupabaseURL == "" {
+		return fmt.Errorf("PAGR_SUPABASE_URL: required for migrate-blobs")
+	}
+	if cfg.SupabaseServiceKey == "" {
+		return fmt.Errorf("PAGR_SUPABASE_SERVICE_KEY: required for migrate-blobs")
+	}
+	if cfg.SupabaseBucket == "" {
+		return fmt.Errorf("PAGR_SUPABASE_BUCKET: required for migrate-blobs")
+	}
+	ctx := context.Background()
+	local, err := blobstore.NewLocal(cfg.BlobPath)
+	if err != nil {
+		return fmt.Errorf("blob store: %w", err)
+	}
+	dstStore, err := blobstore.NewSupabase(cfg.SupabaseURL, cfg.SupabaseServiceKey, cfg.SupabaseBucket)
+	if err != nil {
+		return fmt.Errorf("supabase blob store: %w", err)
+	}
+	var dst blobstore.BlobStore = dstStore
+	if dryRun {
+		if err := dstStore.Ping(ctx); err != nil {
+			fmt.Printf("migrate-blobs: bucket %q not reachable/missing (%v); dry-run will list all local blobs as would-copy and create nothing\n", cfg.SupabaseBucket, err)
+			dst = nil
+		}
+	} else {
+		if err := dstStore.EnsureBucket(ctx); err != nil {
+			return fmt.Errorf("ensure bucket: %w", err)
+		}
+	}
+	logf := func(format string, args ...any) {
+		fmt.Printf(format+"\n", args...)
+	}
+	report, err := blobstore.MigrateLocalTo(ctx, local, dst, dryRun, logf)
+	fmt.Printf("summary: total=%d copied=%d skipped=%d would_copy=%d\n", report.Total, report.Copied, report.Skipped, report.WouldCopy)
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
 func migrate(cfg *config.Config, logger *slog.Logger) error {

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -39,18 +40,10 @@ func NewLocal(root string) (*Local, error) {
 // resolve maps a key to an absolute path inside the store root, rejecting
 // keys that are empty, absolute, or escape the root.
 func (l *Local) resolve(key string) (string, error) {
-	if key == "" || strings.ContainsRune(key, 0) || strings.ContainsRune(key, '\\') {
-		return "", fmt.Errorf("%w: %q", ErrInvalidKey, key)
+	if err := validateKey(key); err != nil {
+		return "", err
 	}
 	cleaned := filepath.Clean(key)
-	if cleaned == "." || filepath.IsAbs(cleaned) {
-		return "", fmt.Errorf("%w: %q", ErrInvalidKey, key)
-	}
-	for _, segment := range strings.Split(cleaned, string(filepath.Separator)) {
-		if segment == ".." {
-			return "", fmt.Errorf("%w: %q", ErrInvalidKey, key)
-		}
-	}
 	full := filepath.Join(l.root, cleaned)
 	rel, err := filepath.Rel(l.root, full)
 	if err != nil || rel == "." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || rel == ".." {
@@ -141,6 +134,63 @@ func (l *Local) Ping(ctx context.Context) error {
 		return fmt.Errorf("blobstore: root %q is not a directory", l.root)
 	}
 	return nil
+}
+
+// Exists implements BlobStore.
+func (l *Local) Exists(ctx context.Context, key string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	path, err := l.resolve(key)
+	if err != nil {
+		return false, err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("blobstore: stat %q: %w", key, err)
+	}
+	return !info.IsDir(), nil
+}
+
+// Keys returns the sorted slash-separated relative keys of every regular
+// file under the store root, skipping ".tmp-*" temp files left by an
+// interrupted Put. It is used by the local -> Supabase migration.
+func (l *Local) Keys(ctx context.Context) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	keys := []string{}
+	err := filepath.WalkDir(l.root, func(p string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		if strings.HasPrefix(entry.Name(), ".tmp-") {
+			return nil
+		}
+		rel, err := filepath.Rel(l.root, p)
+		if err != nil {
+			return fmt.Errorf("blobstore: keys: %w", err)
+		}
+		keys = append(keys, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("blobstore: keys: %w", err)
+	}
+	sort.Strings(keys)
+	return keys, nil
 }
 
 // Delete implements BlobStore. A missing blob is not an error.

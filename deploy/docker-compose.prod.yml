@@ -38,8 +38,11 @@ x-backend-environment: &backend-environment
   # The api probes the converter's /healthz in /readyz (the sidecar
   # also uses this for conversion); harmless for migrate/worker.
   PAGR_CONVERTER_URL: http://converter:8001
-  PAGR_BLOB_DRIVER: local
+  PAGR_BLOB_DRIVER: "${PAGR_BLOB_DRIVER:-local}"
   PAGR_BLOB_PATH: /data/blobs
+  PAGR_SUPABASE_URL: "${PAGR_SUPABASE_URL:-}"
+  PAGR_SUPABASE_SERVICE_KEY: "${PAGR_SUPABASE_SERVICE_KEY:-}"
+  PAGR_SUPABASE_BUCKET: "${PAGR_SUPABASE_BUCKET:-pagr-blobs}"
   PAGR_MAX_PDF_MB: "${PAGR_MAX_PDF_MB:-25}"
   PAGR_OPENROUTER_CALLBACK_URL: "https://${PAGR_DOMAIN}/settings/connections/openrouter"
   PAGR_CHATGPT_CALLBACK_URL: "https://${PAGR_DOMAIN}/settings/connections/chatgpt"
