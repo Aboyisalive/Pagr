@@ -175,7 +175,7 @@ pip install -e '.[dev]'
 PAGR_SIDECAR_SECRET=dev-secret uvicorn app.main:app --port 8000
 
 # web (proxies /api to the backend)
-cd web && npm ci && npm run dev   # http://localhost:5173
+cd web && ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci && npm run dev   # http://localhost:5173
 ```
 
 `pagr serve` does not run migrations: `/healthz` always answers
