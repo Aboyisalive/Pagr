@@ -5,9 +5,11 @@ import {
   retrieveForDevice,
   saveClientMessage,
   saveClientOutput,
+  saveClientStudyOutput,
   saveClientSummary,
 } from "@/lib/api/clientGeneration";
 import type { MarkdownOutputKind, NotebookOutput } from "@/lib/api/outputs";
+import type { ClientStudyItem } from "@/lib/api/study";
 import type { TextAnchor } from "@/lib/highlight/match";
 import type { LocalEndpointConfig } from "@/store/ui";
 
@@ -49,9 +51,7 @@ async function streamLocalEndpoint(
     method: "POST",
     headers: {
       "content-type": "application/json",
-      ...(config.apiKey
-        ? { authorization: `Bearer ${config.apiKey}` }
-        : {}),
+      ...(config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}),
     },
     body: JSON.stringify({
       model: config.model,
@@ -347,4 +347,163 @@ export async function summariseSourceOnDevice(input: {
     model: browserEngineModel(input.engine),
   });
   return { summary, keyTopics, mocked };
+}
+
+/**
+ * On-device structured generation (Stage 2A): smaller item caps
+ * than the server (10 flashcards, 5 quiz questions), JSON-only
+ * prompt, client-side schema check mirroring the server validator,
+ * one repair retry, then a clear failure. The server re-validates
+ * on save either way; invalid items are never saved.
+ */
+export const ON_DEVICE_STUDY_CAPS = { flashcards: 10, quiz: 5 } as const;
+
+export function parseStudyReply(
+  kind: "flashcards" | "quiz",
+  text: string,
+  validCitationNs: Set<number>,
+): ClientStudyItem[] {
+  const jsonMatch = /\{[\s\S]*\}/.exec(text);
+  if (!jsonMatch) throw new Error("Model did not return JSON");
+  const parsed = JSON.parse(jsonMatch[0]) as { items?: unknown };
+  if (!Array.isArray(parsed.items)) throw new Error("JSON has no items");
+  const cap = ON_DEVICE_STUDY_CAPS[kind];
+  if (parsed.items.length === 0 || parsed.items.length > cap) {
+    throw new Error(`Expected 1-${cap} items, got ${parsed.items.length}`);
+  }
+  const seen = new Set<string>();
+  return parsed.items.map((raw, index) => {
+    const item = raw as Record<string, unknown>;
+    const prompt = typeof item.prompt === "string" ? item.prompt.trim() : "";
+    const answer = typeof item.answer === "string" ? item.answer.trim() : "";
+    const explanation =
+      typeof item.explanation === "string" ? item.explanation.trim() : "";
+    const citations = Array.isArray(item.citations)
+      ? item.citations.filter(
+          (n): n is number => typeof n === "number" && validCitationNs.has(n),
+        )
+      : [];
+    if (!prompt || seen.has(prompt.toLowerCase())) {
+      throw new Error(`Item ${index + 1} has an empty or repeated prompt`);
+    }
+    seen.add(prompt.toLowerCase());
+    if (citations.length === 0) {
+      throw new Error(`Item ${index + 1} cites no source`);
+    }
+    if (kind === "flashcards") {
+      if (!answer) throw new Error(`Flashcard ${index + 1} has no answer`);
+      return {
+        type: "flashcard",
+        prompt,
+        answer,
+        citation_ns: [...new Set(citations)],
+      };
+    }
+    if (item.type === "multiple_choice") {
+      const choices = Array.isArray(item.choices)
+        ? item.choices.filter(
+            (c): c is string => typeof c === "string" && c.trim() !== "",
+          )
+        : [];
+      const correct = item.correct_index;
+      if (
+        choices.length < 3 ||
+        choices.length > 5 ||
+        typeof correct !== "number" ||
+        correct < 0 ||
+        correct >= choices.length ||
+        !explanation
+      ) {
+        throw new Error(`Question ${index + 1} is not a valid multiple choice`);
+      }
+      return {
+        type: "multiple_choice",
+        prompt,
+        choices,
+        correct_index: correct,
+        explanation,
+        citation_ns: [...new Set(citations)],
+      };
+    }
+    if (!answer || !explanation) {
+      throw new Error(`Question ${index + 1} needs an answer and explanation`);
+    }
+    return {
+      type: "short_answer",
+      prompt,
+      answer,
+      explanation,
+      citation_ns: [...new Set(citations)],
+    };
+  });
+}
+
+export async function generateStudyOnDevice(input: {
+  engine: BrowserEngine;
+  notebookId: string;
+  kind: "flashcards" | "quiz";
+  title: string;
+  language?: string;
+  focus?: string;
+  sourceIds: string[];
+  signal: AbortSignal;
+  onToken: (body: string) => void;
+  onLoadProgress?: (progress: LoadProgress) => void;
+}): Promise<{ output: NotebookOutput; mocked: boolean }> {
+  const context = await fetchGenerationContext({
+    notebookId: input.notebookId,
+    sourceIds: input.sourceIds,
+    maxTokens: 1800,
+  });
+  const cap = ON_DEVICE_STUDY_CAPS[input.kind];
+  const instruction =
+    input.kind === "flashcards"
+      ? `Write exactly ${cap} flashcards as ONLY a JSON object: {"items":[{"type":"flashcard","prompt":"question or term","answer":"short answer","citations":[1]}]}. Every card cites the [n] source numbers it comes from. No Markdown, no code fence.`
+      : `Write exactly ${cap} quiz questions as ONLY a JSON object: {"items":[{"type":"multiple_choice","prompt":"question","choices":["a","b","c","d"],"correct_index":0,"explanation":"why","citations":[1]},{"type":"short_answer","prompt":"question","answer":"expected answer","explanation":"why","citations":[1]}]}. Every question cites the [n] source numbers it comes from. No Markdown, no code fence.`;
+  const validNs = new Set(context.citations.items.map((c) => c.n));
+  const run = async (extra: string) => {
+    const messages = buildGenerationMessages({
+      instruction:
+        instruction + (input.focus ? ` Focus: ${input.focus}` : "") + extra,
+      sections: context.sections.map((s) => ({
+        n: s.n,
+        sourceTitle: s.source_title,
+        text: s.text,
+      })),
+      language: input.language,
+    });
+    let streamed = "";
+    const body = await streamBrowser(input.engine, messages, {
+      maxTokens: 1200,
+      signal: input.signal,
+      onLoadProgress: input.onLoadProgress,
+      onToken: (text) => {
+        streamed += text;
+        input.onToken(stripThink(streamed));
+      },
+    });
+    return parseStudyReply(input.kind, body, validNs);
+  };
+  let items: ClientStudyItem[];
+  try {
+    items = await run("");
+  } catch (err) {
+    if (input.signal.aborted) throw err;
+    // One repair retry, mirroring the server path.
+    items = await run(
+      ` Your previous output failed validation (${err instanceof Error ? err.message : "invalid"}). Return corrected JSON only.`,
+    );
+  }
+  const citedNs = new Set(items.flatMap((item) => item.citation_ns));
+  return saveClientStudyOutput({
+    notebookId: input.notebookId,
+    kind: input.kind,
+    title: input.title,
+    language: input.language,
+    focus: input.focus,
+    citations: context.citations.items.filter((c) => citedNs.has(c.n)),
+    studyItems: items,
+    sourceIds: input.sourceIds,
+    model: browserEngineModel(input.engine),
+  });
 }

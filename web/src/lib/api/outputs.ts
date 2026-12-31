@@ -118,6 +118,9 @@ export async function generateOutput(input: {
   focus?: string;
   sourceIds: string[];
   usable: { connection: ProviderConnection; model: string };
+  /** Flashcards/quiz only (Stage 2). */
+  itemCount?: number;
+  difficulty?: "easy" | "medium" | "hard";
 }): Promise<NotebookOutput> {
   const saved = unwrap(
     await api.POST("/api/v1/notebooks/{id}/outputs", {
@@ -128,6 +131,8 @@ export async function generateOutput(input: {
         ...(input.language ? { language: input.language } : {}),
         ...(input.focus ? { focus: input.focus } : {}),
         source_ids: input.sourceIds,
+        ...(input.itemCount ? { item_count: input.itemCount } : {}),
+        ...(input.difficulty ? { difficulty: input.difficulty } : {}),
         connection_id: input.usable.connection.id,
         model: input.usable.model,
       },
@@ -150,9 +155,7 @@ export async function regenerateOutput(
           ? { connection_id: usable.connection.id, model: usable.model }
           : {}),
         ...(overrides?.language ? { language: overrides.language } : {}),
-        ...(overrides?.focus !== undefined
-          ? { focus: overrides.focus }
-          : {}),
+        ...(overrides?.focus !== undefined ? { focus: overrides.focus } : {}),
       },
     }),
   );

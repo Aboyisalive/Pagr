@@ -7,6 +7,7 @@ import {
   Copy,
   FileText,
   GraduationCap,
+  Layers,
   Loader2,
   Newspaper,
   NotebookPen,
@@ -21,9 +22,16 @@ import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { generateOutputOnDevice } from "@/features/ondevice/generate";
+import {
+  generateOutputOnDevice,
+  generateStudyOnDevice,
+  ON_DEVICE_STUDY_CAPS,
+} from "@/features/ondevice/generate";
 import { useModelPaths } from "@/features/ondevice/useModelPath";
+import { FlashcardDeck } from "@/features/workspace/FlashcardDeck";
 import { ModelPicker } from "@/features/workspace/ModelPicker";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
+import { appConfigQueryKey, fetchAppConfig } from "@/lib/api/config";
 import type { Citation } from "@/lib/api/chat";
 import type { ProviderConnection } from "@/lib/api/connections";
 import {
@@ -35,6 +43,7 @@ import {
   retryOutput,
   type MarkdownOutputKind,
   type NotebookOutput,
+  type OutputKind,
 } from "@/lib/api/outputs";
 import { languageCode, languageName } from "@/lib/languages";
 import { cn } from "@/lib/utils";
@@ -225,8 +234,14 @@ export function OutputsPanel({
   const ids = useId();
   const [openId, setOpenId] = useState<string | undefined>();
   const [generatingKind, setGeneratingKind] = useState<
-    MarkdownOutputKind | undefined
+    OutputKind | undefined
   >();
+  const [flashcardCount, setFlashcardCount] = useState("20");
+  const appConfig = useQuery({
+    queryKey: appConfigQueryKey,
+    queryFn: fetchAppConfig,
+  });
+  const studyEnabled = appConfig.data?.study_generation === true;
   const [streamingText, setStreamingText] = useState("");
   const [actionError, setActionError] = useState<string | undefined>();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -292,6 +307,58 @@ export function OutputsPanel({
             focus: focus.trim() || undefined,
             sourceIds: enabledSourceIds,
             usable: usable as { connection: ProviderConnection; model: string },
+          });
+      await invalidate();
+      setOpenId(output.id);
+    } catch {
+      if (!controller.signal.aborted) {
+        setActionError(t("workspace.outputGenerateFailed"));
+      }
+    } finally {
+      setGeneratingKind(undefined);
+      setStreamingText("");
+      abortRef.current = undefined;
+    }
+  }
+
+  async function generateStudy(kind: "flashcards") {
+    if (!active || generatingKind) return;
+    setActionError(undefined);
+    setGeneratingKind(kind);
+    setStreamingText("");
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const title = t("workspace.outputTitle", {
+      kind: t("workspace.outputKindFlashcards"),
+      date: new Date().toLocaleDateString([], {
+        month: "short",
+        day: "numeric",
+      }),
+    });
+    try {
+      const output = browserEngine
+        ? (
+            await generateStudyOnDevice({
+              engine: browserEngine,
+              notebookId,
+              kind,
+              title,
+              language: outputLanguage,
+              focus: focus.trim() || undefined,
+              sourceIds: enabledSourceIds,
+              signal: controller.signal,
+              onToken: setStreamingText,
+            })
+          ).output
+        : await generateOutput({
+            notebookId,
+            kind,
+            title,
+            language: outputLanguage,
+            focus: focus.trim() || undefined,
+            sourceIds: enabledSourceIds,
+            usable: usable as { connection: ProviderConnection; model: string },
+            itemCount: Number(flashcardCount),
           });
       await invalidate();
       setOpenId(output.id);
@@ -378,9 +445,15 @@ export function OutputsPanel({
               {openOutput.title}
             </h2>
             <p className="text-[11px] text-muted-foreground">
-              {kindMeta ? t(kindMeta.labelKey) : openOutput.kind} ·{" "}
-              {t("workspace.outputVersion", { version: openOutput.version })} ·{" "}
-              {languageName(openOutput.language)} ·{" "}
+              {kindMeta
+                ? t(kindMeta.labelKey)
+                : openOutput.kind === "flashcards"
+                  ? t("workspace.outputKindFlashcards")
+                  : openOutput.kind === "quiz"
+                    ? t("workspace.outputKindQuiz")
+                    : openOutput.kind}{" "}
+              · {t("workspace.outputVersion", { version: openOutput.version })}{" "}
+              · {languageName(openOutput.language)} ·{" "}
               {t("workspace.outputSources", {
                 count: openOutput.source_ids.length,
               })}
@@ -463,6 +536,16 @@ export function OutputsPanel({
                 </Link>
               </p>
             </div>
+          ) : openOutput.kind === "flashcards" ? (
+            <FlashcardDeck
+              outputId={openOutput.id}
+              title={openOutput.title}
+              onOpenCitation={onOpenCitation}
+            />
+          ) : openOutput.kind === "quiz" ? (
+            <p className="text-sm text-muted-foreground">
+              {t("workspace.quizPreview", { count: openOutput.item_count })}
+            </p>
           ) : (
             <div className="space-y-3 text-[15px] leading-relaxed">
               {renderMarkdown(openOutput, onOpenCitation, (n, title) =>
@@ -506,7 +589,9 @@ export function OutputsPanel({
               {t("workspace.regenerateOutput")}
             </Button>
           ) : null}
-          {openOutput.status === "ready" ? (
+          {openOutput.status === "ready" &&
+          openOutput.kind !== "flashcards" &&
+          openOutput.kind !== "quiz" ? (
             <>
               <Button
                 type="button"
@@ -656,6 +741,73 @@ export function OutputsPanel({
             </div>
           );
         })}
+        {studyEnabled ? (
+          <div className="glass app-panel flex min-w-0 flex-col p-3">
+            <Layers
+              aria-hidden="true"
+              className="size-5 shrink-0 text-muted-foreground"
+            />
+            <h3 className="mt-1.5 text-sm font-semibold">
+              {t("workspace.outputKindFlashcards")}
+            </h3>
+            <p className="mt-0.5 line-clamp-2 flex-1 text-xs leading-relaxed text-muted-foreground">
+              {t("workspace.outputKindFlashcardsBody")}
+            </p>
+            {browserEngine ? (
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {t("workspace.studyOnDeviceCap", {
+                  count: ON_DEVICE_STUDY_CAPS.flashcards,
+                })}
+              </p>
+            ) : (
+              <div className="mt-2">
+                <DropdownSelect
+                  label={t("workspace.studyCardCount")}
+                  value={flashcardCount}
+                  options={["10", "20", "30", "50"].map((value) => ({
+                    value,
+                    label: value,
+                  }))}
+                  onChange={setFlashcardCount}
+                />
+              </div>
+            )}
+            {generatingKind === "flashcards" && browserEngine ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="mt-2.5 self-start"
+                aria-label={t("workspace.stop")}
+                onClick={() => abortRef.current?.abort()}
+              >
+                <Square aria-hidden="true" />
+                {t("workspace.generating")}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                className="mt-2.5 self-start"
+                disabled={!canGenerate || Boolean(generatingKind)}
+                aria-busy={generatingKind === "flashcards"}
+                aria-label={t("workspace.generateOutput", {
+                  kind: t("workspace.outputKindFlashcards"),
+                })}
+                onClick={() => void generateStudy("flashcards")}
+              >
+                {generatingKind === "flashcards" ? (
+                  <Loader2 aria-hidden="true" className="animate-spin" />
+                ) : (
+                  <Sparkles aria-hidden="true" />
+                )}
+                {generatingKind === "flashcards"
+                  ? t("workspace.outputQueueing")
+                  : t("workspace.generate")}
+              </Button>
+            )}
+          </div>
+        ) : null}
       </div>
 
       {generatingKind && browserEngine ? (
@@ -718,7 +870,9 @@ export function OutputsPanel({
           <ul className="space-y-2 pb-2">
             {outputs.data.map((output) => {
               const kindMeta = KINDS.find((k) => k.kind === output.kind);
-              const Icon = kindMeta?.icon ?? FileText;
+              const Icon =
+                kindMeta?.icon ??
+                (output.kind === "flashcards" ? Layers : FileText);
               return (
                 <li key={output.id}>
                   <button
@@ -745,15 +899,30 @@ export function OutputsPanel({
                       </span>
                     </span>
                     <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">
-                      {output.status === "ready"
-                        ? output.payload.body.replace(/[#*]/g, "")
-                        : output.status === "failed"
-                          ? (output.error ?? t("workspace.outputFailedBody"))
-                          : t("workspace.outputRunningBody")}
+                      {output.status === "ready" && output.kind === "flashcards"
+                        ? t("workspace.flashcardsPreview", {
+                            count: output.item_count,
+                          })
+                        : output.status === "ready" && output.kind === "quiz"
+                          ? t("workspace.quizPreview", {
+                              count: output.item_count,
+                            })
+                          : output.status === "ready"
+                            ? output.payload.body.replace(/[#*]/g, "")
+                            : output.status === "failed"
+                              ? (output.error ??
+                                t("workspace.outputFailedBody"))
+                              : t("workspace.outputRunningBody")}
                     </span>
                     <span className="mt-1.5 block text-[11px] text-muted-foreground">
-                      {kindMeta ? t(kindMeta.labelKey) : output.kind} ·{" "}
-                      {languageName(output.language)} ·{" "}
+                      {kindMeta
+                        ? t(kindMeta.labelKey)
+                        : output.kind === "flashcards"
+                          ? t("workspace.outputKindFlashcards")
+                          : output.kind === "quiz"
+                            ? t("workspace.outputKindQuiz")
+                            : output.kind}{" "}
+                      · {languageName(output.language)} ·{" "}
                       {new Date(output.created_at).toLocaleDateString([], {
                         month: "short",
                         day: "numeric",

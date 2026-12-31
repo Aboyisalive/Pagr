@@ -3,6 +3,7 @@ import type { TextAnchor } from "@/lib/highlight/match";
 import type { Citation } from "./chat";
 import { api, CSRF_HEADER, CSRF_VALUE, unwrap } from "./client";
 import type { NotebookOutput, OutputKind } from "./outputs";
+import type { ClientStudyItem } from "./study";
 import type { components } from "./schema";
 
 /**
@@ -141,4 +142,50 @@ export async function saveClientSummary(input: {
     }),
   );
   return { mocked: false };
+}
+
+/**
+ * Save flashcards/quiz generated on-device (Stage 2A). The server
+ * re-validates the items with the smaller on-device caps and
+ * rebuilds citations from database chunks; citation_ns refer to
+ * the payload citations sent alongside.
+ */
+export async function saveClientStudyOutput(input: {
+  notebookId: string;
+  kind: "flashcards" | "quiz";
+  title: string;
+  language?: string;
+  focus?: string;
+  citations: Citation[];
+  studyItems: ClientStudyItem[];
+  sourceIds: string[];
+  model: string;
+}): Promise<{ output: NotebookOutput; mocked: boolean }> {
+  const saved = unwrap(
+    await api.POST("/api/v1/notebooks/{id}/outputs/client", {
+      params: { ...csrf, path: { id: input.notebookId } },
+      body: {
+        kind: input.kind,
+        title: input.title,
+        ...(input.language ? { language: input.language } : {}),
+        ...(input.focus ? { focus: input.focus } : {}),
+        payload: { body: "", citations: input.citations },
+        study_items: input.studyItems,
+        source_ids: input.sourceIds,
+        model: input.model,
+      },
+    }),
+  );
+  return {
+    mocked: false,
+    output: {
+      ...saved,
+      payload: {
+        body: saved.payload.body,
+        citations: saved.payload.citations ?? [],
+      },
+      model: saved.model ?? undefined,
+      error: saved.error ?? undefined,
+    },
+  };
 }
