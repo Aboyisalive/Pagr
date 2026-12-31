@@ -16,9 +16,15 @@ Reciprocal Rank Fusion (RRF, `score = sum(1 / (60 + rank))`,
 top 30 candidates per leg, fused result default 8, max 20):
 
 1. **Vector leg** — child sub-chunk embeddings (`chunk_embeddings`,
-   384-dim). Parents are not embedded (migration 0010); the best
-   child per parent wins via `DISTINCT ON`, and the parent chunk
-   is the citation unit.
+   384-dim). Parents are not embedded (migration 0010). The ANN scan
+   overfetches children first (`ORDER BY distance LIMIT 300` for the
+   usual 30 parents — 10x, since a parent has at most ~9 children),
+   then `DISTINCT ON` keeps the best child per parent, then the
+   parent limit applies; the parent chunk is the citation unit.
+   Deduping *before* the limit (the old shape) made the HNSW index
+   unusable: it can only serve `ORDER BY embedding <=> query
+   LIMIT n`, not `ORDER BY chunk_id, distance` over the whole
+   notebook.
 2. **Full-text leg** — parent chunks ranked by `ts_rank_cd` over a
    generated `tsvector`, matched with `websearch_to_tsquery`.
 
@@ -41,23 +47,38 @@ curl -s -X POST http://sidecar:8000/embed \
 
 ```sql
 EXPLAIN (ANALYZE, BUFFERS)
-WITH best_child AS (
-    SELECT DISTINCT ON (ce.chunk_id)
-        ce.chunk_id,
-        ce.id AS child_id,
-        ce.child_index,
-        ce.char_start AS child_char_start,
-        ce.char_end AS child_char_end,
-        (ce.embedding <=> '[<384 floats>]'::vector(384))::float8 AS distance,
-        ce.embedding_model
-    FROM chunk_embeddings ce
-    JOIN sources s ON s.id = ce.source_id
-    WHERE ce.notebook_id = '11111111-1111-1111-1111-111111111111'
-      AND ce.embedding IS NOT NULL
-      AND s.enabled
-      -- an empty 'source_ids' list means all enabled sources;
-      -- with a selection, add: AND ce.source_id = ANY(ARRAY[...]::uuid[])
-    ORDER BY ce.chunk_id, ce.embedding <=> '[<384 floats>]'::vector(384)
+WITH cfg AS MATERIALIZED (
+    SELECT set_config('hnsw.ef_search', '300', true) AS ef_search,
+           set_config('hnsw.iterative_scan', 'relaxed_order', true) AS iterative_scan,
+           set_config('hnsw.max_scan_tuples', '100000', true) AS max_scan_tuples
+),
+candidates AS MATERIALIZED (
+    SELECT cand.chunk_id, cand.child_id, cand.child_index,
+           cand.child_char_start, cand.child_char_end,
+           cand.distance, cand.embedding_model
+    FROM cfg CROSS JOIN LATERAL (
+        SELECT ce.chunk_id, ce.id AS child_id, ce.child_index,
+               ce.char_start AS child_char_start,
+               ce.char_end AS child_char_end,
+               (ce.embedding <=> '[<384 floats>]'::vector(384))::float8 AS distance,
+               ce.embedding_model
+        FROM chunk_embeddings ce
+        JOIN sources s ON s.id = ce.source_id
+        WHERE ce.notebook_id = '11111111-1111-1111-1111-111111111111'
+          AND ce.embedding IS NOT NULL
+          AND s.enabled
+          -- an empty 'source_ids' list means all enabled sources;
+          -- with a selection, add: AND ce.source_id = ANY(ARRAY[...]::uuid[])
+        ORDER BY ce.embedding <=> '[<384 floats>]'::vector(384)
+        LIMIT 300  -- candidate_limit: 10x the 30-parent limit
+    ) cand
+),
+best_child AS (
+    SELECT DISTINCT ON (chunk_id)
+        chunk_id, child_id, child_index,
+        child_char_start, child_char_end, distance, embedding_model
+    FROM candidates
+    ORDER BY chunk_id, distance
 )
 SELECT c.id AS chunk_id, c.source_id, s.title AS source_title,
        c.position, c.text, c.page,
@@ -106,15 +127,32 @@ Notes for reading the plans:
   Filter) and a `Bitmap Index Scan on chunks_tsv_gin_idx` for the
   FTS leg. `Buffers: shared hit/read` tells you whether the
   working set is cached.
-- The vector leg filters by notebook and enabled sources *and*
-  takes the best child per parent (`DISTINCT ON` + sort). On a
-  small table, or with a very selective filter, Postgres may
-  legitimately choose a sequential scan + sort over HNSW — that
-  is not automatically a bug. If filtered HNSW ever under-recalls
-  (relevant chunks missing from results at large scale), the
-  levers are pgvector's iterative index scans
-  (`hnsw.iterative_scan`, `hnsw.max_scan_tuples` per session) —
-  investigate with these EXPLAINs first, don't set them blindly.
+- The vector leg filters by notebook and enabled sources, so which
+  plan wins depends on selectivity. For a notebook that is a small
+  slice of the table, an exact bitmap scan on
+  `chunk_embeddings_notebook_id_idx` + top-N sort of that notebook's
+  children is legitimately cheaper than a filtered HNSW scan, and
+  Postgres will pick it — that is not a bug, and it has exact
+  recall. HNSW serves the leg when the notebook is a large share of
+  the table. Either way the dedupe happens after the candidate
+  LIMIT, so neither plan sorts more than the overfetch plus the
+  notebook slice.
+- The query sets three pgvector knobs transaction-locally via a
+  `cfg` CTE (`set_config(..., true)`; the statement is its own
+  transaction, so nothing leaks onto pooled connections):
+  `hnsw.ef_search` sized to the candidate overfetch (300 at the
+  usual limit — the default 40 would cap recall below the 300 rows
+  asked for), `hnsw.iterative_scan = relaxed_order` (pgvector
+  >= 0.8; keeps scanning past filter-rejected rows instead of
+  returning a short candidate list — relaxed order is safe because
+  distances are exact and the outer query re-sorts), and
+  `hnsw.max_scan_tuples = 100000` (up from 20000, so a small
+  notebook in a large table does not stop the iterative scan
+  early). On pgvector < 0.8 the unknown `hnsw.*` settings are
+  accepted as placeholders and ignored, degrading to
+  pre-iterative behaviour instead of erroring. Sizing lives in
+  `backend/internal/ingest/retrieval.go`
+  (`vectorCandidateLimit` / `vectorEfSearch`).
 - Migration 0003 also created `chunks_embedding_hnsw_idx` on the
   parent `chunks.embedding` column; migration 0010 dropped that
   column and its index (parents are no longer embedded). If you
@@ -257,3 +295,32 @@ real provider was NOT run.
 - `healthz` p95 28.6ms, all 200s.
 - `readyz` p95 102ms, all 200s.
 - web p95 61.7ms, all 200s.
+
+### HNSW query shape recheck (2026-12-31, synthetic/dev only)
+
+Throwaway database, 36,000 synthetic children (4,000 parents x 9)
+across 20 notebooks, pgvector 1.0.0 on Postgres 16, query vector
+taken from a stored row, limit 30 parents:
+
+- Old shape (`DISTINCT ON` dedupe before any LIMIT): bitmap scan
+  of the notebook's 1,800 children + sort, **no HNSW**, 21.7ms.
+  The 2026-12-30 note above reporting an HNSW index scan at 0.49ms
+  does not hold for the production query shape as then written;
+  it presumably measured a simplified inner query.
+- New shape (ANN overfetch 300, then dedupe, then limit), same
+  selective notebook (5% of the table): still bitmap + exact sort
+  by planner choice, 11.5ms — exact recall, and cheaper than a
+  filtered HNSW scan at this selectivity.
+- New shape with the notebook filter effectively unselective
+  (one huge notebook): `Index Scan using
+  chunk_embeddings_embedding_hnsw_idx`, 8.9ms, returning the
+  300-candidate overfetch (318 rows scanned under relaxed-order
+  iterative scan).
+
+Behavioural cover: `TestIntegrationVectorSearchDedupeStarvationAndRecall`
+(`backend/internal/retrieval/integration_test.go`) seeds 5 crowder
+parents owning the 45 closest children plus exact matches in a
+disabled source and another notebook, and asserts the top 30
+parents return complete and in exact ground-truth order
+(recall@30 = 1 by construction), including with sequential/bitmap
+scans disabled.

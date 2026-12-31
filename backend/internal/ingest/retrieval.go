@@ -21,6 +21,51 @@ const EmbeddingDim = 384
 // passes a non-positive limit (Phase 5 keeps the top few parents).
 const DefaultParentSearchLimit = 8
 
+// Vector-search overfetch sizing. The SQL runs the HNSW scan first
+// (ORDER BY distance LIMIT candidate_limit) and only then dedupes
+// children to parents, so candidate_limit must cover the worst case
+// where the closest children all belong to the same few parents: a
+// ~3,200-char parent sliced into ~450-char children with 15% overlap
+// has at most ~9 children, so 10x the parent limit (300 at the usual
+// CandidateLimit of 30) leaves at least limit parents after dedupe
+// whenever that many parents exist near the query. The cap bounds
+// scan cost for direct callers asking for very large limits.
+const (
+	vectorOverfetchFactor = 10
+	maxVectorCandidates   = 1000
+	// minEfSearch floors hnsw.ef_search: pgvector's default (40) is
+	// below even a small overfetch, and ef_search below the candidate
+	// LIMIT caps HNSW recall. 1000 is pgvector's ef_search maximum.
+	minEfSearch = 100
+	maxEfSearch = 1000
+)
+
+// vectorCandidateLimit is the ANN overfetch LIMIT for a parent limit.
+func vectorCandidateLimit(limit int32) int32 {
+	candidates := limit * vectorOverfetchFactor
+	if candidates > maxVectorCandidates {
+		candidates = maxVectorCandidates
+	}
+	if candidates < limit {
+		candidates = limit
+	}
+	return candidates
+}
+
+// vectorEfSearch sizes hnsw.ef_search for a candidate overfetch: at
+// least the candidate count (so the dynamic candidate list can hold
+// every row the scan is asked to return), floored and capped.
+func vectorEfSearch(candidateLimit int32) int32 {
+	ef := candidateLimit
+	if ef < minEfSearch {
+		ef = minEfSearch
+	}
+	if ef > maxEfSearch {
+		ef = maxEfSearch
+	}
+	return ef
+}
+
 // ParentHit is one deduped retrieval result: the parent chunk that Phase
 // 5 will quote as context/citation, plus the child embedding that
 // matched best and the cosine distance to it. Score is the cosine
@@ -73,8 +118,11 @@ func SearchParents(ctx context.Context, q ParentSearcher, notebookID pgtype.UUID
 	if sourceIDs == nil {
 		sourceIDs = []pgtype.UUID{}
 	}
+	candidateLimit := vectorCandidateLimit(limit)
 	rows, err := q.SearchParentChunksByVector(ctx, db.SearchParentChunksByVectorParams{
 		LimitCount:     limit,
+		CandidateLimit: candidateLimit,
+		EfSearch:       vectorEfSearch(candidateLimit),
 		QueryEmbedding: pgvector.NewVector(queryEmbedding),
 		NotebookID:     notebookID,
 		SourceIds:      sourceIDs,

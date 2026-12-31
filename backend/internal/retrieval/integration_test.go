@@ -5,6 +5,7 @@ package retrieval_test
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"strings"
@@ -265,4 +266,141 @@ func TestIntegrationHybridRetrieval(t *testing.T) {
 	require.Len(t, hits, 1)
 	assert.Equal(t, known.ID, hits[0].ChunkID)
 
+}
+
+// TestIntegrationVectorSearchDedupeStarvationAndRecall guards the
+// HNSW query shape: the ANN scan overfetches children (10x) before
+// deduping to parents. Ground truth is exact by construction: query
+// is basis(0) and every child vector is [a, sqrt(1-a^2), 0...], so
+// cosine distance is exactly 1-a and the parent ranking is known.
+//
+// Starvation setup: the 45 closest children all belong to 5 crowder
+// parents (9 children each, a>0.994), so an inner LIMIT of 30
+// children would dedupe to only 5 parents. Exact-match children in
+// a disabled source and another notebook additionally crowd the
+// index and must be filtered without shortening the result
+// (iterative scan). With the 300-child overfetch the top 30 parents
+// must come back complete and in exact order: recall@30 = 1 against
+// the constructed ground truth.
+func TestIntegrationVectorSearchDedupeStarvationAndRecall(t *testing.T) {
+	dsn := testDSN(t)
+	lockIntegrationDB(t, dsn)
+	ctx := context.Background()
+	sqlDB, err := migrations.OpenDB(dsn)
+	require.NoError(t, err)
+	defer func() { _ = sqlDB.Close() }()
+	require.Eventually(t, func() bool { return sqlDB.PingContext(ctx) == nil },
+		60*time.Second, 500*time.Millisecond)
+	_, err = sqlDB.ExecContext(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+	require.NoError(t, err)
+	require.NoError(t, migrations.Up(ctx, sqlDB))
+	pool, err := db.NewPool(ctx, dsn)
+	require.NoError(t, err)
+	defer pool.Close()
+	q := db.New(pool)
+
+	user, err := q.CreateUser(ctx, db.CreateUserParams{
+		Email: "alice@example.com", PasswordHash: "hash",
+		DisplayName: "Alice", UiLanguage: "en",
+	})
+	require.NoError(t, err)
+	notebook, err := q.CreateNotebook(ctx, db.CreateNotebookParams{
+		OwnerID: user.ID, Title: "Biology", OutputLanguage: "en", AccessMode: "invite_only",
+	})
+	require.NoError(t, err)
+	otherNotebook, err := q.CreateNotebook(ctx, db.CreateNotebookParams{
+		OwnerID: user.ID, Title: "Other", OutputLanguage: "en", AccessMode: "invite_only",
+	})
+	require.NoError(t, err)
+
+	mkSource := func(notebookID pgtype.UUID, title string) db.Source {
+		src, err := q.CreateSource(ctx, db.CreateSourceParams{
+			NotebookID: notebookID, Type: "text", Title: title, Status: "ready",
+			KeyTopics:      []byte(`[]`),
+			EmbeddingModel: pgtype.Text{String: "test-model", Valid: true},
+		})
+		require.NoError(t, err)
+		return src
+	}
+	// mkParent seeds one parent with 9 children whose cosine
+	// similarity to basis(0) starts at bestA and drops per child.
+	mkParent := func(src db.Source, notebookID pgtype.UUID, position int32, bestA float64) db.Chunk {
+		chunk, err := q.CreateChunk(ctx, db.CreateChunkParams{
+			SourceID: src.ID, Position: position,
+			Text:      fmt.Sprintf("parent %d text", position),
+			Page:      pgtype.Int4{Int32: 1, Valid: true},
+			CharStart: position * 1000, CharEnd: position*1000 + 900,
+		})
+		require.NoError(t, err)
+		for child := int32(0); child < 9; child++ {
+			a := bestA - float64(child)*0.0005
+			vec := make([]float32, ingest.EmbeddingDim)
+			vec[0] = float32(a)
+			vec[1] = float32(math.Sqrt(math.Max(0, 1-a*a)))
+			_, err = q.CreateChunkEmbedding(ctx, db.CreateChunkEmbeddingParams{
+				ChunkID: chunk.ID, SourceID: src.ID, NotebookID: notebookID,
+				ChildIndex:     child,
+				CharStart:      chunk.CharStart + child*100,
+				CharEnd:        chunk.CharStart + child*100 + 90,
+				Embedding:      pgvector.NewVector(vec),
+				EmbeddingModel: pgtype.Text{String: "test-model", Valid: true},
+			})
+			require.NoError(t, err)
+		}
+		return chunk
+	}
+
+	target := mkSource(notebook.ID, "Target")
+	expected := make([]pgtype.UUID, 0, 40)
+	for position := int32(0); position < 40; position++ {
+		bestA := 0.95 - float64(position-5)*0.005
+		if position < 5 {
+			bestA = 0.999 - float64(position)*0.0001 // crowders
+		}
+		chunk := mkParent(target, notebook.ID, position, bestA)
+		expected = append(expected, chunk.ID)
+	}
+	// Exact matches that must never leak or shorten the result.
+	disabled := mkSource(notebook.ID, "Disabled")
+	for position := int32(0); position < 5; position++ {
+		mkParent(disabled, notebook.ID, position, 1.0)
+	}
+	_, err = q.SetSourceEnabled(ctx, db.SetSourceEnabledParams{ID: disabled.ID, Enabled: false})
+	require.NoError(t, err)
+	otherSource := mkSource(otherNotebook.ID, "Other notebook")
+	for position := int32(0); position < 10; position++ {
+		mkParent(otherSource, otherNotebook.ID, position, 1.0)
+	}
+
+	assertTop30 := func(hits []ingest.ParentHit) {
+		t.Helper()
+		require.Len(t, hits, 30, "dedupe must not starve the 30-parent limit")
+		seen := make(map[pgtype.UUID]bool, len(hits))
+		for i, hit := range hits {
+			assert.Equal(t, expected[i], hit.ChunkID, "rank %d", i+1)
+			assert.False(t, seen[hit.ChunkID], "duplicate parent at rank %d", i+1)
+			seen[hit.ChunkID] = true
+			if i > 0 {
+				assert.GreaterOrEqual(t, hit.Distance, hits[i-1].Distance,
+					"distances must be non-decreasing at rank %d", i+1)
+			}
+		}
+	}
+
+	hits, err := ingest.SearchParents(ctx, q, notebook.ID, nil, basis(0), 30)
+	require.NoError(t, err)
+	assertTop30(hits)
+
+	// Same result with sequential/bitmap scans disabled, i.e. down
+	// an index path (HNSW when the planner picks it at this size).
+	tx, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, "SET LOCAL enable_seqscan = off")
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "SET LOCAL enable_bitmapscan = off")
+	require.NoError(t, err)
+	hits, err = ingest.SearchParents(ctx, q.WithTx(tx), notebook.ID, nil, basis(0), 30)
+	require.NoError(t, err)
+	assertTop30(hits)
 }

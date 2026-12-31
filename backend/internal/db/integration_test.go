@@ -390,8 +390,9 @@ func insertAndReadEveryTable(t *testing.T, ctx context.Context, q *db.Queries) {
 	// Retrieval helper query: dedupes to parents (chunk1 once, best
 	// child wins), ordered by the best child's distance.
 	vectorHits, err := q.SearchParentChunksByVector(ctx, db.SearchParentChunksByVectorParams{
-		LimitCount: 10, QueryEmbedding: pgvector.NewVector(basis(0)),
-		NotebookID: notebook.ID, SourceIds: []pgtype.UUID{},
+		LimitCount: 10, CandidateLimit: 100, EfSearch: 100,
+		QueryEmbedding: pgvector.NewVector(basis(0)),
+		NotebookID:     notebook.ID, SourceIds: []pgtype.UUID{},
 	})
 	require.NoError(t, err)
 	require.Len(t, vectorHits, 2, "parents deduped: chunk1 once despite two children")
@@ -422,8 +423,9 @@ func insertAndReadEveryTable(t *testing.T, ctx context.Context, q *db.Queries) {
 	})
 	require.NoError(t, err)
 	vectorHits, err = q.SearchParentChunksByVector(ctx, db.SearchParentChunksByVectorParams{
-		LimitCount: 10, QueryEmbedding: pgvector.NewVector(basis(0)),
-		NotebookID: notebook.ID, SourceIds: []pgtype.UUID{},
+		LimitCount: 10, CandidateLimit: 100, EfSearch: 100,
+		QueryEmbedding: pgvector.NewVector(basis(0)),
+		NotebookID:     notebook.ID, SourceIds: []pgtype.UUID{},
 	})
 	require.NoError(t, err)
 	require.Len(t, vectorHits, 2, "disabled source must not leak into results")
@@ -454,14 +456,16 @@ func insertAndReadEveryTable(t *testing.T, ctx context.Context, q *db.Queries) {
 	})
 	require.NoError(t, err)
 	vectorHits, err = q.SearchParentChunksByVector(ctx, db.SearchParentChunksByVectorParams{
-		LimitCount: 10, QueryEmbedding: pgvector.NewVector(basis(0)),
-		NotebookID: notebook.ID, SourceIds: []pgtype.UUID{},
+		LimitCount: 10, CandidateLimit: 100, EfSearch: 100,
+		QueryEmbedding: pgvector.NewVector(basis(0)),
+		NotebookID:     notebook.ID, SourceIds: []pgtype.UUID{},
 	})
 	require.NoError(t, err)
 	assert.Len(t, vectorHits, 2, "other notebook must not leak into results")
 	vectorHits, err = q.SearchParentChunksByVector(ctx, db.SearchParentChunksByVectorParams{
-		LimitCount: 10, QueryEmbedding: pgvector.NewVector(basis(0)),
-		NotebookID: otherNotebook.ID, SourceIds: []pgtype.UUID{otherSource.ID},
+		LimitCount: 10, CandidateLimit: 100, EfSearch: 100,
+		QueryEmbedding: pgvector.NewVector(basis(0)),
+		NotebookID:     otherNotebook.ID, SourceIds: []pgtype.UUID{otherSource.ID},
 	})
 	require.NoError(t, err)
 	require.Len(t, vectorHits, 1)

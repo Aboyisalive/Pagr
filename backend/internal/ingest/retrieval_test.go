@@ -68,6 +68,9 @@ func TestSearchParentsDedupesAndScores(t *testing.T) {
 	// Defaults: limit falls back, nil sourceIDs becomes an explicit
 	// empty list (meaning: all enabled sources in the notebook).
 	assert.Equal(t, int32(DefaultParentSearchLimit), searcher.last.LimitCount)
+	// Overfetch: 10x the parent limit, ef_search floored at 100.
+	assert.Equal(t, int32(80), searcher.last.CandidateLimit)
+	assert.Equal(t, int32(100), searcher.last.EfSearch)
 	assert.NotNil(t, searcher.last.SourceIds)
 	assert.Len(t, searcher.last.SourceIds, 0)
 	assert.Equal(t, testUUID(7), searcher.last.NotebookID)
@@ -87,4 +90,24 @@ func TestSearchParentsValidationAndErrors(t *testing.T) {
 	assert.ErrorContains(t, err, "db down")
 	assert.Equal(t, int32(5), searcher.last.LimitCount)
 	assert.Equal(t, []pgtype.UUID{testUUID(3)}, searcher.last.SourceIds)
+}
+
+func TestVectorOverfetchSizing(t *testing.T) {
+	// The usual retrieval leg asks for 30 parents: 300 candidates,
+	// ef_search 300. Small limits floor ef_search at 100; huge limits
+	// cap both so scan cost stays bounded.
+	for _, tc := range []struct {
+		limit, candidates, ef int32
+	}{
+		{1, 10, 100},
+		{8, 80, 100},
+		{30, 300, 300},
+		{100, 1000, 1000},
+		{500, 1000, 1000},
+	} {
+		candidates := vectorCandidateLimit(tc.limit)
+		assert.Equal(t, tc.candidates, candidates, "limit %d", tc.limit)
+		assert.Equal(t, tc.ef, vectorEfSearch(candidates), "limit %d", tc.limit)
+		assert.GreaterOrEqual(t, candidates, tc.limit)
+	}
 }
