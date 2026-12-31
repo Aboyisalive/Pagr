@@ -7,9 +7,11 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import "./i18n";
 import "./index.css";
+import { registerPwaUpdates } from "./pwa";
 import { applyTheme, useUiStore } from "./store/ui";
 
 applyTheme(useUiStore.getState().theme);
+registerPwaUpdates();
 
 const queryClient = new QueryClient({
   defaultOptions: {
