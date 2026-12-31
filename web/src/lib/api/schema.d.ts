@@ -699,6 +699,7 @@ export interface paths {
         /**
          * Queue output generation on the caller's connection
          * @description Validates kind/language/focus, selected sources, and the caller's provider connection (explicit connection_id/model or most-recently-used active connection + its default_model) before enqueueing a River GenerateOutput job; the job builds cited context (full text for small notebooks, map-reduce per source otherwise) and persists the result as a new version. Language defaults to the notebook output_language. No usable connection/model or no ready sources is a 422 problem (no_connection/no_model/no_ready_sources) and nothing is persisted then. Poll the outputs list for queued/running/ready/failed. Requires the generate role (owner/member). Rate limited per user.
+         *
          */
         post: operations["generateOutput"];
         delete?: never;
@@ -745,6 +746,7 @@ export interface paths {
         /**
          * Regenerate an output as a new version, server-side
          * @description Queues generation for the output's kind/title/source_ids (language/focus/connection_id/model may be overridden) as a new version linked by title and kind; the original is kept. Requires the generate role. Rate limited per user.
+         *
          */
         post: operations["regenerateOutput"];
         delete?: never;
@@ -768,6 +770,7 @@ export interface paths {
         /**
          * Retry a failed output generation
          * @description Re-queues a failed output on the caller's connection (connection_id/model may be overridden); the same row goes back to queued with its error cleared. Only failed outputs can retry (409 otherwise). Requires the generate role.
+         *
          */
         post: operations["retryOutput"];
         delete?: never;
@@ -1096,6 +1099,7 @@ export interface paths {
         /**
          * Save an assistant answer as a note (Phase 8)
          * @description Creates a note in the message's notebook containing the answer's formatted text plus its citations as footnote links (source citations link back to the notebook's sources, web citations link out). Stores from_message_id. Only the chat owner may save, and edit_notes is required; a foreign or missing message is a 404, a non-assistant message a 400.
+         *
          */
         post: operations["saveMessageAsNote"];
         delete?: never;
