@@ -323,11 +323,12 @@ export function FlashcardDeck({
         </button>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-2">
         <Button
           type="button"
           variant="ghost"
           size="icon"
+          className="shrink-0"
           aria-label={t("workspace.previousCard")}
           disabled={index === 0}
           onClick={() => go(index - 1)}
@@ -337,7 +338,7 @@ export function FlashcardDeck({
         <Button
           type="button"
           variant="secondary"
-          className="flex-1"
+          className="min-w-0 flex-1"
           disabled={reviewMutation.isPending}
           onClick={() => mark(false)}
         >
@@ -346,7 +347,7 @@ export function FlashcardDeck({
         </Button>
         <Button
           type="button"
-          className="flex-1"
+          className="min-w-0 flex-1"
           disabled={reviewMutation.isPending}
           onClick={() => mark(true)}
         >
@@ -357,6 +358,7 @@ export function FlashcardDeck({
           type="button"
           variant="ghost"
           size="icon"
+          className="shrink-0"
           aria-label={t("workspace.nextCard")}
           disabled={index >= ordered.length - 1}
           onClick={() => go(index + 1)}
@@ -412,7 +414,12 @@ export function FlashcardDeck({
           </Button>
         )}
         <span className="flex-1" />
-        <Button type="button" variant="ghost" size="sm" onClick={() => go(0)}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => go(0)}
+        >
           <RotateCcw aria-hidden="true" />
           {t("workspace.studyAgain")}
         </Button>
