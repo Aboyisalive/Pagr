@@ -13,6 +13,15 @@ SELECT * FROM provider_connections WHERE id = $1;
 -- name: ListProviderConnectionsByUser :many
 SELECT * FROM provider_connections WHERE user_id = $1 ORDER BY created_at;
 
+-- name: ListProviderConnectionsByUserPage :many
+-- Paged list-endpoint variant: only the returned page is decrypted
+-- for masked last-4 hints. The unbounded query stays for internal
+-- callers that must scan every connection (default-connection
+-- resolution, ChatGPT client-id lookup).
+SELECT * FROM provider_connections WHERE user_id = $1
+ORDER BY created_at, id
+LIMIT $2 OFFSET $3;
+
 -- name: UpdateProviderConnection :one
 UPDATE provider_connections
 SET kind           = $2,

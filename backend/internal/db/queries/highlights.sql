@@ -16,6 +16,12 @@ SELECT * FROM highlights
 WHERE source_id = $1 AND user_id = $2
 ORDER BY created_at;
 
+-- name: ListHighlightsBySourceForUserPage :many
+SELECT * FROM highlights
+WHERE source_id = $1 AND user_id = $2
+ORDER BY created_at, id
+LIMIT $3 OFFSET $4;
+
 -- name: ListHighlightsByUser :many
 SELECT * FROM highlights WHERE user_id = $1 ORDER BY created_at DESC;
 
@@ -26,6 +32,15 @@ FROM highlights h
 JOIN sources s ON s.id = h.source_id
 WHERE s.notebook_id = $1 AND h.user_id = $2
 ORDER BY h.created_at DESC;
+
+-- name: ListHighlightsByNotebookForUserPage :many
+SELECT h.id, h.source_id, h.user_id, h.color, h.anchor, h.note, h.shared,
+       h.created_at, h.updated_at, s.title AS source_title
+FROM highlights h
+JOIN sources s ON s.id = h.source_id
+WHERE s.notebook_id = $1 AND h.user_id = $2
+ORDER BY h.created_at DESC, h.id DESC
+LIMIT $3 OFFSET $4;
 
 -- name: UpdateHighlight :one
 UPDATE highlights

@@ -135,6 +135,55 @@ func (q *Queries) ListChatsByNotebookAndUser(ctx context.Context, arg ListChatsB
 	return items, nil
 }
 
+const listChatsByNotebookAndUserPage = `-- name: ListChatsByNotebookAndUserPage :many
+SELECT id, notebook_id, user_id, title, created_at, updated_at FROM chats
+WHERE notebook_id = $1 AND user_id = $2
+ORDER BY created_at, id
+LIMIT $3 OFFSET $4
+`
+
+type ListChatsByNotebookAndUserPageParams struct {
+	NotebookID pgtype.UUID `json:"notebook_id"`
+	UserID     pgtype.UUID `json:"user_id"`
+	Limit      int32       `json:"limit"`
+	Offset     int32       `json:"offset"`
+}
+
+// Paged variant for the list endpoint; the unbounded query above stays
+// for internal/export callers. id breaks created_at ties so pages are
+// stable (no row repeated or skipped across pages).
+func (q *Queries) ListChatsByNotebookAndUserPage(ctx context.Context, arg ListChatsByNotebookAndUserPageParams) ([]Chat, error) {
+	rows, err := q.db.Query(ctx, listChatsByNotebookAndUserPage,
+		arg.NotebookID,
+		arg.UserID,
+		arg.Limit,
+		arg.Offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Chat
+	for rows.Next() {
+		var i Chat
+		if err := rows.Scan(
+			&i.ID,
+			&i.NotebookID,
+			&i.UserID,
+			&i.Title,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateChatTitle = `-- name: UpdateChatTitle :one
 UPDATE chats
 SET title      = $2,

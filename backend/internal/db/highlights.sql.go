@@ -140,6 +140,72 @@ func (q *Queries) ListHighlightsByNotebookForUser(ctx context.Context, arg ListH
 	return items, nil
 }
 
+const listHighlightsByNotebookForUserPage = `-- name: ListHighlightsByNotebookForUserPage :many
+SELECT h.id, h.source_id, h.user_id, h.color, h.anchor, h.note, h.shared,
+       h.created_at, h.updated_at, s.title AS source_title
+FROM highlights h
+JOIN sources s ON s.id = h.source_id
+WHERE s.notebook_id = $1 AND h.user_id = $2
+ORDER BY h.created_at DESC, h.id DESC
+LIMIT $3 OFFSET $4
+`
+
+type ListHighlightsByNotebookForUserPageParams struct {
+	NotebookID pgtype.UUID `json:"notebook_id"`
+	UserID     pgtype.UUID `json:"user_id"`
+	Limit      int32       `json:"limit"`
+	Offset     int32       `json:"offset"`
+}
+
+type ListHighlightsByNotebookForUserPageRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	SourceID    pgtype.UUID        `json:"source_id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	Color       string             `json:"color"`
+	Anchor      []byte             `json:"anchor"`
+	Note        pgtype.Text        `json:"note"`
+	Shared      bool               `json:"shared"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	SourceTitle string             `json:"source_title"`
+}
+
+func (q *Queries) ListHighlightsByNotebookForUserPage(ctx context.Context, arg ListHighlightsByNotebookForUserPageParams) ([]ListHighlightsByNotebookForUserPageRow, error) {
+	rows, err := q.db.Query(ctx, listHighlightsByNotebookForUserPage,
+		arg.NotebookID,
+		arg.UserID,
+		arg.Limit,
+		arg.Offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHighlightsByNotebookForUserPageRow
+	for rows.Next() {
+		var i ListHighlightsByNotebookForUserPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceID,
+			&i.UserID,
+			&i.Color,
+			&i.Anchor,
+			&i.Note,
+			&i.Shared,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SourceTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listHighlightsBySource = `-- name: ListHighlightsBySource :many
 SELECT id, source_id, user_id, color, anchor, note, shared, created_at, updated_at FROM highlights WHERE source_id = $1 ORDER BY created_at
 `
@@ -187,6 +253,55 @@ type ListHighlightsBySourceForUserParams struct {
 
 func (q *Queries) ListHighlightsBySourceForUser(ctx context.Context, arg ListHighlightsBySourceForUserParams) ([]Highlight, error) {
 	rows, err := q.db.Query(ctx, listHighlightsBySourceForUser, arg.SourceID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Highlight
+	for rows.Next() {
+		var i Highlight
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceID,
+			&i.UserID,
+			&i.Color,
+			&i.Anchor,
+			&i.Note,
+			&i.Shared,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHighlightsBySourceForUserPage = `-- name: ListHighlightsBySourceForUserPage :many
+SELECT id, source_id, user_id, color, anchor, note, shared, created_at, updated_at FROM highlights
+WHERE source_id = $1 AND user_id = $2
+ORDER BY created_at, id
+LIMIT $3 OFFSET $4
+`
+
+type ListHighlightsBySourceForUserPageParams struct {
+	SourceID pgtype.UUID `json:"source_id"`
+	UserID   pgtype.UUID `json:"user_id"`
+	Limit    int32       `json:"limit"`
+	Offset   int32       `json:"offset"`
+}
+
+func (q *Queries) ListHighlightsBySourceForUserPage(ctx context.Context, arg ListHighlightsBySourceForUserPageParams) ([]Highlight, error) {
+	rows, err := q.db.Query(ctx, listHighlightsBySourceForUserPage,
+		arg.SourceID,
+		arg.UserID,
+		arg.Limit,
+		arg.Offset,
+	)
 	if err != nil {
 		return nil, err
 	}

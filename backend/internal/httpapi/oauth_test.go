@@ -63,6 +63,9 @@ type stubConnService struct {
 func (s *stubConnService) List(context.Context, pgtype.UUID) ([]providers.ConnectionView, error) {
 	return nil, errors.New("stub: List not expected")
 }
+func (s *stubConnService) ListPage(context.Context, pgtype.UUID, int32, int32) ([]providers.ConnectionView, error) {
+	return nil, errors.New("stub: ListPage not expected")
+}
 func (s *stubConnService) Create(context.Context, pgtype.UUID, providers.CreateInput) (providers.ConnectionView, error) {
 	return providers.ConnectionView{}, errors.New("stub: Create not expected")
 }

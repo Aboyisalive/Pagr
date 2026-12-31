@@ -4,6 +4,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -29,6 +30,9 @@ func TestListPageClamps(t *testing.T) {
 		{"limit at max", intPtr(500), nil, 500, 0},
 		{"limit above max clamps", intPtr(501), nil, 500, 0},
 		{"huge limit clamps", intPtr(100000), intPtr(7), 500, 7},
+		{"offset at MaxInt32", intPtr(10), intPtr(math.MaxInt32), 10, math.MaxInt32},
+		{"offset above MaxInt32 clamps", intPtr(10), intPtr(math.MaxInt32 + 1), 10, math.MaxInt32},
+		{"huge offset clamps", nil, intPtr(1 << 62), 200, math.MaxInt32},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -84,4 +88,19 @@ func TestPaginateDefaultAndClampCounts(t *testing.T) {
 	assert.Len(t, paginate(items, intPtr(10000), nil), 500, "limit clamps to 500")
 	assert.Len(t, paginate(items, nil, intPtr(500)), 100, "offset into the tail")
 	assert.Empty(t, paginate(items, nil, intPtr(600)), "offset exactly at end is empty")
+}
+
+func TestListPage32(t *testing.T) {
+	limit, offset := listPage32(nil, nil)
+	assert.Equal(t, int32(200), limit)
+	assert.Equal(t, int32(0), offset)
+
+	limit, offset = listPage32(intPtr(10000), intPtr(1<<62))
+	assert.Equal(t, int32(500), limit, "limit clamps to max")
+	assert.Equal(t, int32(math.MaxInt32), offset,
+		"offset clamps to MaxInt32 instead of overflowing negative")
+
+	limit, offset = listPage32(intPtr(-1), intPtr(-1))
+	assert.Equal(t, int32(200), limit)
+	assert.Equal(t, int32(0), offset)
 }

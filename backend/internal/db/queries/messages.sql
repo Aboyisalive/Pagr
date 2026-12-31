@@ -14,5 +14,10 @@ SELECT * FROM messages WHERE id = $1;
 -- name: ListMessagesByChat :many
 SELECT * FROM messages WHERE chat_id = $1 ORDER BY created_at, id;
 
+-- name: ListMessagesByChatPage :many
+SELECT * FROM messages WHERE chat_id = $1
+ORDER BY created_at, id
+LIMIT $2 OFFSET $3;
+
 -- name: DeleteMessage :exec
 DELETE FROM messages WHERE id = $1;

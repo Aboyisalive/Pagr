@@ -14,6 +14,11 @@ SELECT * FROM sources WHERE id = $1;
 -- name: ListSourcesByNotebook :many
 SELECT * FROM sources WHERE notebook_id = $1 ORDER BY created_at;
 
+-- name: ListSourcesByNotebookPage :many
+SELECT * FROM sources WHERE notebook_id = $1
+ORDER BY created_at, id
+LIMIT $2 OFFSET $3;
+
 -- name: ListReadySourcesByNotebook :many
 SELECT * FROM sources
 WHERE notebook_id = $1 AND status = 'ready'

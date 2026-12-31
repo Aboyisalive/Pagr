@@ -468,7 +468,12 @@ func (s *Server) ListOutputs(w http.ResponseWriter, r *http.Request, id Notebook
 	if _, ok := s.authorizeNotebook(w, r, user, id, access.ActionView); !ok {
 		return
 	}
-	rows, err := s.queries.ListOutputsByNotebook(r.Context(), pgtype.UUID{Bytes: id, Valid: true})
+	// SQL-paged; payloads stay whole (see ListOutputsByNotebookPage:
+	// the panel opens outputs from this list, no GET single output).
+	limit, offset := listPage32(params.Limit, params.Offset)
+	rows, err := s.queries.ListOutputsByNotebookPage(r.Context(), db.ListOutputsByNotebookPageParams{
+		NotebookID: pgtype.UUID{Bytes: id, Valid: true}, Limit: limit, Offset: offset,
+	})
 	if err != nil {
 		s.internalError(w, r, "list outputs", err)
 		return
@@ -482,7 +487,7 @@ func (s *Server) ListOutputs(w http.ResponseWriter, r *http.Request, id Notebook
 		}
 		items = append(items, out)
 	}
-	writeJSON(w, http.StatusOK, NotebookOutputListResponse{Items: paginate(items, params.Limit, params.Offset)})
+	writeJSON(w, http.StatusOK, NotebookOutputListResponse{Items: items})
 }
 
 // DeleteOutput implements DELETE /api/v1/outputs/{id}.

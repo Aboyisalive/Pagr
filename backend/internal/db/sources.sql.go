@@ -230,6 +230,58 @@ func (q *Queries) ListSourcesByNotebook(ctx context.Context, notebookID pgtype.U
 	return items, nil
 }
 
+const listSourcesByNotebookPage = `-- name: ListSourcesByNotebookPage :many
+SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model FROM sources WHERE notebook_id = $1
+ORDER BY created_at, id
+LIMIT $2 OFFSET $3
+`
+
+type ListSourcesByNotebookPageParams struct {
+	NotebookID pgtype.UUID `json:"notebook_id"`
+	Limit      int32       `json:"limit"`
+	Offset     int32       `json:"offset"`
+}
+
+func (q *Queries) ListSourcesByNotebookPage(ctx context.Context, arg ListSourcesByNotebookPageParams) ([]Source, error) {
+	rows, err := q.db.Query(ctx, listSourcesByNotebookPage, arg.NotebookID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Source
+	for rows.Next() {
+		var i Source
+		if err := rows.Scan(
+			&i.ID,
+			&i.NotebookID,
+			&i.Type,
+			&i.Title,
+			&i.OriginalRef,
+			&i.BlobKey,
+			&i.Status,
+			&i.Error,
+			&i.Summary,
+			&i.KeyTopics,
+			&i.PageCount,
+			&i.CharCount,
+			&i.EmbeddingModel,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Enabled,
+			&i.ExtractedBlobKey,
+			&i.CreatedBy,
+			&i.SummaryModel,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setSourceEnabled = `-- name: SetSourceEnabled :one
 UPDATE sources SET enabled = $2, updated_at = now() WHERE id = $1 RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model
 `

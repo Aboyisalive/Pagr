@@ -130,3 +130,47 @@ func (q *Queries) ListMessagesByChat(ctx context.Context, chatID pgtype.UUID) ([
 	}
 	return items, nil
 }
+
+const listMessagesByChatPage = `-- name: ListMessagesByChatPage :many
+SELECT id, chat_id, role, content, citations, selection, model, connection_id, tokens_in, tokens_out, created_at FROM messages WHERE chat_id = $1
+ORDER BY created_at, id
+LIMIT $2 OFFSET $3
+`
+
+type ListMessagesByChatPageParams struct {
+	ChatID pgtype.UUID `json:"chat_id"`
+	Limit  int32       `json:"limit"`
+	Offset int32       `json:"offset"`
+}
+
+func (q *Queries) ListMessagesByChatPage(ctx context.Context, arg ListMessagesByChatPageParams) ([]Message, error) {
+	rows, err := q.db.Query(ctx, listMessagesByChatPage, arg.ChatID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Message
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChatID,
+			&i.Role,
+			&i.Content,
+			&i.Citations,
+			&i.Selection,
+			&i.Model,
+			&i.ConnectionID,
+			&i.TokensIn,
+			&i.TokensOut,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

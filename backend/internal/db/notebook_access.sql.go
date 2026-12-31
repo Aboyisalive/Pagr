@@ -178,6 +178,72 @@ func (q *Queries) ListNotebooksForUser(ctx context.Context, userID pgtype.UUID) 
 	return items, nil
 }
 
+const listNotebooksForUserPage = `-- name: ListNotebooksForUserPage :many
+SELECT n.id, n.owner_id, n.title, n.instructions, n.output_language,
+       n.access_mode, n.archived_at, n.created_at, n.updated_at,
+       na.role AS role
+FROM notebooks n
+JOIN notebook_access na ON na.notebook_id = n.id
+WHERE na.user_id = $1
+  AND na.role IN ('owner', 'member', 'recipient')
+ORDER BY n.created_at DESC, n.id DESC
+LIMIT $2 OFFSET $3
+`
+
+type ListNotebooksForUserPageParams struct {
+	UserID pgtype.UUID `json:"user_id"`
+	Limit  int32       `json:"limit"`
+	Offset int32       `json:"offset"`
+}
+
+type ListNotebooksForUserPageRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	OwnerID        pgtype.UUID        `json:"owner_id"`
+	Title          string             `json:"title"`
+	Instructions   string             `json:"instructions"`
+	OutputLanguage string             `json:"output_language"`
+	AccessMode     string             `json:"access_mode"`
+	ArchivedAt     pgtype.Timestamptz `json:"archived_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	Role           string             `json:"role"`
+}
+
+// Paged list-endpoint variant. The role filter (every role that
+// access.Allowed grants ActionView) and the role itself are resolved
+// in this one query, before LIMIT/OFFSET, so paging never returns
+// short pages and the handler needs no per-row role lookup (N+1).
+func (q *Queries) ListNotebooksForUserPage(ctx context.Context, arg ListNotebooksForUserPageParams) ([]ListNotebooksForUserPageRow, error) {
+	rows, err := q.db.Query(ctx, listNotebooksForUserPage, arg.UserID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNotebooksForUserPageRow
+	for rows.Next() {
+		var i ListNotebooksForUserPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Title,
+			&i.Instructions,
+			&i.OutputLanguage,
+			&i.AccessMode,
+			&i.ArchivedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertNotebookAccess = `-- name: UpsertNotebookAccess :one
 INSERT INTO notebook_access (notebook_id, user_id, role, added_by)
 VALUES ($1, $2, $3, $4)

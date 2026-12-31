@@ -32,6 +32,7 @@ import (
 // *providers.ConnectionService satisfies it; handler tests stub it.
 type connectionService interface {
 	List(ctx context.Context, userID pgtype.UUID) ([]providers.ConnectionView, error)
+	ListPage(ctx context.Context, userID pgtype.UUID, limit, offset int32) ([]providers.ConnectionView, error)
 	Create(ctx context.Context, userID pgtype.UUID, in providers.CreateInput) (providers.ConnectionView, error)
 	Delete(ctx context.Context, userID, id pgtype.UUID) error
 	UpdateDefaultModel(ctx context.Context, userID, id pgtype.UUID, model string) (providers.ConnectionView, error)
@@ -195,7 +196,10 @@ func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request, params 
 	if !ok {
 		return
 	}
-	views, err := s.connSvc.List(r.Context(), user.ID)
+	// SQL-paged in the service: only this page is decrypted for
+	// masked last-4 hints.
+	limit, offset := listPage32(params.Limit, params.Offset)
+	views, err := s.connSvc.ListPage(r.Context(), user.ID, limit, offset)
 	if err != nil {
 		s.writeProviderError(w, r, err)
 		return
@@ -204,7 +208,7 @@ func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request, params 
 	for _, view := range views {
 		items = append(items, toAPIConnection(view))
 	}
-	writeJSON(w, http.StatusOK, ConnectionListResponse{Items: paginate(items, params.Limit, params.Offset)})
+	writeJSON(w, http.StatusOK, ConnectionListResponse{Items: items})
 }
 
 // CreateConnection implements POST /api/v1/connections.

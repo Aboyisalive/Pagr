@@ -101,7 +101,10 @@ func (s *Server) ListSources(w http.ResponseWriter, r *http.Request, id Notebook
 	if _, ok := s.authorizeNotebook(w, r, user, id, access.ActionView); !ok {
 		return
 	}
-	rows, err := s.queries.ListSourcesByNotebook(r.Context(), pgtype.UUID{Bytes: id, Valid: true})
+	limit, offset := listPage32(params.Limit, params.Offset)
+	rows, err := s.queries.ListSourcesByNotebookPage(r.Context(), db.ListSourcesByNotebookPageParams{
+		NotebookID: pgtype.UUID{Bytes: id, Valid: true}, Limit: limit, Offset: offset,
+	})
 	if err != nil {
 		s.internalError(w, r, "list sources", err)
 		return
@@ -110,7 +113,7 @@ func (s *Server) ListSources(w http.ResponseWriter, r *http.Request, id Notebook
 	for _, row := range rows {
 		items = append(items, toAPISource(row))
 	}
-	writeJSON(w, http.StatusOK, SourceListResponse{Items: paginate(items, params.Limit, params.Offset)})
+	writeJSON(w, http.StatusOK, SourceListResponse{Items: items})
 }
 
 func validSourceURL(raw string, youtube bool) bool {

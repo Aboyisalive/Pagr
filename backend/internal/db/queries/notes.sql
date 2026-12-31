@@ -11,6 +11,11 @@ SELECT * FROM notes WHERE id = $1;
 -- name: ListNotesByNotebook :many
 SELECT * FROM notes WHERE notebook_id = $1 ORDER BY updated_at DESC;
 
+-- name: ListNotesByNotebookPage :many
+SELECT * FROM notes WHERE notebook_id = $1
+ORDER BY updated_at DESC, id DESC
+LIMIT $2 OFFSET $3;
+
 -- name: SearchNotesByNotebook :many
 SELECT * FROM notes
 WHERE notebook_id = $1 AND plain_text ILIKE '%' || $2 || '%'

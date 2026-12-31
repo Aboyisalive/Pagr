@@ -3,8 +3,10 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -80,6 +82,32 @@ func (f *fakeConnectionQuerier) ListProviderConnectionsByUser(_ context.Context,
 		if row.UserID == userID {
 			out = append(out, row)
 		}
+	}
+	return out, nil
+}
+
+func (f *fakeConnectionQuerier) ListProviderConnectionsByUserPage(_ context.Context, arg db.ListProviderConnectionsByUserPageParams) ([]db.ProviderConnection, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []db.ProviderConnection
+	for _, row := range f.rows {
+		if row.UserID == arg.UserID {
+			out = append(out, row)
+		}
+	}
+	// Mimic ORDER BY created_at, id LIMIT/OFFSET.
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Time.Equal(out[j].CreatedAt.Time) {
+			return out[i].CreatedAt.Time.Before(out[j].CreatedAt.Time)
+		}
+		return bytes.Compare(out[i].ID.Bytes[:], out[j].ID.Bytes[:]) < 0
+	})
+	if int(arg.Offset) >= len(out) {
+		return nil, nil
+	}
+	out = out[arg.Offset:]
+	if int(arg.Limit) < len(out) {
+		out = out[:arg.Limit]
 	}
 	return out, nil
 }
@@ -494,4 +522,59 @@ func TestConnectionCreateProviderPresetRejectsClientHost(t *testing.T) {
 		BaseURL: "https://127.0.0.1/v1",
 	})
 	assert.Error(t, err)
+}
+
+// countingCipher wraps a Cipher and counts Decrypt calls, so the
+// ListPage test can prove only the returned page is decrypted.
+type countingCipher struct {
+	Cipher
+	decrypts int
+}
+
+func (c *countingCipher) Decrypt(keyID string, ciphertext, nonce []byte) ([]byte, error) {
+	c.decrypts++
+	return c.Cipher.Decrypt(keyID, ciphertext, nonce)
+}
+
+func TestConnectionListPageDecryptsOnlyPage(t *testing.T) {
+	svc, _, ring := newTestService(t, nil)
+	counting := &countingCipher{Cipher: ring}
+	svc.cipher = counting
+	ctx := context.Background()
+	user := testUUID(6)
+	for _, key := range []string{"page-key-1111", "page-key-2222", "page-key-3333"} {
+		_, err := svc.Create(ctx, user, CreateInput{Kind: "api_key", APIKey: key})
+		require.NoError(t, err)
+	}
+
+	counting.decrypts = 0
+	views, err := svc.ListPage(ctx, user, 1, 1)
+	require.NoError(t, err)
+	require.Len(t, views, 1)
+	assert.Equal(t, "2222", views[0].CredentialLast4)
+	assert.Equal(t, 1, counting.decrypts, "only the page row is decrypted")
+
+	counting.decrypts = 0
+	views, err = svc.ListPage(ctx, user, 2, 2)
+	require.NoError(t, err)
+	require.Len(t, views, 1)
+	assert.Equal(t, "3333", views[0].CredentialLast4)
+	assert.Equal(t, 1, counting.decrypts)
+
+	views, err = svc.ListPage(ctx, user, 10, 99)
+	require.NoError(t, err)
+	assert.Empty(t, views)
+
+	// Negative limit/offset floor at 0 rather than erroring in SQL.
+	views, err = svc.ListPage(ctx, user, -5, -5)
+	require.NoError(t, err)
+	assert.Empty(t, views)
+
+	// The unbounded List still sees (and decrypts) every connection
+	// for internal callers.
+	counting.decrypts = 0
+	views, err = svc.List(ctx, user)
+	require.NoError(t, err)
+	assert.Len(t, views, 3)
+	assert.Equal(t, 3, counting.decrypts)
 }

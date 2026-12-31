@@ -146,6 +146,58 @@ func (q *Queries) ListProviderConnectionsByUser(ctx context.Context, userID pgty
 	return items, nil
 }
 
+const listProviderConnectionsByUserPage = `-- name: ListProviderConnectionsByUserPage :many
+SELECT id, user_id, kind, base_url, credential_enc, nonce, label, last_used_at, created_at, updated_at, adapter, default_model, key_id, meta, status FROM provider_connections WHERE user_id = $1
+ORDER BY created_at, id
+LIMIT $2 OFFSET $3
+`
+
+type ListProviderConnectionsByUserPageParams struct {
+	UserID pgtype.UUID `json:"user_id"`
+	Limit  int32       `json:"limit"`
+	Offset int32       `json:"offset"`
+}
+
+// Paged list-endpoint variant: only the returned page is decrypted
+// for masked last-4 hints. The unbounded query stays for internal
+// callers that must scan every connection (default-connection
+// resolution, ChatGPT client-id lookup).
+func (q *Queries) ListProviderConnectionsByUserPage(ctx context.Context, arg ListProviderConnectionsByUserPageParams) ([]ProviderConnection, error) {
+	rows, err := q.db.Query(ctx, listProviderConnectionsByUserPage, arg.UserID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProviderConnection
+	for rows.Next() {
+		var i ProviderConnection
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Kind,
+			&i.BaseUrl,
+			&i.CredentialEnc,
+			&i.Nonce,
+			&i.Label,
+			&i.LastUsedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Adapter,
+			&i.DefaultModel,
+			&i.KeyID,
+			&i.Meta,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setProviderConnectionDefaultModel = `-- name: SetProviderConnectionDefaultModel :one
 UPDATE provider_connections
 SET default_model = $2,

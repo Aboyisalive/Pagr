@@ -227,9 +227,12 @@ func (s *Server) ListChats(w http.ResponseWriter, r *http.Request, id NotebookID
 	if _, ok := s.authorizeNotebook(w, r, user, id, access.ActionUse); !ok {
 		return
 	}
-	rows, err := s.queries.ListChatsByNotebookAndUser(r.Context(), db.ListChatsByNotebookAndUserParams{
+	limit, offset := listPage32(params.Limit, params.Offset)
+	rows, err := s.queries.ListChatsByNotebookAndUserPage(r.Context(), db.ListChatsByNotebookAndUserPageParams{
 		NotebookID: pgtype.UUID{Bytes: id, Valid: true},
 		UserID:     user.ID,
+		Limit:      limit,
+		Offset:     offset,
 	})
 	if err != nil {
 		s.internalError(w, r, "list chats", err)
@@ -239,7 +242,7 @@ func (s *Server) ListChats(w http.ResponseWriter, r *http.Request, id NotebookID
 	for _, row := range rows {
 		items = append(items, toAPIChat(row))
 	}
-	writeJSON(w, http.StatusOK, ChatListResponse{Items: paginate(items, params.Limit, params.Offset)})
+	writeJSON(w, http.StatusOK, ChatListResponse{Items: items})
 }
 
 // CreateChat implements POST /api/v1/notebooks/{id}/chats.
@@ -304,7 +307,10 @@ func (s *Server) ListMessages(w http.ResponseWriter, r *http.Request, id ChatID,
 	if !ok {
 		return
 	}
-	rows, err := s.queries.ListMessagesByChat(r.Context(), chatRow.ID)
+	limit, offset := listPage32(params.Limit, params.Offset)
+	rows, err := s.queries.ListMessagesByChatPage(r.Context(), db.ListMessagesByChatPageParams{
+		ChatID: chatRow.ID, Limit: limit, Offset: offset,
+	})
 	if err != nil {
 		s.internalError(w, r, "list messages", err)
 		return
@@ -313,7 +319,7 @@ func (s *Server) ListMessages(w http.ResponseWriter, r *http.Request, id ChatID,
 	for _, row := range rows {
 		items = append(items, toAPIMessage(row))
 	}
-	writeJSON(w, http.StatusOK, MessageListResponse{Items: paginate(items, params.Limit, params.Offset)})
+	writeJSON(w, http.StatusOK, MessageListResponse{Items: items})
 }
 
 // validSelectionAnchor validates an optional selection anchor

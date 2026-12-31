@@ -85,7 +85,10 @@ func (s *Server) ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID
 	if _, ok := s.authorizeNotebook(w, r, user, id, access.ActionView); !ok {
 		return
 	}
-	rows, err := s.queries.ListNotesByNotebook(r.Context(), pgtype.UUID{Bytes: id, Valid: true})
+	limit, offset := listPage32(params.Limit, params.Offset)
+	rows, err := s.queries.ListNotesByNotebookPage(r.Context(), db.ListNotesByNotebookPageParams{
+		NotebookID: pgtype.UUID{Bytes: id, Valid: true}, Limit: limit, Offset: offset,
+	})
 	if err != nil {
 		s.internalError(w, r, "list notes", err)
 		return
@@ -99,7 +102,7 @@ func (s *Server) ListNotes(w http.ResponseWriter, r *http.Request, id NotebookID
 		}
 		items = append(items, note)
 	}
-	writeJSON(w, http.StatusOK, NoteListResponse{Items: paginate(items, params.Limit, params.Offset)})
+	writeJSON(w, http.StatusOK, NoteListResponse{Items: items})
 }
 
 // CreateNote implements POST /api/v1/notebooks/{id}/notes. The body
@@ -321,8 +324,9 @@ func (s *Server) ListHighlights(w http.ResponseWriter, r *http.Request, id Sourc
 	if !ok {
 		return
 	}
-	rows, err := s.queries.ListHighlightsBySourceForUser(r.Context(), db.ListHighlightsBySourceForUserParams{
-		SourceID: src.ID, UserID: user.ID,
+	limit, offset := listPage32(params.Limit, params.Offset)
+	rows, err := s.queries.ListHighlightsBySourceForUserPage(r.Context(), db.ListHighlightsBySourceForUserPageParams{
+		SourceID: src.ID, UserID: user.ID, Limit: limit, Offset: offset,
 	})
 	if err != nil {
 		s.internalError(w, r, "list highlights", err)
@@ -337,7 +341,7 @@ func (s *Server) ListHighlights(w http.ResponseWriter, r *http.Request, id Sourc
 		}
 		items = append(items, hl)
 	}
-	writeJSON(w, http.StatusOK, HighlightListResponse{Items: paginate(items, params.Limit, params.Offset)})
+	writeJSON(w, http.StatusOK, HighlightListResponse{Items: items})
 }
 
 // ListNotebookHighlights implements
@@ -351,9 +355,12 @@ func (s *Server) ListNotebookHighlights(w http.ResponseWriter, r *http.Request, 
 	if _, ok := s.authorizeNotebook(w, r, user, id, access.ActionView); !ok {
 		return
 	}
-	rows, err := s.queries.ListHighlightsByNotebookForUser(r.Context(), db.ListHighlightsByNotebookForUserParams{
+	limit, offset := listPage32(params.Limit, params.Offset)
+	rows, err := s.queries.ListHighlightsByNotebookForUserPage(r.Context(), db.ListHighlightsByNotebookForUserPageParams{
 		NotebookID: pgtype.UUID{Bytes: id, Valid: true},
 		UserID:     user.ID,
+		Limit:      limit,
+		Offset:     offset,
 	})
 	if err != nil {
 		s.internalError(w, r, "list notebook highlights", err)
@@ -374,7 +381,7 @@ func (s *Server) ListNotebookHighlights(w http.ResponseWriter, r *http.Request, 
 		hl.SourceTitle = &title
 		items = append(items, hl)
 	}
-	writeJSON(w, http.StatusOK, HighlightListResponse{Items: paginate(items, params.Limit, params.Offset)})
+	writeJSON(w, http.StatusOK, HighlightListResponse{Items: items})
 }
 
 // CreateHighlight implements POST /api/v1/sources/{id}/highlights.

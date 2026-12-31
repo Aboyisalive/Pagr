@@ -204,6 +204,59 @@ func (q *Queries) ListOutputsByNotebook(ctx context.Context, notebookID pgtype.U
 	return items, nil
 }
 
+const listOutputsByNotebookPage = `-- name: ListOutputsByNotebookPage :many
+SELECT id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id FROM outputs WHERE notebook_id = $1
+ORDER BY created_at DESC, id DESC
+LIMIT $2 OFFSET $3
+`
+
+type ListOutputsByNotebookPageParams struct {
+	NotebookID pgtype.UUID `json:"notebook_id"`
+	Limit      int32       `json:"limit"`
+	Offset     int32       `json:"offset"`
+}
+
+// Payload is returned whole: the Studio panel opens an output from
+// this list and there is no GET /outputs/{id}, so eliding payload
+// here would break opening ready outputs while polling. The page
+// bound caps how many payloads one poll can carry.
+func (q *Queries) ListOutputsByNotebookPage(ctx context.Context, arg ListOutputsByNotebookPageParams) ([]Output, error) {
+	rows, err := q.db.Query(ctx, listOutputsByNotebookPage, arg.NotebookID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Output
+	for rows.Next() {
+		var i Output
+		if err := rows.Scan(
+			&i.ID,
+			&i.NotebookID,
+			&i.CreatedBy,
+			&i.Kind,
+			&i.Title,
+			&i.Language,
+			&i.Payload,
+			&i.SourceIds,
+			&i.Model,
+			&i.Version,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Focus,
+			&i.Error,
+			&i.ConnectionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const maxOutputVersion = `-- name: MaxOutputVersion :one
 SELECT COALESCE(MAX(version), 0)::int AS max_version
 FROM outputs

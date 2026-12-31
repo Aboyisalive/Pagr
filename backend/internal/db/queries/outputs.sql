@@ -14,6 +14,15 @@ SELECT * FROM outputs WHERE id = $1;
 -- name: ListOutputsByNotebook :many
 SELECT * FROM outputs WHERE notebook_id = $1 ORDER BY created_at DESC, id DESC;
 
+-- name: ListOutputsByNotebookPage :many
+-- Payload is returned whole: the Studio panel opens an output from
+-- this list and there is no GET /outputs/{id}, so eliding payload
+-- here would break opening ready outputs while polling. The page
+-- bound caps how many payloads one poll can carry.
+SELECT * FROM outputs WHERE notebook_id = $1
+ORDER BY created_at DESC, id DESC
+LIMIT $2 OFFSET $3;
+
 -- name: UpdateOutput :one
 UPDATE outputs
 SET title      = $2,

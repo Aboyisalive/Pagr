@@ -116,6 +116,48 @@ func (q *Queries) ListNotesByNotebook(ctx context.Context, notebookID pgtype.UUI
 	return items, nil
 }
 
+const listNotesByNotebookPage = `-- name: ListNotesByNotebookPage :many
+SELECT id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at FROM notes WHERE notebook_id = $1
+ORDER BY updated_at DESC, id DESC
+LIMIT $2 OFFSET $3
+`
+
+type ListNotesByNotebookPageParams struct {
+	NotebookID pgtype.UUID `json:"notebook_id"`
+	Limit      int32       `json:"limit"`
+	Offset     int32       `json:"offset"`
+}
+
+func (q *Queries) ListNotesByNotebookPage(ctx context.Context, arg ListNotesByNotebookPageParams) ([]Note, error) {
+	rows, err := q.db.Query(ctx, listNotesByNotebookPage, arg.NotebookID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Note
+	for rows.Next() {
+		var i Note
+		if err := rows.Scan(
+			&i.ID,
+			&i.NotebookID,
+			&i.AuthorID,
+			&i.Title,
+			&i.Content,
+			&i.PlainText,
+			&i.FromMessageID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchNotesByNotebook = `-- name: SearchNotesByNotebook :many
 SELECT id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at FROM notes
 WHERE notebook_id = $1 AND plain_text ILIKE '%' || $2 || '%'

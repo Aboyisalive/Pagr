@@ -16,6 +16,15 @@ SELECT * FROM chats
 WHERE notebook_id = $1 AND user_id = $2
 ORDER BY created_at;
 
+-- name: ListChatsByNotebookAndUserPage :many
+-- Paged variant for the list endpoint; the unbounded query above stays
+-- for internal/export callers. id breaks created_at ties so pages are
+-- stable (no row repeated or skipped across pages).
+SELECT * FROM chats
+WHERE notebook_id = $1 AND user_id = $2
+ORDER BY created_at, id
+LIMIT $3 OFFSET $4;
+
 -- name: UpdateChatTitle :one
 UPDATE chats
 SET title      = $2,

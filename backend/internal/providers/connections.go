@@ -38,6 +38,7 @@ type ConnectionQuerier interface {
 	CreateProviderConnection(ctx context.Context, arg db.CreateProviderConnectionParams) (db.ProviderConnection, error)
 	GetProviderConnection(ctx context.Context, id pgtype.UUID) (db.ProviderConnection, error)
 	ListProviderConnectionsByUser(ctx context.Context, userID pgtype.UUID) ([]db.ProviderConnection, error)
+	ListProviderConnectionsByUserPage(ctx context.Context, arg db.ListProviderConnectionsByUserPageParams) ([]db.ProviderConnection, error)
 	DeleteProviderConnection(ctx context.Context, id pgtype.UUID) error
 	TouchProviderConnection(ctx context.Context, id pgtype.UUID) (db.ProviderConnection, error)
 	UpdateProviderConnection(ctx context.Context, arg db.UpdateProviderConnectionParams) (db.ProviderConnection, error)
@@ -392,7 +393,10 @@ func (s *ConnectionService) Create(ctx context.Context, userID pgtype.UUID, in C
 	return viewOf(row, Last4(apiKey)), nil
 }
 
-// List returns the user's connections, masked.
+// List returns the user's connections, masked. Internal callers that
+// must scan every connection (default-connection resolution, ingest,
+// output jobs) use this unbounded form; the list endpoint uses
+// ListPage so only one page is fetched and decrypted.
 func (s *ConnectionService) List(ctx context.Context, userID pgtype.UUID) ([]ConnectionView, error) {
 	if err := s.requireConfigured(); err != nil {
 		return nil, err
@@ -401,11 +405,39 @@ func (s *ConnectionService) List(ctx context.Context, userID pgtype.UUID) ([]Con
 	if err != nil {
 		return nil, fmt.Errorf("providers: list connections: %w", err)
 	}
+	return s.viewsOf(rows), nil
+}
+
+// ListPage returns one page of the user's connections, masked, paging
+// in SQL. Only rows on the page are decrypted for their last-4 hint.
+// limit/offset are expected already resolved and clamped by the HTTP
+// layer (see listPage32); negative values are floored at 0 here so a
+// stray caller cannot produce a negative LIMIT/OFFSET SQL error.
+func (s *ConnectionService) ListPage(ctx context.Context, userID pgtype.UUID, limit, offset int32) ([]ConnectionView, error) {
+	if err := s.requireConfigured(); err != nil {
+		return nil, err
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := s.q.ListProviderConnectionsByUserPage(ctx, db.ListProviderConnectionsByUserPageParams{
+		UserID: userID, Limit: limit, Offset: offset,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("providers: list connections page: %w", err)
+	}
+	return s.viewsOf(rows), nil
+}
+
+func (s *ConnectionService) viewsOf(rows []db.ProviderConnection) []ConnectionView {
 	views := make([]ConnectionView, 0, len(rows))
 	for _, row := range rows {
 		views = append(views, viewOf(row, s.last4For(row)))
 	}
-	return views, nil
+	return views
 }
 
 // ownedRow loads a connection and enforces ownership.

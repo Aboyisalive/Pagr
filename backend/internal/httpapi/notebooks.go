@@ -64,26 +64,31 @@ func (s *Server) ListNotebooks(w http.ResponseWriter, r *http.Request, params Li
 	if !ok {
 		return
 	}
-	rows, err := s.queries.ListNotebooksForUser(r.Context(), user.ID)
+	// Role filter and role resolution happen in SQL, before
+	// LIMIT/OFFSET (ListNotebooksForUserPage), so pages are never
+	// short and there is no per-row role lookup.
+	limit, offset := listPage32(params.Limit, params.Offset)
+	rows, err := s.queries.ListNotebooksForUserPage(r.Context(), db.ListNotebooksForUserPageParams{
+		UserID: user.ID, Limit: limit, Offset: offset,
+	})
 	if err != nil {
 		s.internalError(w, r, "list notebooks", err)
 		return
 	}
 	items := make([]Notebook, 0, len(rows))
-	for _, nb := range rows {
-		role, found, err := access.RoleFor(r.Context(), s.queries, user.ID, nb.ID)
-		if err != nil {
-			s.internalError(w, r, "resolve notebook role", err)
-			return
-		}
-		if !found || !access.Allowed(role, access.ActionView) {
+	for _, row := range rows {
+		role := access.Role(row.Role)
+		if !access.Allowed(role, access.ActionView) {
 			continue
 		}
-		items = append(items, toAPINotebook(nb, role))
+		items = append(items, toAPINotebook(db.Notebook{
+			ID: row.ID, OwnerID: row.OwnerID, Title: row.Title,
+			Instructions: row.Instructions, OutputLanguage: row.OutputLanguage,
+			AccessMode: row.AccessMode, ArchivedAt: row.ArchivedAt,
+			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		}, role))
 	}
-	// Page after the role filter above: SQL LIMIT would page before
-	// filtering, returning short pages (see paginate).
-	writeJSON(w, http.StatusOK, NotebookListResponse{Items: paginate(items, params.Limit, params.Offset)})
+	writeJSON(w, http.StatusOK, NotebookListResponse{Items: items})
 }
 
 // CreateNotebook implements POST /api/v1/notebooks. The notebook and the
