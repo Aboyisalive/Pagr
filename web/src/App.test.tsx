@@ -50,7 +50,7 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders terms and privacy pages", () => {
+  it("renders terms and privacy pages", async () => {
     const queryClient = new QueryClient();
     render(
       <QueryClientProvider client={queryClient}>
@@ -60,7 +60,7 @@ describe("App", () => {
       </QueryClientProvider>,
     );
     expect(
-      screen.getByRole("heading", { name: "Privacy" }),
+      await screen.findByRole("heading", { name: "Privacy" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/encrypted at rest/)).toBeInTheDocument();
   });

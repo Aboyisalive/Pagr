@@ -3,20 +3,57 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes } from "react-router-dom";
-import type { ReactNode } from "react";
+import { Suspense, lazy, type ReactNode } from "react";
 
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { AuthForm } from "@/features/auth/AuthForm";
 import { fetchMe, meQueryKey } from "@/lib/api/auth";
 import { ApiProblemError, type User } from "@/lib/api/client";
-import { NotebookListPage } from "@/pages/NotebookListPage";
-import { ConnectPage } from "@/pages/ConnectPage";
-import { WorkspacePage } from "@/pages/WorkspacePage";
 import { LandingPage } from "@/pages/LandingPage";
-import { LaunchPage } from "@/pages/LaunchPage";
-import { OAuthReturnPage } from "@/pages/OAuthReturnPage";
-import { LegalPage } from "@/pages/LegalPage";
+
+// Route-level code splitting: the landing page must not ship the whole
+// app (workspace editor, PDF viewer, connect flow) in the first bundle.
+const NotebookListPage = lazy(() =>
+  import("@/pages/NotebookListPage").then((m) => ({
+    default: m.NotebookListPage,
+  })),
+);
+const ConnectPage = lazy(() =>
+  import("@/pages/ConnectPage").then((m) => ({ default: m.ConnectPage })),
+);
+const WorkspacePage = lazy(() =>
+  import("@/pages/WorkspacePage").then((m) => ({
+    default: m.WorkspacePage,
+  })),
+);
+const LaunchPage = lazy(() =>
+  import("@/pages/LaunchPage").then((m) => ({ default: m.LaunchPage })),
+);
+const OAuthReturnPage = lazy(() =>
+  import("@/pages/OAuthReturnPage").then((m) => ({
+    default: m.OAuthReturnPage,
+  })),
+);
+const LegalPage = lazy(() =>
+  import("@/pages/LegalPage").then((m) => ({ default: m.LegalPage })),
+);
+
+function RouteFallback() {
+  const { t } = useTranslation();
+  return (
+    <main
+      className="app-shell flex min-h-dvh flex-col items-center justify-center gap-4 px-4"
+      aria-busy="true"
+    >
+      <Logo />
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+        {t("shell.loading")}
+      </p>
+    </main>
+  );
+}
 
 /** Gate for signed-in screens: resolves the session via GET /api/v1/me. */
 function Protected({ children }: { children: (user: User) => ReactNode }) {
@@ -66,6 +103,7 @@ function Protected({ children }: { children: (user: User) => ReactNode }) {
 
 export default function App() {
   return (
+    <Suspense fallback={<RouteFallback />}>
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route
@@ -96,5 +134,6 @@ export default function App() {
       <Route path="/sign-up" element={<AuthForm mode="sign-up" />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }
