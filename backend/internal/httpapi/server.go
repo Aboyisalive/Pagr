@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -116,6 +117,10 @@ type Options struct {
 	// Sidecar, when set, is probed by /readyz (Phase 12). Nil means
 	// the sidecar check reports not_configured.
 	Sidecar Pinger
+	// TrustedProxies lists CIDRs whose X-Forwarded-For header is
+	// trusted when resolving the client IP for rate limiting (see
+	// Server.clientIP). Empty/nil trusts nobody: the peer IP only.
+	TrustedProxies []netip.Prefix
 }
 
 // IngestEnqueuer queues ingestion jobs (ingest.Client in production).
@@ -157,6 +162,7 @@ type Server struct {
 	webSearcher    websearch.Searcher
 	sidecar        Pinger
 	clientLimiter  *clientLimiter
+	trustedProxies []netip.Prefix
 	// userResolver, when set, replaces requireUser for the OAuth
 	// handlers. Test seam only: handler tests stub the authenticated
 	// user/session so they can run without a database while the
@@ -253,6 +259,7 @@ func NewServer(opts Options) *Server {
 		webSearcher:    webSearcher,
 		sidecar:        opts.Sidecar,
 		clientLimiter:  newClientLimiter(opts.RateLimits),
+		trustedProxies: opts.TrustedProxies,
 	}
 }
 

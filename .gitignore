@@ -5,6 +5,12 @@
 !deploy/.env.prod.example
 backups/
 
+# Deploy state on the production host (written by deploy/auto-deploy.sh)
+deploy/.deploy-pin
+deploy/.deployed-commit
+deploy/.deploy-attempted
+deploy/.deploy-tools/
+
 # Go
 /backend/bin/
 /pagr

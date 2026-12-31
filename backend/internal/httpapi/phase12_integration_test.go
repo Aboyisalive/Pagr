@@ -183,10 +183,12 @@ func (f *phase12Fixture) signup(c *client, email, password string) string {
 		fmt.Sprintf(`{"email":%q,"password":%q}`, email, password))
 	require.Equal(c.t, http.StatusCreated, code, string(body))
 	var u struct {
-		ID string `json:"id"`
+		User struct {
+			ID string `json:"id"`
+		} `json:"user"`
 	}
 	require.NoError(c.t, json.Unmarshal(body, &u))
-	return u.ID
+	return u.User.ID
 }
 
 func (f *phase12Fixture) createNotebook(c *client, title string) (string, pgtype.UUID) {

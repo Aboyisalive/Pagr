@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -52,14 +53,75 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// clientIP returns the peer IP. Forwarded headers are not trusted (no
-// trusted-proxy configuration yet), so rate limiting keys on RemoteAddr.
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
+// clientIP returns the client IP to key rate limits on.
+//
+// The peer is the IP in RemoteAddr. X-Forwarded-For is honoured only
+// when the peer is in TrustedProxies (PAGR_TRUSTED_PROXIES): behind a
+// reverse proxy (Caddy in production) every request otherwise shares
+// the proxy's single IP and one bucket. With no proxies configured
+// nobody is trusted and the peer IP is returned as-is.
+//
+// When the peer is trusted, XFF is scanned right-to-left skipping
+// trusted hops: the first untrusted entry is the client (anything to
+// its left may be spoofed). If every entry is trusted the leftmost
+// wins. Any malformed entry encountered while scanning falls back to
+// the peer — a malformed chain is never trusted. Returned IPs are
+// normalized via netip so equivalent forms share a bucket.
+func (s *Server) clientIP(r *http.Request) string {
+	peer, ok := peerAddr(r.RemoteAddr)
+	if !ok {
 		return r.RemoteAddr
 	}
-	return host
+	if !s.isTrustedProxy(peer) {
+		return peer.String()
+	}
+	xff := r.Header.Get("X-Forwarded-For")
+	if strings.TrimSpace(xff) == "" {
+		return peer.String()
+	}
+	entries := strings.Split(xff, ",")
+	var leftmost netip.Addr
+	for i := len(entries) - 1; i >= 0; i-- {
+		addr, err := netip.ParseAddr(strings.TrimSpace(entries[i]))
+		if err != nil || addr.Zone() != "" {
+			return peer.String()
+		}
+		addr = addr.Unmap()
+		leftmost = addr
+		if !s.isTrustedProxy(addr) {
+			return addr.String()
+		}
+	}
+	// Every entry was trusted: use the leftmost.
+	return leftmost.String()
+}
+
+// peerAddr extracts and normalizes the peer IP from RemoteAddr
+// (host:port, handling IPv6 brackets). ok=false when RemoteAddr does
+// not carry a parseable IP, in which case callers fall back to the
+// raw RemoteAddr string.
+func peerAddr(remoteAddr string) (netip.Addr, bool) {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = remoteAddr // bare IP without a port
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil || addr.Zone() != "" {
+		return netip.Addr{}, false
+	}
+	return addr.Unmap(), true
+}
+
+func (s *Server) isTrustedProxy(addr netip.Addr) bool {
+	if s == nil {
+		return false
+	}
+	for _, prefix := range s.trustedProxies {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) rateLimited(w http.ResponseWriter, r *http.Request, retry time.Duration) {
@@ -244,7 +306,7 @@ func (s *Server) Signup(w http.ResponseWriter, r *http.Request, _ SignupParams) 
 		WriteBadRequest(w, r, "a valid email is required")
 		return
 	}
-	if allowed, retry := s.limiter.AllowSignup(clientIP(r), email); !allowed {
+	if allowed, retry := s.limiter.AllowSignup(s.clientIP(r), email); !allowed {
 		s.rateLimited(w, r, retry)
 		return
 	}
@@ -276,7 +338,28 @@ func (s *Server) Signup(w http.ResponseWriter, r *http.Request, _ SignupParams) 
 		s.internalError(w, r, "hash password", err)
 		return
 	}
-	user, err := s.queries.CreateUser(r.Context(), db.CreateUserParams{
+	// Stage 0.4: generate the recovery-code set up front (plain codes
+	// are returned exactly once below and never stored); the user and
+	// the code hashes are inserted in ONE transaction so an account
+	// can never exist without its codes (or vice versa). s.pool backs
+	// s.queries whenever queries is non-nil (see NewServer).
+	recoveryCodes, err := auth.GenerateRecoveryCodes()
+	if err != nil {
+		s.internalError(w, r, "generate recovery codes", err)
+		return
+	}
+	if s.pool == nil {
+		s.noDatabase(w, r)
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.internalError(w, r, "begin signup", err)
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+	q := s.queries.WithTx(tx)
+	user, err := q.CreateUser(r.Context(), db.CreateUserParams{
 		Email:        email,
 		PasswordHash: hash,
 		DisplayName:  displayName,
@@ -296,11 +379,22 @@ func (s *Server) Signup(w http.ResponseWriter, r *http.Request, _ SignupParams) 
 		s.internalError(w, r, "create user", err)
 		return
 	}
+	if err := insertRecoveryCodeSet(r.Context(), q, user.ID, recoveryCodes); err != nil {
+		s.internalError(w, r, "insert recovery codes", err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.internalError(w, r, "commit signup", err)
+		return
+	}
 	if !s.startSession(w, r, user) {
 		return
 	}
 	s.logEvent(r, user.ID, pgtype.UUID{}, "user.signup")
-	writeJSON(w, http.StatusCreated, toAPIUser(user))
+	writeJSON(w, http.StatusCreated, SignupResponse{
+		User:          toAPIUser(user),
+		RecoveryCodes: recoveryCodes,
+	})
 }
 
 // Login implements POST /api/v1/auth/login.
@@ -314,7 +408,7 @@ func (s *Server) Login(w http.ResponseWriter, r *http.Request, _ LoginParams) {
 		return
 	}
 	email, _ := normalizeEmail(string(req.Email))
-	if allowed, retry := s.limiter.AllowLogin(clientIP(r), email); !allowed {
+	if allowed, retry := s.limiter.AllowLogin(s.clientIP(r), email); !allowed {
 		s.rateLimited(w, r, retry)
 		return
 	}

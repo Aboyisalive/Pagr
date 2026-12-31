@@ -89,6 +89,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset a password with a single-use recovery code
+         * @description No session is required. Unknown email, malformed, wrong and already-used codes all fail with the identical 401 problem so account existence is not revealed. On success the code is burned atomically, the password is replaced, every session for the user is revoked, and the session cookie is cleared. Remaining unused codes stay valid.
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -119,6 +139,27 @@ export interface paths {
         get: operations["exportMe"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count of the signed-in user's unused recovery codes */
+        get: operations["getRecoveryCodes"];
+        put?: never;
+        /**
+         * Generate a fresh set of recovery codes, replacing unused ones
+         * @description Requires the current password. On success the previous unused codes stop working, used codes stay as history, and the new plain codes are returned exactly once. A wrong password is 401 and the existing codes stay valid.
+         */
+        post: operations["generateRecoveryCodes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -942,6 +983,48 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        SignupResponse: {
+            user: components["schemas"]["User"];
+            /** @description Plain recovery codes, shown exactly once; only hashes are stored. */
+            recovery_codes: string[];
+        };
+        ResetPasswordRequest: {
+            /** Format: email */
+            email: string;
+            /** @description A single-use recovery code (hyphens/spaces and case are ignored). */
+            recovery_code: string;
+            /** Format: password */
+            new_password: string;
+        };
+        RecoveryCodeStatusResponse: {
+            /** @description Number of unused recovery codes. */
+            remaining: number;
+        };
+        GenerateRecoveryCodesRequest: {
+            /**
+             * Format: password
+             * @description The current password, confirming regeneration.
+             */
+            password: string;
+        };
+        GenerateRecoveryCodesResponse: {
+            /** @description Plain recovery codes, shown exactly once; only hashes are stored. */
+            recovery_codes: string[];
+            /** @description Number of unused recovery codes after regeneration (10). */
+            remaining: number;
+        };
+        RecoveryCodeExportItem: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            used_at: string | null;
+        };
+        RecoveryCodesExport: {
+            /** @description Number of unused recovery codes. */
+            remaining: number;
+            /** @description Recovery-code metadata only (timestamps, never hashes or plain codes). */
+            codes: components["schemas"]["RecoveryCodeExportItem"][];
+        };
         UpdateMeRequest: {
             display_name?: string;
             ui_language?: string;
@@ -959,6 +1042,7 @@ export interface components {
             notebooks: {
                 [key: string]: unknown;
             }[];
+            recovery_codes: components["schemas"]["RecoveryCodesExport"];
         };
         Notebook: {
             /** Format: uuid */
@@ -1686,13 +1770,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Account created. */
+            /** @description Account created. The recovery codes are shown exactly once here. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["User"];
+                    "application/json": components["schemas"]["SignupResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -1748,6 +1832,34 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password reset. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
         };
@@ -1848,6 +1960,57 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Remaining unused recovery codes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodeStatusResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    generateRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateRecoveryCodesRequest"];
+            };
+        };
+        responses: {
+            /** @description New recovery codes (shown exactly once). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerateRecoveryCodesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     listNotebooks: {

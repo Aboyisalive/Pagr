@@ -66,11 +66,11 @@ paths:
               $ref: "#/components/schemas/SignupRequest"
       responses:
         "201":
-          description: Account created.
+          description: Account created. The recovery codes are shown exactly once here.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/User"
+                $ref: "#/components/schemas/SignupResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "409":
@@ -115,6 +115,36 @@ paths:
       responses:
         "204":
           description: Signed out.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/auth/reset-password:
+    post:
+      operationId: resetPassword
+      summary: Reset a password with a single-use recovery code
+      description: >-
+        No session is required. Unknown email, malformed, wrong and
+        already-used codes all fail with the identical 401 problem so
+        account existence is not revealed. On success the code is
+        burned atomically, the password is replaced, every session for
+        the user is revoked, and the session cookie is cleared.
+        Remaining unused codes stay valid.
+      tags:
+        - auth
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "204":
+          description: Password reset.
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -201,6 +231,56 @@ paths:
                 $ref: "#/components/schemas/AccountExport"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /api/v1/me/recovery-codes:
+    get:
+      operationId: getRecoveryCodes
+      summary: Count of the signed-in user's unused recovery codes
+      tags:
+        - auth
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Remaining unused recovery codes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecoveryCodeStatusResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: generateRecoveryCodes
+      summary: Generate a fresh set of recovery codes, replacing unused ones
+      description: >-
+        Requires the current password. On success the previous unused
+        codes stop working, used codes stay as history, and the new
+        plain codes are returned exactly once. A wrong password is
+        401 and the existing codes stay valid.
+      tags:
+        - auth
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateRecoveryCodesRequest"
+      responses:
+        "201":
+          description: New recovery codes (shown exactly once).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerateRecoveryCodesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/notebooks:
     get:
       operationId: listNotebooks
@@ -1916,6 +1996,106 @@ components:
         password:
           type: string
           format: password
+    SignupResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - user
+        - recovery_codes
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        recovery_codes:
+          type: array
+          description: Plain recovery codes, shown exactly once; only hashes are stored.
+          minItems: 10
+          maxItems: 10
+          items:
+            type: string
+    ResetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - recovery_code
+        - new_password
+      properties:
+        email:
+          type: string
+          format: email
+        recovery_code:
+          type: string
+          description: A single-use recovery code (hyphens/spaces and case are ignored).
+        new_password:
+          type: string
+          format: password
+          minLength: 8
+    RecoveryCodeStatusResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - remaining
+      properties:
+        remaining:
+          type: integer
+          description: Number of unused recovery codes.
+    GenerateRecoveryCodesRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - password
+      properties:
+        password:
+          type: string
+          format: password
+          description: The current password, confirming regeneration.
+    GenerateRecoveryCodesResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - recovery_codes
+        - remaining
+      properties:
+        recovery_codes:
+          type: array
+          description: Plain recovery codes, shown exactly once; only hashes are stored.
+          minItems: 10
+          maxItems: 10
+          items:
+            type: string
+        remaining:
+          type: integer
+          description: Number of unused recovery codes after regeneration (10).
+    RecoveryCodeExportItem:
+      type: object
+      additionalProperties: false
+      required:
+        - created_at
+        - used_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        used_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+    RecoveryCodesExport:
+      type: object
+      additionalProperties: false
+      required:
+        - remaining
+        - codes
+      properties:
+        remaining:
+          type: integer
+          description: Number of unused recovery codes.
+        codes:
+          type: array
+          description: Recovery-code metadata only (timestamps, never hashes or plain codes).
+          items:
+            $ref: "#/components/schemas/RecoveryCodeExportItem"
     UpdateMeRequest:
       type: object
       additionalProperties: false
@@ -1942,6 +2122,7 @@ components:
         - exported_at
         - user
         - notebooks
+        - recovery_codes
       properties:
         exported_at:
           type: string
@@ -1954,6 +2135,8 @@ components:
           items:
             type: object
             additionalProperties: true
+        recovery_codes:
+          $ref: "#/components/schemas/RecoveryCodesExport"
     Notebook:
       type: object
       additionalProperties: false

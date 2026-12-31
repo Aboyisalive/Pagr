@@ -17,8 +17,15 @@ export interface SignUpInput {
   displayName?: string;
 }
 
-export async function signUp(input: SignUpInput): Promise<User> {
-  return unwrap(
+/** Signup result (Stage 0.4): the user plus the plain recovery codes,
+ * which the server returns exactly once and never stores. */
+export interface SignUpResult {
+  user: User;
+  recoveryCodes: string[];
+}
+
+export async function signUp(input: SignUpInput): Promise<SignUpResult> {
+  const data = unwrap(
     await api.POST("/api/v1/auth/signup", {
       ...csrfParams,
       body: {
@@ -29,7 +36,53 @@ export async function signUp(input: SignUpInput): Promise<User> {
       },
     }),
   );
+  return { user: data.user, recoveryCodes: data.recovery_codes };
 }
+
+/** Unused-recovery-code count for the signed-in user (Stage 0.4). */
+export async function fetchRecoveryCodeStatus(): Promise<{
+  remaining: number;
+}> {
+  return unwrap(await api.GET("/api/v1/me/recovery-codes"));
+}
+
+/**
+ * Generate a fresh recovery-code set (Stage 0.4). The current password
+ * must verify (401 keeps the existing codes valid). The plain codes
+ * are returned exactly once.
+ */
+export async function generateRecoveryCodes(password: string): Promise<{
+  recoveryCodes: string[];
+  remaining: number;
+}> {
+  const data = unwrap(
+    await api.POST("/api/v1/me/recovery-codes", {
+      ...csrfParams,
+      body: { password },
+    }),
+  );
+  return { recoveryCodes: data.recovery_codes, remaining: data.remaining };
+}
+
+/**
+ * Reset a forgotten password with a single-use recovery code
+ * (Stage 0.4). No session is needed; failures are uniform 401s from
+ * the API. Success revokes every session server-side (204).
+ */
+export async function resetPassword(
+  email: string,
+  code: string,
+  newPassword: string,
+): Promise<void> {
+  unwrap(
+    await api.POST("/api/v1/auth/reset-password", {
+      ...csrfParams,
+      body: { email, recovery_code: code, new_password: newPassword },
+    }),
+  );
+}
+
+export const recoveryCodeStatusQueryKey = ["recovery-codes"] as const;
 
 export async function signIn(email: string, password: string): Promise<User> {
   return unwrap(
@@ -71,9 +124,7 @@ export async function exportAccountData(): Promise<AccountExport> {
  * deletes nothing. Success is 204 and clears the session cookie.
  */
 export async function deleteAccount(password: string): Promise<void> {
-  unwrap(
-    await api.DELETE("/api/v1/me", { ...csrfParams, body: { password } }),
-  );
+  unwrap(await api.DELETE("/api/v1/me", { ...csrfParams, body: { password } }));
 }
 
 export const meQueryKey = ["me"] as const;

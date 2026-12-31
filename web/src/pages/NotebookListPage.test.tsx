@@ -185,8 +185,11 @@ describe("notebook list (F2)", () => {
     expect(await screen.findByText("Notebook 1")).toBeInTheDocument();
     expect(screen.getByText("Notebook 200")).toBeInTheDocument();
     expect(screen.queryByText("Notebook 201")).not.toBeInTheDocument();
-    expect(urls[0]).toContain("limit=200");
-    expect(urls[0]).toContain("offset=0");
+    // Stage 0.4 also fetches recovery-code status on mount; the
+    // pagination assertions apply to the notebooks request.
+    const notebookUrls = urls.filter((u) => u.includes("/api/v1/notebooks"));
+    expect(notebookUrls[0]).toContain("limit=200");
+    expect(notebookUrls[0]).toContain("offset=0");
 
     await actor.click(
       screen.getByRole("button", { name: "Load more notebooks" }),
@@ -201,7 +204,7 @@ describe("notebook list (F2)", () => {
     ).not.toBeInTheDocument();
   }, 15000);
 
-  it("searches, switches view (persisted) and shows honest collections", async () => {
+  it("searches, switches view (persisted) and hides stub tabs", async () => {
     const history = {
       ...notebook,
       id: "00000000-0000-4000-8000-000000000004",
@@ -229,15 +232,29 @@ describe("notebook list (F2)", () => {
       "true",
     );
 
-    await actor.click(screen.getByRole("tab", { name: "Collections" }));
-    expect(screen.getByText("No collections yet")).toBeInTheDocument();
-    expect(screen.queryByText("Biology")).not.toBeInTheDocument();
-
-    await actor.click(screen.getByRole("tab", { name: "Downloaded" }));
-    expect(screen.getByText("No downloaded notebooks")).toBeInTheDocument();
-
-    await actor.click(screen.getByRole("tab", { name: "Shared" }));
-    expect(screen.getByText("Nothing shared with you yet")).toBeInTheDocument();
+    // Stub tabs and capture buttons are hidden from primary UI; the
+    // default All tab stays selected and notebooks remain visible.
+    expect(
+      screen.queryByRole("tab", { name: "Collections" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "Downloaded" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "Shared" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Camera/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Microphone/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "All" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByText("Biology")).toBeInTheDocument();
+    expect(screen.getByText("History")).toBeInTheDocument();
   });
 
   it("opens settings and account menus from the clean header", async () => {
@@ -274,9 +291,59 @@ describe("notebook list (F2)", () => {
     expect(
       screen.getByRole("menuitem", { name: "Profile" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Premium soon")).toBeInTheDocument();
+    expect(screen.getByText("Free")).toBeInTheDocument();
+    expect(screen.queryByText("Premium soon")).not.toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "Sign out" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("recovery-code prompt (Stage 0.4)", () => {
+  it("prompts a user with no recovery codes and can be dismissed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        if (request.url.includes("/api/v1/me/recovery-codes")) {
+          return json({ remaining: 0 });
+        }
+        return json({ items: [notebook] });
+      }),
+    );
+    const actor = userEvent.setup();
+    renderPage();
+
+    expect(
+      await screen.findByText(/You have no recovery codes yet/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Generate recovery codes" }),
+    ).toHaveAttribute("href", "/app/account");
+
+    await actor.click(
+      screen.getByRole("button", { name: "Dismiss recovery-code reminder" }),
+    );
+    expect(
+      screen.queryByText(/You have no recovery codes yet/),
+    ).not.toBeInTheDocument();
+    sessionStorage.clear();
+  });
+
+  it("stays hidden when the user has unused codes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        if (request.url.includes("/api/v1/me/recovery-codes")) {
+          return json({ remaining: 7 });
+        }
+        return json({ items: [notebook] });
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByText("Biology")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/You have no recovery codes yet/),
+    ).not.toBeInTheDocument();
   });
 });
