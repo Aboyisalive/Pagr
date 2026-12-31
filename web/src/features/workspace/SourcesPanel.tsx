@@ -15,6 +15,7 @@ import {
   Plus,
   Trash2,
   Type,
+  Mic,
   MonitorPlay,
   BookOpen,
   Sparkles,
@@ -48,6 +49,7 @@ const TYPE_ICONS = {
   url: Link2,
   text: Type,
   youtube: MonitorPlay,
+  voice: Mic,
 } as const;
 
 function StatusChip({ source }: { source: Source }) {
