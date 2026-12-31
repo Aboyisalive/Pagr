@@ -12,7 +12,7 @@ import {
   PanelRightOpen,
   Plus,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -22,7 +22,6 @@ import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/features/workspace/ChatPanel";
 import { HighlightsPanel } from "@/features/workspace/HighlightsPanel";
 import { NotebookSettingsPanel } from "@/features/workspace/NotebookSettingsPanel";
-import { NotesPanel } from "@/features/workspace/NotesPanel";
 import { OutputsPanel } from "@/features/workspace/OutputsPanel";
 import {
   SourceViewer,
@@ -48,6 +47,24 @@ import type { Highlight } from "@/lib/api/highlights";
 import { listSources, sourcesQueryKey } from "@/lib/api/sources";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
+
+// Notes pulls in Tiptap/ProseMirror, the heaviest panel dependency,
+// and it only renders on the notes view — keep it out of the
+// workspace chunk. Preload on intent (hover/focus of a notes
+// affordance, or just before a save/create switches to notes) so
+// opening notes usually has no wait.
+const loadNotesPanel = () =>
+  import("@/features/workspace/NotesPanel").then((m) => ({
+    default: m.NotesPanel,
+  }));
+const NotesPanel = lazy(loadNotesPanel);
+
+function preloadNotesPanel() {
+  // Fire-and-forget warm-up. A failed preload is swallowed here; the
+  // real load through lazy/Suspense still surfaces any error when
+  // the panel actually renders.
+  void loadNotesPanel().catch(() => undefined);
+}
 
 type Tab = "sources" | "chat" | "notes" | "outputs";
 type LeftView = "sources" | "settings";
@@ -189,6 +206,7 @@ export function WorkspacePage() {
     messageId?: string;
     title?: string;
   }) {
+    preloadNotesPanel();
     const citationLines = input.citations.map(
       (c) =>
         `[${c.n}] ${c.source_title}${c.page ? ` · ${t("workspace.page", { page: c.page })}` : ""} — ${c.quote}`,
@@ -218,6 +236,7 @@ export function WorkspacePage() {
   }
 
   async function createNoteFromSources() {
+    preloadNotesPanel();
     const note = await createNote(id);
     await queryClient.invalidateQueries({ queryKey: notesQueryKey(id) });
     setFocusNoteId(note.id);
@@ -245,6 +264,7 @@ export function WorkspacePage() {
   );
 
   function selectTab(value: Tab) {
+    if (value === "notes") preloadNotesPanel();
     setTab(value);
     if (value === "notes") setRightView("notes");
     if (value === "outputs") setRightView("studio");
@@ -457,6 +477,12 @@ export function WorkspacePage() {
                         type="button"
                         role="tab"
                         aria-selected={rightView === value}
+                        onMouseEnter={() => {
+                          if (value === "notes") preloadNotesPanel();
+                        }}
+                        onFocus={() => {
+                          if (value === "notes") preloadNotesPanel();
+                        }}
                         onClick={() => {
                           setRightView(value);
                           setTab(value === "notes" ? "notes" : "outputs");
@@ -483,7 +509,22 @@ export function WorkspacePage() {
                   </button>
                 </div>
                 {rightView === "notes" ? (
-                  <NotesPanel notebookId={id} focusNoteId={focusNoteId} />
+                  <Suspense
+                    fallback={
+                      <p
+                        aria-busy="true"
+                        className="flex min-h-0 flex-1 items-center justify-center gap-2 px-2 py-6 text-sm text-muted-foreground"
+                      >
+                        <Loader2
+                          aria-hidden="true"
+                          className="size-4 animate-spin"
+                        />
+                        {t("shell.loading")}
+                      </p>
+                    }
+                  >
+                    <NotesPanel notebookId={id} focusNoteId={focusNoteId} />
+                  </Suspense>
                 ) : rightView === "highlights" ? (
                   <HighlightsPanel
                     notebookId={id}
@@ -548,6 +589,8 @@ export function WorkspacePage() {
             <button
               type="button"
               aria-label={t("workspace.createNote")}
+              onMouseEnter={preloadNotesPanel}
+              onFocus={preloadNotesPanel}
               onClick={() => void createNoteFromSources()}
               className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >

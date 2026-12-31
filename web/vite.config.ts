@@ -89,15 +89,51 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        // Name the lazy on-device engine chunks so the PWA precache
-        // exclusion above can target them exactly.
-        manualChunks: (id: string) =>
-          id.includes("@mlc-ai/web-llm")
-            ? "web-llm"
-            : id.includes("@huggingface/transformers") ||
-                id.includes("onnxruntime-web")
-              ? "transformers"
-              : undefined,
+        manualChunks: (id: string) => {
+          // On-device engines first: their chunk names must stay
+          // exactly web-llm*/transformers* so the PWA precache
+          // exclusions above keep targeting them, and they must
+          // never merge into a vendor chunk the shell loads upfront.
+          if (id.includes("@mlc-ai/web-llm")) return "web-llm";
+          if (
+            id.includes("@huggingface/transformers") ||
+            id.includes("onnxruntime-web")
+          )
+            return "transformers";
+          if (!id.includes("node_modules")) return undefined;
+          // Editor: only reachable through the lazy NotesPanel, so
+          // Tiptap/ProseMirror stay out of the workspace and initial
+          // chunks and load with notes.
+          if (id.includes("@tiptap/") || id.includes("prosemirror-"))
+            return "tiptap";
+          // Stable vendor splits for cacheability: app-code deploys
+          // should not bust React/router/query/i18n in every cache.
+          // Deliberately selective rather than "all node_modules":
+          // three.js and pdf.js are lazy chunks with their own
+          // precache exclusions, and lucide icons are tree-shaken
+          // per route — forcing any of those into a shared vendor
+          // chunk would pull them (or unused icons) into the
+          // initial load.
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id))
+            return "vendor-react";
+          if (
+            /node_modules\/(react-router|react-router-dom|cookie|set-cookie-parser)\//.test(
+              id,
+            )
+          )
+            return "vendor-router";
+          if (id.includes("@tanstack/")) return "vendor-query";
+          if (/node_modules\/(i18next|react-i18next)\//.test(id))
+            return "vendor-i18n";
+          if (
+            /node_modules\/(zustand|clsx|tailwind-merge|class-variance-authority|openapi-fetch)\//.test(
+              id,
+            ) ||
+            id.includes("@radix-ui/")
+          )
+            return "vendor";
+          return undefined;
+        },
       },
     },
   },
