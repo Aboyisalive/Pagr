@@ -539,8 +539,8 @@ export const en = {
     viewerNotReady: "This source is still being read. Try again shortly.",
     viewerTextFallback:
       "Showing the extracted text — the original file is not available from the server yet.",
-    passageNotMarked: "Opened the page, but that passage could not be marked.",
-    passageMarked: "Passage marked on {{page}}.",
+    passageNotMarked: "Opened the page, but that passage could not be found.",
+    passageMarked: "Opened at the cited passage on {{page}}.",
     prevPage: "Previous page",
     nextPage: "Next page",
     pageOf: "Page {{page}} of {{count}}",
@@ -685,7 +685,8 @@ export const en = {
     expandStudio: "Expand studio panel",
     backToStudio: "Back to Studio",
     dropTitle: "Add documents",
-    dropBody: "PDF, Word, Markdown, text & more — several at once, up to 25 MB each.",
+    dropBody:
+      "PDF, Word, Markdown, text & more — several at once, up to 25 MB each.",
     chooseFiles: "Choose files",
     tabUpload: "Upload",
     tabLink: "Link",
@@ -699,7 +700,8 @@ export const en = {
     addedFile: "Added {{name}}",
     failedFile: "Couldn't add {{name}}",
     skippedFile: "Skipped {{name}} — unsupported type or over 25 MB",
-    onlyPdf: "That file type is not supported. Try PDF, Word, LibreOffice, Markdown, text, HTML, EPUB or XPS.",
+    onlyPdf:
+      "That file type is not supported. Try PDF, Word, LibreOffice, Markdown, text, HTML, EPUB or XPS.",
     addAnother: "Add another",
     done: "Done",
   },

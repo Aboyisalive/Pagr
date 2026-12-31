@@ -71,9 +71,7 @@ function seedHighlight(
  * notebook list, PATCH, DELETE) plus the text content endpoint.
  * Mutations update the in-memory store so refetches see them.
  */
-function installFetchStub(
-  initial: Record<string, unknown>[] = [],
-): ApiState {
+function installFetchStub(initial: Record<string, unknown>[] = []): ApiState {
   const state: ApiState = {
     highlights: initial.map((h) => ({ ...h })),
     calls: [],
@@ -86,9 +84,7 @@ function installFetchStub(
       const path = url.pathname;
       const method = request.method;
       const rawBody =
-        method === "GET" || method === "DELETE"
-          ? ""
-          : await request.text();
+        method === "GET" || method === "DELETE" ? "" : await request.text();
       const body = rawBody
         ? (JSON.parse(rawBody) as Record<string, unknown>)
         : {};
@@ -190,14 +186,16 @@ function renderViewer(
 async function showSelectionToolbar() {
   const el = await screen.findByText(/Cells divide/);
   const textNode = el.childNodes[0] ?? el;
-  vi.stubGlobal("getSelection", () =>
-    ({
-      toString: () => "Cells divide",
-      isCollapsed: false,
-      anchorNode: textNode,
-      rangeCount: 1,
-      removeAllRanges: vi.fn(),
-    }) as unknown as Selection,
+  vi.stubGlobal(
+    "getSelection",
+    () =>
+      ({
+        toString: () => "Cells divide",
+        isCollapsed: false,
+        anchorNode: textNode,
+        rangeCount: 1,
+        removeAllRanges: vi.fn(),
+      }) as unknown as Selection,
   );
   fireEvent.mouseUp(el);
   await screen.findByRole("radio", { name: /crimson/i });
@@ -213,32 +211,33 @@ describe("source viewer (F6)", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("marks the cited passage despite spacing differences", async () => {
-    renderViewer({ citationQuote: "Spaced revision works better" });
-    const mark = await screen.findByText(/Spaced\s+revision/);
-    expect(mark.tagName).toBe("MARK");
+  it("opens at the cited passage without auto-highlighting it", async () => {
+    const { container } = renderViewer({
+      citationQuote: "Spaced revision works better",
+    });
     expect(
-      await screen.findByText(/Passage marked/),
+      await screen.findByText(/Opened at the cited passage/),
     ).toBeInTheDocument();
+    // Scroll anchor exists, but no mark is painted for the citation:
+    // only highlights the user made themselves are shown.
+    expect(container.querySelector("[data-citation-anchor]")).not.toBeNull();
+    expect(container.querySelectorAll("mark")).toHaveLength(0);
   });
 
-  it("marks the full chunk, not just the 200-char quote", async () => {
+  it("does not paint the full cited chunk either", async () => {
     const { container } = renderViewer({
       citationQuote: "Spaced revision works better than cramming. Cells div…",
       citationChars: { start: 0, end: PAGE_1.length },
     });
-    await screen.findByText(/Passage marked/);
-    const marked = [...container.querySelectorAll("mark")]
-      .map((m) => m.textContent)
-      .join("");
-    expect(marked).toContain("Cells divide.");
+    await screen.findByText(/Opened at the cited passage/);
+    expect(container.querySelector("[data-citation-anchor]")).not.toBeNull();
+    expect(container.querySelectorAll("mark")).toHaveLength(0);
+    expect(container.textContent).toContain("Cells divide.");
   });
 
-  it("says when the passage could not be marked (5.4 step 4)", async () => {
+  it("says when the cited passage could not be found", async () => {
     renderViewer({ citationQuote: "quantum tunnelling in enzymes everywhere" });
-    expect(
-      await screen.findByText(/could not be marked/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/could not be found/)).toBeInTheDocument();
   });
 
   it("highlights survive a reload (remount)", async () => {
@@ -373,13 +372,12 @@ describe("source viewer (F6)", () => {
     );
 
     // Delete -> DELETE and the card closes
-    fireEvent.click(
-      screen.getByRole("button", { name: "Delete highlight" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete highlight" }));
     await waitFor(() =>
       expect(
         api.calls.some(
-          (c) => c.method === "DELETE" && c.path.endsWith("/highlights/hl-seed"),
+          (c) =>
+            c.method === "DELETE" && c.path.endsWith("/highlights/hl-seed"),
         ),
       ).toBe(true),
     );
@@ -411,7 +409,12 @@ describe("source viewer (F6)", () => {
     renderViewer({
       focusHighlight: {
         id: "hl-seed",
-        anchor: { quote: "Cells divide", prefix: "cramming. ", suffix: ".", page: 1 },
+        anchor: {
+          quote: "Cells divide",
+          prefix: "cramming. ",
+          suffix: ".",
+          page: 1,
+        },
       },
     });
 
@@ -513,14 +516,16 @@ describe("source viewer (F6)", () => {
     renderViewer();
     const el = await screen.findByText(/Cells divide/);
     const textNode = el.childNodes[0] ?? el;
-    vi.stubGlobal("getSelection", () =>
-      ({
-        toString: () => "Cells divide",
-        isCollapsed: false,
-        anchorNode: textNode,
-        rangeCount: 1,
-        removeAllRanges: vi.fn(),
-      }) as unknown as Selection,
+    vi.stubGlobal(
+      "getSelection",
+      () =>
+        ({
+          toString: () => "Cells divide",
+          isCollapsed: false,
+          anchorNode: textNode,
+          rangeCount: 1,
+          removeAllRanges: vi.fn(),
+        }) as unknown as Selection,
     );
 
     document.dispatchEvent(new Event("selectionchange"));

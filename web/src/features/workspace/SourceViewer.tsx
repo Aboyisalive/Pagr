@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Check,
@@ -77,7 +73,7 @@ interface PageText {
 }
 
 interface Mark extends MatchRange {
-  kind: "highlight" | "citation";
+  kind: "highlight";
   id: string;
   /** Present when the mark renders a stored highlight (clickable). */
   highlightId?: string;
@@ -95,16 +91,13 @@ function initialHighlightColor(): HighlightColorId {
   }
 }
 
-/** Merge overlapping marks for text rendering (citation wins). */
+/** Merge overlapping user highlights for text rendering. */
 function mergeMarks(marks: Mark[]): Mark[] {
-  const sorted = [...marks].sort(
-    (a, b) => a.start - b.start || b.end - a.end,
-  );
+  const sorted = [...marks].sort((a, b) => a.start - b.start || b.end - a.end);
   const merged: Mark[] = [];
   for (const mark of sorted) {
     const last = merged[merged.length - 1];
     if (last && mark.start < last.end) {
-      if (mark.kind === "citation") last.kind = "citation";
       if (mark.highlightId && !last.highlightId) {
         last.highlightId = mark.highlightId;
         last.color = mark.color;
@@ -119,16 +112,12 @@ function mergeMarks(marks: Mark[]): Mark[] {
 }
 
 /**
- * Full cited passage range. The citation quote is only the first 200
- * chars of the chunk, so marking the quote alone stops mid-passage
- * (the "incomplete highlight" bug). char_start/char_end span the
- * whole chunk in extracted-text offsets; anchor on the quote's
- * located start, then extend by the chunk length.
+ * Locate the cited passage so a citation click can scroll to it.
+ * The passage is NOT highlighted — only highlights the user made
+ * themselves are rendered as marks. The range start becomes an
+ * invisible scroll anchor.
  */
-function citationRange(
-  text: string,
-  citation: Citation,
-): MatchRange | null {
+function citationRange(text: string, citation: Citation): MatchRange | null {
   const found = findAnchor(text, {
     quote: citation.quote,
     prefix: "",
@@ -147,7 +136,9 @@ function citationRange(
     // findAnchor may anchor after leading Markdown punctuation
     // ("# Pagr" -> "Pagr"), so compare alphanumeric heads.
     const stripLead = (v: string) =>
-      normalizeText(v).toLowerCase().replace(/^[^\p{L}\p{N}]+/u, "");
+      normalizeText(v)
+        .toLowerCase()
+        .replace(/^[^\p{L}\p{N}]+/u, "");
     const head = stripLead(text.slice(found.start, extendedEnd));
     const quoteHead = stripLead(citation.quote).slice(0, 40);
     if (quoteHead && head.startsWith(quoteHead)) {
@@ -171,13 +162,16 @@ function isMarkdownSource(source: Source, text: string): boolean {
 function TextPage({
   text,
   marks,
-  citationRef,
+  anchorRef,
+  citationAnchor,
   onOpenHighlight,
   markdown = false,
 }: {
   text: string;
   marks: Mark[];
-  citationRef: React.RefObject<HTMLElement | null>;
+  anchorRef: React.RefObject<HTMLElement | null>;
+  /** Offset of the cited passage start: invisible scroll anchor. */
+  citationAnchor?: number;
   onOpenHighlight?: (highlightId: string) => void;
   markdown?: boolean;
 }) {
@@ -185,16 +179,13 @@ function TextPage({
   if (markdown) {
     const mdMarks: MarkdownMark[] = mergeMarks(marks).map((mark) => {
       const highlightId =
-        mark.highlightId ??
-        (mark.kind === "highlight" ? mark.id : undefined);
+        mark.highlightId ?? (mark.kind === "highlight" ? mark.id : undefined);
       return {
         start: mark.start,
         end: mark.end,
         kind: mark.kind,
         highlightId,
-        color: highlightId
-          ? normalizeHighlightColor(mark.color)
-          : undefined,
+        color: highlightId ? normalizeHighlightColor(mark.color) : undefined,
         label: highlightId
           ? t("workspace.openHighlight", {
               quote: (mark.quote ?? text.slice(mark.start, mark.end)).slice(
@@ -211,67 +202,81 @@ function TextPage({
           content={text}
           marks={mdMarks}
           onMarkClick={onOpenHighlight}
-          citationRef={citationRef}
+          anchorOffset={citationAnchor}
+          anchorRef={anchorRef}
         />
       </div>
     );
   }
   const merged = mergeMarks(marks);
-  const parts: React.ReactNode[] = [];
+  // Segments of plain text / user highlights, split at the citation
+  // anchor so an invisible span can sit at the cited passage start.
+  const segments: { start: number; end: number; mark?: Mark }[] = [];
   let cursor = 0;
-  merged.forEach((mark, i) => {
-    if (mark.start > cursor) parts.push(text.slice(cursor, mark.start));
-    const highlightId =
-      mark.highlightId ?? (mark.kind === "highlight" ? mark.id : undefined);
-    const snippet = (mark.quote ?? text.slice(mark.start, mark.end)).slice(
-      0,
-      80,
-    );
-    parts.push(
-      <mark
-        key={`${mark.id}-${i}`}
-        ref={
-          mark.kind === "citation"
-            ? (citationRef as React.Ref<HTMLElement>)
-            : undefined
-        }
-        data-color={
-          highlightId ? normalizeHighlightColor(mark.color) : undefined
-        }
-        data-highlight-id={highlightId}
-        role={highlightId ? "button" : undefined}
-        tabIndex={highlightId ? 0 : undefined}
-        aria-label={
-          highlightId
-            ? t("workspace.openHighlight", { quote: snippet })
-            : undefined
-        }
-        onClick={
-          highlightId
-            ? () => onOpenHighlight?.(highlightId)
-            : undefined
-        }
-        onKeyDown={
-          highlightId
-            ? (e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onOpenHighlight?.(highlightId);
-                }
-              }
-            : undefined
-        }
-        className={cn(
-          "pagr-highlight",
-          mark.kind === "citation" && "pagr-highlight-citation",
-        )}
-      >
-        {text.slice(mark.start, mark.end)}
-      </mark>,
-    );
+  for (const mark of merged) {
+    if (mark.start > cursor) segments.push({ start: cursor, end: mark.start });
+    segments.push({ start: mark.start, end: mark.end, mark });
     cursor = mark.end;
+  }
+  if (cursor < text.length) segments.push({ start: cursor, end: text.length });
+  const parts: React.ReactNode[] = [];
+  segments.forEach((segment, segIndex) => {
+    const points = [segment.start];
+    if (
+      citationAnchor !== undefined &&
+      citationAnchor > segment.start &&
+      citationAnchor < segment.end
+    ) {
+      points.push(citationAnchor);
+    }
+    points.push(segment.end);
+    for (let i = 0; i + 1 < points.length; i++) {
+      const from = points[i];
+      const to = points[i + 1];
+      if (citationAnchor === from) {
+        parts.push(
+          <span
+            key={`anchor-${segIndex}-${i}`}
+            ref={anchorRef as React.Ref<HTMLElement>}
+            data-citation-anchor=""
+            aria-hidden="true"
+          />,
+        );
+      }
+      const piece = text.slice(from, to);
+      if (!piece) continue;
+      const mark = segment.mark;
+      if (!mark) {
+        parts.push(piece);
+        continue;
+      }
+      const highlightId = mark.highlightId ?? mark.id;
+      const snippet = (mark.quote ?? text.slice(mark.start, mark.end)).slice(
+        0,
+        80,
+      );
+      parts.push(
+        <mark
+          key={`${mark.id}-${segIndex}-${i}`}
+          data-color={normalizeHighlightColor(mark.color)}
+          data-highlight-id={highlightId}
+          role="button"
+          tabIndex={0}
+          aria-label={t("workspace.openHighlight", { quote: snippet })}
+          onClick={() => onOpenHighlight?.(highlightId)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onOpenHighlight?.(highlightId);
+            }
+          }}
+          className="pagr-highlight"
+        >
+          {piece}
+        </mark>,
+      );
+    }
   });
-  if (cursor < text.length) parts.push(text.slice(cursor));
   return (
     <div className="viewer-text whitespace-pre-wrap text-[15px] leading-[1.75]">
       {parts}
@@ -408,8 +413,9 @@ export function SourceViewer({
   const [notice, setNotice] = useState<string | undefined>();
   const [actionError, setActionError] = useState<string | undefined>();
   const [reloadKey, setReloadKey] = useState(0);
-  const [highlightColor, setHighlightColor] =
-    useState<HighlightColorId>(initialHighlightColor);
+  const [highlightColor, setHighlightColor] = useState<HighlightColorId>(
+    initialHighlightColor,
+  );
   const [activeHighlightId, setActiveHighlightId] = useState<
     string | undefined
   >();
@@ -432,8 +438,7 @@ export function SourceViewer({
     queryFn: () => listHighlights(source.id),
   });
 
-  const pageCount =
-    mode === "pdf" ? (pdf?.doc.numPages ?? 0) : pages.length;
+  const pageCount = mode === "pdf" ? (pdf?.doc.numPages ?? 0) : pages.length;
   const currentText =
     mode === "pdf"
       ? pdfPageText
@@ -522,9 +527,7 @@ export function SourceViewer({
   useEffect(() => {
     if (!focusHighlight) return;
     if (focusOpenedRef.current === focusHighlight.id) return;
-    const highlight = highlights.data?.find(
-      (h) => h.id === focusHighlight.id,
-    );
+    const highlight = highlights.data?.find((h) => h.id === focusHighlight.id);
     if (highlight) {
       focusOpenedRef.current = highlight.id;
       openHighlight(highlight, { scroll: true });
@@ -555,8 +558,7 @@ export function SourceViewer({
       try {
         if (source.type === "pdf") {
           const blob =
-            (await fetchSourcePdf(source.id)) ??
-            (await cachedPdf(source.id));
+            (await fetchSourcePdf(source.id)) ?? (await cachedPdf(source.id));
           if (blob && !cancelled) {
             const pdfjs = await import("pdfjs-dist");
             const worker = await import(
@@ -600,14 +602,18 @@ export function SourceViewer({
           quote: highlight.anchor.quote,
         });
     }
-    if (citation && (citation.page ?? page) === page) {
-      const range = citationRange(currentText, citation);
-      if (range) found.push({ ...range, kind: "citation", id: "citation" });
-    }
     return found;
-  }, [currentText, highlights.data, page, citation]);
+  }, [currentText, highlights.data, page]);
 
-  // 5.4 step 4: say so when the cited passage could not be marked.
+  // Cited passage start for the invisible scroll anchor. The passage
+  // itself is never highlighted; only the user's highlights show.
+  const citationAnchor = useMemo<number | undefined>(() => {
+    if (!citation || !currentText) return undefined;
+    if ((citation.page ?? page) !== page) return undefined;
+    return citationRange(currentText, citation)?.start;
+  }, [citation, currentText, page]);
+
+  // Say where the citation landed; scroll to its anchor, no mark.
   useEffect(() => {
     if (!citation || mode === "loading" || mode === "error") return;
     if ((citation.page ?? page) !== page || !currentText) return;
@@ -628,7 +634,7 @@ export function SourceViewer({
     }
     // Only when the citation/page first renders, not on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [citation, mode, page, Boolean(currentText)]);
+  }, [citation, mode, page, currentText]);
 
   // Render the current PDF page: canvas + transparent text layer +
   // highlight rectangles mapped from text-item geometry.
@@ -655,7 +661,10 @@ export function SourceViewer({
       }>;
     };
     const base = pdfPage.getViewport({ scale: 1 });
-    const fitWidth = Math.max(280, (scrollRef.current?.clientWidth ?? 640) - 48);
+    const fitWidth = Math.max(
+      280,
+      (scrollRef.current?.clientWidth ?? 640) - 48,
+    );
     const scale = Math.min(3, (fitWidth / base.width) * zoom);
     const viewport = pdfPage.getViewport({ scale });
 
@@ -672,8 +681,7 @@ export function SourceViewer({
     host.append(canvas);
     const context = canvas.getContext("2d");
     if (!context) return;
-    await pdfPage.render({ canvasContext: context, viewport, canvas })
-      .promise;
+    await pdfPage.render({ canvasContext: context, viewport, canvas }).promise;
 
     const textContent = await pdfPage.getTextContent();
     const items: PdfItem[] = [];
@@ -709,10 +717,6 @@ export function SourceViewer({
           quote: highlight.anchor.quote,
         });
     }
-    if (citation && (citation.page ?? page) === page) {
-      const range = citationRange(text, citation);
-      if (range) pageMarks.push({ ...range, kind: "citation", id: "citation" });
-    }
     for (const mark of pageMarks) {
       for (const item of items) {
         if (item.end <= mark.start || item.start >= mark.end) continue;
@@ -732,10 +736,7 @@ export function SourceViewer({
         const [x2, y2] = corner(x + w, y + item.height * 0.85);
         const rect = [x1, y1, x2, y2];
         const div = document.createElement("div");
-        div.className = cn(
-          "pdf-highlight-rect",
-          mark.kind === "citation" && "pdf-highlight-rect-citation",
-        );
+        div.className = "pdf-highlight-rect";
         if (mark.highlightId) {
           div.dataset.highlightId = mark.highlightId;
           div.dataset.color = normalizeHighlightColor(mark.color);
@@ -745,6 +746,31 @@ export function SourceViewer({
         div.style.width = `${Math.abs(rect[2] - rect[0])}px`;
         div.style.height = `${Math.abs(rect[3] - rect[1])}px`;
         host.append(div);
+      }
+    }
+
+    // Invisible anchor at the cited passage start so a citation
+    // click scrolls there without painting a highlight over the page.
+    if (citation && (citation.page ?? page) === page) {
+      const range = citationRange(text, citation);
+      const item = range
+        ? items.find((it) => it.end > range.start && it.start < range.end)
+        : undefined;
+      if (range && item) {
+        const [a, b, c, d, e, f] = viewport.transform;
+        const px = a * item.transform[4] + c * item.transform[5] + e;
+        const py = b * item.transform[4] + d * item.transform[5] + f;
+        const anchor = document.createElement("div");
+        anchor.dataset.citationAnchor = "";
+        anchor.setAttribute("aria-hidden", "true");
+        anchor.style.position = "absolute";
+        anchor.style.left = `${px}px`;
+        anchor.style.top = `${py}px`;
+        anchor.style.width = "1px";
+        anchor.style.height = "1px";
+        anchor.style.pointerEvents = "none";
+        host.append(anchor);
+        citationRef.current = anchor;
       }
     }
 
@@ -906,9 +932,7 @@ export function SourceViewer({
     mutationFn: (id: string) => deleteHighlight(id),
     onSuccess: async (_data, id) => {
       const wasActive = id === activeHighlightId;
-      setActiveHighlightId((current) =>
-        current === id ? undefined : current,
-      );
+      setActiveHighlightId((current) => (current === id ? undefined : current));
       if (wasActive) {
         setCardError(undefined);
         // The card unmounts with focus inside it; land back on the
@@ -1002,9 +1026,7 @@ export function SourceViewer({
             role={actionError ? "alert" : "status"}
             className={cn(
               "px-4 py-2 text-xs font-medium",
-              actionError
-                ? "text-destructive-text"
-                : "text-muted-foreground",
+              actionError ? "text-destructive-text" : "text-muted-foreground",
             )}
           >
             {actionError ?? notice}
@@ -1058,7 +1080,8 @@ export function SourceViewer({
                 markdown={isMarkdownSource(source, currentText)}
                 text={currentText}
                 marks={marks}
-                citationRef={citationRef}
+                anchorRef={citationRef}
+                citationAnchor={citationAnchor}
                 onOpenHighlight={(id) => openHighlightById(id)}
               />
             </article>

@@ -19,7 +19,7 @@ type CitationRenderer = (token: string) => ReactNode | null;
 export interface MarkdownMark {
   start: number;
   end: number;
-  kind: "citation" | "highlight";
+  kind: "highlight";
   highlightId?: string;
   color?: string;
   label?: string;
@@ -28,8 +28,11 @@ export interface MarkdownMark {
 interface MarkContext {
   marks: MarkdownMark[];
   onMarkClick?: (highlightId: string) => void;
-  citationRef?: RefObject<HTMLElement | null>;
-  citationRefUsed: boolean;
+  /** Invisible scroll anchor (cited passage start); never rendered
+   *  as a highlight — only the user's own highlights are marked. */
+  anchorOffset?: number;
+  anchorRef?: RefObject<HTMLElement | null>;
+  anchorUsed: boolean;
 }
 
 /** Wrap the parts of `text` (at absolute offset `base`) inside marks. */
@@ -39,14 +42,19 @@ function wrapMarked(
   ctx: MarkContext | undefined,
   keyPrefix: string,
 ): ReactNode[] {
-  if (!ctx || ctx.marks.length === 0 || !text) return [text];
+  if (!ctx || !text) return [text];
   const end = base + text.length;
   const relevant = ctx.marks.filter((m) => m.start < end && m.end > base);
-  if (relevant.length === 0) return [text];
+  const anchorHere =
+    ctx.anchorOffset !== undefined && !ctx.anchorUsed && end > ctx.anchorOffset;
+  if (relevant.length === 0 && !anchorHere) return [text];
   const cuts = new Set<number>([0, text.length]);
   for (const m of relevant) {
     cuts.add(Math.max(0, m.start - base));
     cuts.add(Math.min(text.length, m.end - base));
+  }
+  if (anchorHere && ctx.anchorOffset !== undefined) {
+    cuts.add(Math.max(0, Math.min(text.length, ctx.anchorOffset - base)));
   }
   const points = [...cuts].sort((a, b) => a - b);
   const nodes: ReactNode[] = [];
@@ -54,35 +62,48 @@ function wrapMarked(
     const piece = text.slice(points[i], points[i + 1]);
     if (!piece) continue;
     const abs = base + points[i];
-    const mark =
-      relevant.find((m) => m.kind === "citation" && abs >= m.start && abs < m.end) ??
-      relevant.find((m) => abs >= m.start && abs < m.end);
-    if (!mark) { nodes.push(piece); continue; }
+    if (
+      anchorHere &&
+      !ctx.anchorUsed &&
+      ctx.anchorOffset !== undefined &&
+      abs + piece.length > ctx.anchorOffset
+    ) {
+      ctx.anchorUsed = true;
+      nodes.push(
+        <span
+          key={`${keyPrefix}-anchor`}
+          ref={ctx.anchorRef as React.Ref<HTMLElement>}
+          data-citation-anchor=""
+          aria-hidden="true"
+        />,
+      );
+    }
+    const mark = relevant.find((m) => abs >= m.start && abs < m.end);
+    if (!mark) {
+      nodes.push(piece);
+      continue;
+    }
     const highlightId = mark.highlightId;
-    const useRef =
-      mark.kind === "citation" && ctx.citationRef && !ctx.citationRefUsed;
-    if (useRef) ctx.citationRefUsed = true;
     nodes.push(
       <mark
         key={`${keyPrefix}-m${i}`}
-        ref={useRef ? (ctx.citationRef as React.Ref<HTMLElement>) : undefined}
         data-color={highlightId ? mark.color : undefined}
         data-highlight-id={highlightId}
         role={highlightId ? "button" : undefined}
         tabIndex={highlightId ? 0 : undefined}
         aria-label={highlightId ? mark.label : undefined}
         onClick={highlightId ? () => ctx.onMarkClick?.(highlightId) : undefined}
-        onKeyDown={highlightId ? (e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            ctx.onMarkClick?.(highlightId);
-          }
-        } : undefined}
-        className={
-          mark.kind === "citation"
-            ? "pagr-highlight pagr-highlight-citation"
-            : "pagr-highlight"
+        onKeyDown={
+          highlightId
+            ? (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  ctx.onMarkClick?.(highlightId);
+                }
+              }
+            : undefined
         }
+        className="pagr-highlight"
       >
         {piece}
       </mark>,
@@ -117,7 +138,15 @@ function renderInline(
   let i = 0;
   for (const match of text.matchAll(INLINE_RE)) {
     const index = match.index ?? 0;
-    if (index > last) nodes.push(...wrapMarked(text.slice(last, index), base + last, ctx, `${keyPrefix}-pre${i}`));
+    if (index > last)
+      nodes.push(
+        ...wrapMarked(
+          text.slice(last, index),
+          base + last,
+          ctx,
+          `${keyPrefix}-pre${i}`,
+        ),
+      );
     const token = match[0];
     const key = `${keyPrefix}-${i++}`;
     if (match[1]) {
@@ -131,7 +160,13 @@ function renderInline(
       );
     } else if (match[2]) {
       const chip = renderCitation(token);
-      nodes.push(chip ? <span key={key}>{chip}</span> : <span key={key}>{wrapMarked(token, base + index, ctx, key)}</span>);
+      nodes.push(
+        chip ? (
+          <span key={key}>{chip}</span>
+        ) : (
+          <span key={key}>{wrapMarked(token, base + index, ctx, key)}</span>
+        ),
+      );
     } else if (match[3]) {
       const link = /^\[([^\]]+)\]\(([^)\s]+)/.exec(token);
       const href = link ? safeHref(link[2]) : undefined;
@@ -148,30 +183,53 @@ function renderInline(
           </a>,
         );
       } else {
-        nodes.push(<span key={key}>{wrapMarked(token, base + index, ctx, key)}</span>);
+        nodes.push(
+          <span key={key}>{wrapMarked(token, base + index, ctx, key)}</span>,
+        );
       }
     } else if (match[4]) {
       nodes.push(
         <strong key={key} className="font-semibold">
-          {renderInline(token.slice(2, -2), renderCitation, key, base + index + 2, ctx)}
+          {renderInline(
+            token.slice(2, -2),
+            renderCitation,
+            key,
+            base + index + 2,
+            ctx,
+          )}
         </strong>,
       );
     } else if (match[5]) {
       nodes.push(
         <s key={key}>
-          {renderInline(token.slice(2, -2), renderCitation, key, base + index + 2, ctx)}
+          {renderInline(
+            token.slice(2, -2),
+            renderCitation,
+            key,
+            base + index + 2,
+            ctx,
+          )}
         </s>,
       );
     } else {
       nodes.push(
         <em key={key}>
-          {renderInline(token.slice(1, -1), renderCitation, key, base + index + 1, ctx)}
+          {renderInline(
+            token.slice(1, -1),
+            renderCitation,
+            key,
+            base + index + 1,
+            ctx,
+          )}
         </em>,
       );
     }
     last = index + token.length;
   }
-  if (last < text.length) nodes.push(...wrapMarked(text.slice(last), base + last, ctx, `${keyPrefix}-tail`));
+  if (last < text.length)
+    nodes.push(
+      ...wrapMarked(text.slice(last), base + last, ctx, `${keyPrefix}-tail`),
+    );
   return nodes;
 }
 
@@ -191,18 +249,28 @@ export function Markdown({
   renderCitation = () => null,
   marks,
   onMarkClick,
-  citationRef,
+  anchorOffset,
+  anchorRef,
 }: {
   content: string;
   renderCitation?: CitationRenderer;
   /** Passage ranges in `content` offsets, rendered as <mark> inline. */
   marks?: MarkdownMark[];
   onMarkClick?: (highlightId: string) => void;
-  citationRef?: RefObject<HTMLElement | null>;
+  /** Offset of an invisible scroll anchor (cited passage start). */
+  anchorOffset?: number;
+  anchorRef?: RefObject<HTMLElement | null>;
 }) {
-  const ctx: MarkContext | undefined = marks?.length
-    ? { marks, onMarkClick, citationRef, citationRefUsed: false }
-    : undefined;
+  const ctx: MarkContext | undefined =
+    marks?.length || anchorOffset !== undefined
+      ? {
+          marks: marks ?? [],
+          onMarkClick,
+          anchorOffset,
+          anchorRef,
+          anchorUsed: false,
+        }
+      : undefined;
   const lines = content.split("\n");
   const lineStarts: number[] = [];
   {
@@ -214,8 +282,10 @@ export function Markdown({
   }
   const blocks: ReactNode[] = [];
   let paragraph: { text: string; start: number }[] = [];
-  let list: { ordered: boolean; items: { indent: number; text: string; start: number }[] } | null =
-    null;
+  let list: {
+    ordered: boolean;
+    items: { indent: number; text: string; start: number }[];
+  } | null = null;
   let quote: { text: string; start: number }[] = [];
 
   const inline = (text: string, key: string, start = 0) =>
@@ -331,7 +401,11 @@ export function Markdown({
       const Tag = level === 1 ? "h3" : level === 2 ? "h4" : "h5";
       blocks.push(
         <Tag key={index} className={className}>
-          {inline(heading[2], `h${index}`, lineStarts[index] + line.indexOf(heading[2]))}
+          {inline(
+            heading[2],
+            `h${index}`,
+            lineStarts[index] + line.indexOf(heading[2]),
+          )}
         </Tag>,
       );
       continue;
@@ -397,7 +471,10 @@ export function Markdown({
     if (quoteMatch) {
       flushParagraph(`b${index}-p`);
       flushList(`b${index}-l`);
-      quote.push({ text: quoteMatch[1], start: lineStarts[index] + line.indexOf(quoteMatch[1]) });
+      quote.push({
+        text: quoteMatch[1],
+        start: lineStarts[index] + line.indexOf(quoteMatch[1]),
+      });
       continue;
     }
 
@@ -421,7 +498,10 @@ export function Markdown({
 
     flushList(`b${index}-l`);
     flushQuote(`b${index}-q`);
-    paragraph.push({ text: trimmed, start: lineStarts[index] + line.indexOf(trimmed) });
+    paragraph.push({
+      text: trimmed,
+      start: lineStarts[index] + line.indexOf(trimmed),
+    });
   }
   flushAll("end");
 

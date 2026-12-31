@@ -451,12 +451,22 @@ a.citation-chip::after {
   scrollbar-width: thin;
 }
 @keyframes rise-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
-.rise-in { animation: rise-in 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+.rise-in {
+  animation: rise-in 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
 @media (prefers-reduced-motion: reduce) {
-  .rise-in { animation: none; }
+  .rise-in {
+    animation: none;
+  }
 }
 
 /* Fixed GitHub pill floats over scrolling landing text: keep it
@@ -476,17 +486,31 @@ a.citation-chip::after {
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
-.note-editor p { margin: 0 0 0.6em; }
+.note-editor p {
+  margin: 0 0 0.6em;
+}
 .note-editor h2 {
   font-size: 1.15rem;
   font-weight: 700;
   letter-spacing: -0.01em;
   margin: 0.9em 0 0.4em;
 }
-.note-editor h3 { font-size: 1rem; font-weight: 700; margin: 0.8em 0 0.35em; }
-.note-editor ul, .note-editor ol { margin: 0 0 0.6em; padding-left: 1.35em; }
-.note-editor ul { list-style: disc; }
-.note-editor ol { list-style: decimal; }
+.note-editor h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 0.8em 0 0.35em;
+}
+.note-editor ul,
+.note-editor ol {
+  margin: 0 0 0.6em;
+  padding-left: 1.35em;
+}
+.note-editor ul {
+  list-style: disc;
+}
+.note-editor ol {
+  list-style: decimal;
+}
 .note-editor blockquote {
   border-left: 3px solid var(--primary);
   padding-left: 0.8em;
@@ -520,7 +544,10 @@ a.citation-chip::after {
   font-size: 0.85em;
   line-height: 1.55;
 }
-.note-editor pre code { background: transparent; padding: 0; }
+.note-editor pre code {
+  background: transparent;
+  padding: 0;
+}
 .note-editor code {
   font-size: 0.88em;
   background: var(--muted);
@@ -570,10 +597,6 @@ mark.pagr-highlight[data-color="orange"] {
 :root[data-theme="light"] mark.pagr-highlight[data-color="orange"] {
   background: rgb(234 88 12 / 0.22);
 }
-mark.pagr-highlight.pagr-highlight-citation {
-  background: rgb(200 16 46 / 0.5);
-  outline: 1px solid var(--primary);
-}
 mark.pagr-highlight[data-highlight-id] {
   cursor: pointer;
 }
@@ -595,14 +618,17 @@ mark.pagr-highlight[data-highlight-id]:focus-visible {
   transform-origin: 0 0;
   z-index: 2;
 }
-.pdf-text-layer span, .pdf-text-layer br {
+.pdf-text-layer span,
+.pdf-text-layer br {
   color: transparent;
   position: absolute;
   white-space: pre;
   cursor: text;
   transform-origin: 0% 0%;
 }
-.pdf-text-layer ::selection { background: rgb(200 16 46 / 0.4); }
+.pdf-text-layer ::selection {
+  background: rgb(200 16 46 / 0.4);
+}
 .pdf-highlight-rect {
   position: absolute;
   /* Default/unknown colour = crimson. Rects sit on the white page in
@@ -627,12 +653,12 @@ mark.pagr-highlight[data-highlight-id]:focus-visible {
 .pdf-highlight-rect[data-color="orange"] {
   background: rgb(234 88 12 / 0.32);
 }
-.pdf-highlight-rect.pdf-highlight-rect-citation {
-  background: rgb(200 16 46 / 0.5);
-  outline: 1px solid var(--primary);
+.viewer-text {
+  overflow-wrap: anywhere;
 }
-.viewer-text { overflow-wrap: anywhere; }
-.viewer-text ::selection { background: rgb(200 16 46 / 0.4); }
+.viewer-text ::selection {
+  background: rgb(200 16 46 / 0.4);
+}
 
 /* Auth desktop visual half: the landing page background itself —
    same glow gradient under the same tunnel canvas at the same

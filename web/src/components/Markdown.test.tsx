@@ -54,7 +54,7 @@ describe("Markdown", () => {
     const { container } = render(
       <Markdown
         content={
-          'Hello <script>alert(1)</script> [click](javascript:alert(1)) [ok](https://example.com)'
+          "Hello <script>alert(1)</script> [click](javascript:alert(1)) [ok](https://example.com)"
         }
       />,
     );
@@ -66,21 +66,32 @@ describe("Markdown", () => {
       "https://example.com",
     );
   });
-  it("renders passage marks inside formatted markdown", () => {
+  it("renders user highlights and an invisible citation anchor in markdown", () => {
     const content = "# Title\n\nCells **divide** to grow.\n\n- First";
     const start = content.indexOf("Title");
     const end = content.indexOf("grow.") + "grow.".length;
     const { container } = render(
       <Markdown
         content={content}
-        marks={[{ start, end, kind: "citation" }]}
+        marks={[
+          {
+            start,
+            end,
+            kind: "highlight",
+            highlightId: "hl-1",
+            color: "crimson",
+          },
+        ]}
+        anchorOffset={start}
       />,
     );
     expect(screen.getByRole("heading", { name: "Title" })).toBeInTheDocument();
     expect(screen.getByText("divide").closest("strong")).not.toBeNull();
-    const marks = [...container.querySelectorAll("mark.pagr-highlight-citation")];
+    const marks = [...container.querySelectorAll("mark.pagr-highlight")];
     expect(marks.length).toBeGreaterThan(1);
     expect(marks.map((m) => m.textContent).join(" ")).toContain("grow.");
+    expect(container.querySelector("[data-citation-anchor]")).not.toBeNull();
+    expect(container.querySelector("mark.pagr-highlight-citation")).toBeNull();
     expect(screen.queryByText(/^#/)).toBeNull();
     expect(screen.queryByText(/\*\*/)).toBeNull();
   });
