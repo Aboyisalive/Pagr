@@ -54,6 +54,9 @@ func (failingBlobstore) Get(context.Context, string) (io.ReadCloser, error) {
 	return nil, io.ErrClosedPipe
 }
 func (failingBlobstore) Delete(context.Context, string) error { return nil }
+func (failingBlobstore) Exists(context.Context, string) (bool, error) {
+	return false, io.ErrClosedPipe
+}
 func (f *fakeEnqueuer) EnqueueOCR(_ context.Context, id pgtype.UUID) error {
 	f.ingested = append(f.ingested, id.String())
 	return nil

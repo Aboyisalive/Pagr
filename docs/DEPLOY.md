@@ -226,14 +226,51 @@ reverts to the local `postgres` service built from
   **not** dump Supabase data, so schedule your own manual `pg_dump`
   of the Supabase URL (custom format, copied off-host) and test a
   restore of it. The blob-tar half still applies unchanged.
-- **Blobs stay on the local volume for now.** Moving the database
-  does not move uploaded files (`PAGR_BLOB_DRIVER=local`,
-  `blob-data` volume). A Supabase Storage migration is still to be
-  planned: an S3-compatible `BlobStore` driver behind the existing
-  interface, signed URLs vs proxying bytes through the API
-  (authorization and egress trade-offs), copying existing blobs
-  preserving their server-generated keys, and checking the plan's
-  storage/egress quota before committing to it.
+- **Blobs can move to Supabase Storage (optional).** Moving the
+  database does not move uploaded files. By default blobs stay on
+  the local `blob-data` volume (`PAGR_BLOB_DRIVER=local`); set
+  `PAGR_BLOB_DRIVER=supabase` with `PAGR_SUPABASE_URL`
+  (`https://<ref>.supabase.co`), `PAGR_SUPABASE_SERVICE_KEY`, and
+  `PAGR_SUPABASE_BUCKET` (default `pagr-blobs`, private) to store
+  them in Supabase Storage behind the same `BlobStore` interface
+  and the same server-generated keys. The service key is a
+  server-only secret: keep it only in `deploy/.env.prod` and in
+  Bitwarden (off-host), never in the client, the database, or
+  Supabase itself. The bucket must stay private — `migrate-blobs`
+  refuses a public bucket. Downloads stay API-proxied (auth plus
+  attachment/nosniff headers); there are no signed URLs, so the
+  bucket is never exposed to browsers. Cutover, keeping
+  `PAGR_BLOB_DRIVER=local` until the copy is verified:
+
+  ```sh
+  # 1. Set PAGR_SUPABASE_URL + PAGR_SUPABASE_SERVICE_KEY (+bucket) in
+  #    deploy/.env.prod, keep PAGR_BLOB_DRIVER=local, restart:
+  docker compose -f deploy/docker-compose.prod.yml \
+    --env-file deploy/.env.prod up -d
+  # 2. Copy (idempotent, sha256-verified; the first real run creates
+  #    the private bucket):
+  docker compose -f deploy/docker-compose.prod.yml \
+    --env-file deploy/.env.prod exec api pagr migrate-blobs --dry-run
+  docker compose -f deploy/docker-compose.prod.yml \
+    --env-file deploy/.env.prod exec api pagr migrate-blobs
+  # 3. Flip PAGR_BLOB_DRIVER=supabase in deploy/.env.prod, restart
+  #    api/worker, then smoke-test upload/download/delete:
+  docker compose -f deploy/docker-compose.prod.yml \
+    --env-file deploy/.env.prod up -d api worker
+  ```
+
+  (On boxd add `-f deploy/docker-compose.boxd.yml` to each command.)
+  Keep the local volume untouched as rollback for one release:
+  flipping `PAGR_BLOB_DRIVER` back to `local` restores it (blobs
+  written while on Supabase would not be on the local volume, so
+  roll back promptly). When the driver is `supabase`, the `/readyz`
+  blobs check pings the bucket.
+- **Back up a Supabase bucket yourself.** `deploy/backup.sh`'s blob
+  tar only covers the local volume. With the Supabase driver, copy
+  bucket objects off-Supabase periodically (Free plan: 1 GB
+  storage, no automatic backups) and test restoring them. Keep
+  `PAGR_MASTER_KEY` and the service key in Bitwarden, never in
+  Supabase.
 
 ## Operations notes
 
@@ -294,8 +331,12 @@ reverts to the local `postgres` service built from
   works with the callback URL derived from `PAGR_DOMAIN`.
 - Terms/Privacy pages ship at `/terms` and `/privacy`; review the
   copy for your jurisdiction before public launch.
-- Blob storage is the local `blob-data` volume. S3 config keys
-  exist in `.env.example` but the S3 driver is not implemented yet.
+- Blob storage is the local `blob-data` volume by default
+  (`PAGR_BLOB_DRIVER=local`), or Supabase Storage with
+  `PAGR_BLOB_DRIVER=supabase` (private `pagr-blobs` bucket; see
+  External managed Postgres above). S3 config keys exist but the
+  S3 driver is config-only and not implemented. Downloads are
+  always proxied through the authenticated API — no signed URLs.
 
 ## What is not verified here
 
