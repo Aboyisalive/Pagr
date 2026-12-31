@@ -20,8 +20,9 @@ import (
 
 // Page is one extracted page (PDF) or a single pseudo-page for other types.
 type Page struct {
-	Page int    `json:"page"`
-	Text string `json:"text"`
+	Page       int      `json:"page"`
+	Text       string   `json:"text"`
+	Confidence *float64 `json:"confidence,omitempty"`
 }
 
 // Extracted is the normalised extraction result the worker chunks.
@@ -29,6 +30,11 @@ type Extracted struct {
 	Title     string
 	Pages     []Page
 	PageCount int
+	// Engine names the extraction engine that produced Pages when it
+	// differs from plain text extraction (e.g. "tesseract" for OCR).
+	// Like the other fields it carries no JSON tag, so it marshals as
+	// "Engine" in extracted.json.
+	Engine string
 }
 
 // FullText joins pages with blank lines; chunk anchors are offsets into
@@ -57,8 +63,16 @@ func (e *SidecarError) Error() string {
 // UserMessage is the readable failure stored on the source row.
 func (e *SidecarError) UserMessage() string {
 	switch e.Code {
-	case "scanned_pdf_unsupported":
+	case "scanned_pdf_unsupported", "feature_disabled":
 		return "This PDF looks scanned (no extractable text). OCR is not supported yet."
+	case "ocr_no_text":
+		return "OCR could not read any text from this scan. Try a clearer, higher-resolution scan."
+	case "ocr_unavailable":
+		return "OCR is temporarily unavailable. Please try again."
+	case "ocr_busy":
+		return "OCR is busy right now. Please try again."
+	case "ocr_timeout":
+		return "OCR timed out on this scan. Please try again with a smaller or clearer scan."
 	case "no_captions":
 		return "This video has no captions to read."
 	case "invalid_pdf":
@@ -86,6 +100,11 @@ var nonRetryableCodes = map[string]bool{
 	"empty_extraction": true, "ssrf_blocked": true, "invalid_url": true,
 	"invalid_youtube_url": true, "too_large": true, "unauthorized": true,
 	"sidecar_secret_not_configured": true, "sidecar_bad_response": true,
+	// OCR: a scan with no readable text (or OCR switched off) fails
+	// identically on every attempt, so it is non-retryable and the
+	// source is marked failed visibly. ocr_unavailable / ocr_busy /
+	// ocr_timeout are deliberately absent: they stay retryable.
+	"ocr_no_text": true, "feature_disabled": true,
 }
 
 // IsRetryable reports whether err is worth a River retry.
@@ -101,6 +120,7 @@ func IsRetryable(err error) bool {
 type Extractor interface {
 	ExtractPDF(ctx context.Context, filename string, data []byte) (Extracted, error)
 	ExtractDocument(ctx context.Context, filename string, data []byte) (Extracted, error)
+	OCR(ctx context.Context, filename string, data []byte) (Extracted, error)
 	ExtractURL(ctx context.Context, url string) (Extracted, error)
 	ExtractYouTube(ctx context.Context, url string) (Extracted, error)
 	Embed(ctx context.Context, texts []string) (model string, vectors [][]float32, err error)
@@ -118,6 +138,11 @@ type Extractor interface {
 const (
 	sidecarExtractTimeout = 210 * time.Second
 	sidecarEmbedTimeout   = 180 * time.Second
+	// sidecarOCRTimeout covers the sidecar's 540s total OCR deadline
+	// (100 pages at up to 30s each, serialised one at a time) plus
+	// render/transfer slack; the OCR job timeout (OCRJobTimeout)
+	// bounds the whole attempt including embedding afterwards.
+	sidecarOCRTimeout = 600 * time.Second
 	// maxSidecarResponseBytes bounds one sidecar response. The largest
 	// legitimate payload is extracted text at MaxExtractedRunes, whose
 	// JSON encoding stays well under this; anything bigger is a bug or
@@ -134,6 +159,7 @@ type SidecarClient struct {
 	// Overridable in tests; zero means the package defaults above.
 	extractTimeout   time.Duration
 	embedTimeout     time.Duration
+	ocrTimeout       time.Duration
 	maxResponseBytes int64
 }
 
@@ -159,6 +185,13 @@ func (c *SidecarClient) embedBudget() time.Duration {
 		return c.embedTimeout
 	}
 	return sidecarEmbedTimeout
+}
+
+func (c *SidecarClient) ocrBudget() time.Duration {
+	if c.ocrTimeout > 0 {
+		return c.ocrTimeout
+	}
+	return sidecarOCRTimeout
 }
 
 func (c *SidecarClient) responseCap() int64 {
@@ -263,8 +296,19 @@ func (c *SidecarClient) ExtractDocument(ctx context.Context, filename string, da
 	return c.extractFile(ctx, "/extract/document", filename, data)
 }
 
+// OCR extracts text from a scanned PDF or page image via the sidecar's
+// tesseract endpoint (Phase 1A). It carries its own 600s budget: the
+// sidecar OCRs serially to a 540s total deadline.
+func (c *SidecarClient) OCR(ctx context.Context, filename string, data []byte) (Extracted, error) {
+	return c.extractFileBudget(ctx, "/ocr", filename, data, c.ocrBudget())
+}
+
 func (c *SidecarClient) extractFile(ctx context.Context, path, filename string, data []byte) (Extracted, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.extractBudget())
+	return c.extractFileBudget(ctx, path, filename, data, c.extractBudget())
+}
+
+func (c *SidecarClient) extractFileBudget(ctx context.Context, path, filename string, data []byte, budget time.Duration) (Extracted, error) {
+	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
@@ -290,11 +334,12 @@ func (c *SidecarClient) extractFile(ctx context.Context, path, filename string, 
 	var out struct {
 		Pages     []Page `json:"pages"`
 		PageCount int    `json:"page_count"`
+		Engine    string `json:"engine"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
 		return Extracted{}, badResponseError("file extraction", err)
 	}
-	return Extracted{Pages: out.Pages, PageCount: out.PageCount}, nil
+	return Extracted{Pages: out.Pages, PageCount: out.PageCount, Engine: out.Engine}, nil
 }
 
 func (c *SidecarClient) ExtractURL(ctx context.Context, url string) (Extracted, error) {

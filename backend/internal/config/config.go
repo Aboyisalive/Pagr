@@ -98,6 +98,13 @@ type Config struct {
 	// sources-only chat (below-threshold questions get the
 	// deterministic "sources don't cover this" refusal).
 	WebCrossReference bool
+	// FeatureOCREnabled (PAGR_FEATURE_OCR_ENABLED, default false)
+	// enables the Phase 1A OCR route: near-zero-text (scanned) PDFs
+	// are queued for sidecar Tesseract OCR instead of failing with
+	// the visible scanned-PDF rejection. Off everywhere, including
+	// production compose, until real-photo validation passes (see
+	// docs/OCR.md).
+	FeatureOCREnabled bool
 	LogLevel          string
 	Argon2MemoryKiB   uint32
 	Argon2Iterations  uint32
@@ -148,12 +155,12 @@ func (c *Config) CORSOrigin() string {
 // database password are never included.
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s converter_url=%s blob_driver=%s blob_path=%s supabase_bucket=%s supabase_service_key=%s max_pdf_mb=%d openrouter_callback_url=%s chatgpt_siwc_enabled=%t chatgpt_callback_url=%s chatgpt_host_id=%s meta_base_url=%s retrieval_min_score=%g web_cross_reference=%t log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s trusted_proxies=%s",
+		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s converter_url=%s blob_driver=%s blob_path=%s supabase_bucket=%s supabase_service_key=%s max_pdf_mb=%d openrouter_callback_url=%s chatgpt_siwc_enabled=%t chatgpt_callback_url=%s chatgpt_host_id=%s meta_base_url=%s retrieval_min_score=%g web_cross_reference=%t feature_ocr_enabled=%t log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s trusted_proxies=%s",
 		c.Env, c.HTTPAddr, c.BaseURL, redactURL(c.DatabaseURL), keyStatus(c.MasterKey),
 		c.SessionCookieName, c.SidecarURL, secretStatus(c.SidecarSecret), c.ConverterURL,
 		c.BlobDriver, c.BlobPath, c.SupabaseBucket, secretStatus(c.SupabaseServiceKey), c.MaxPDFMB, c.OpenRouterCallbackURL,
 		c.ChatGPTSIWCEnabled, c.ChatGPTCallbackURL, secretStatus(c.ChatGPTHostID), c.MetaBaseURL,
-		c.RetrievalMinScore, c.WebCrossReference, c.LogLevel, c.Argon2MemoryKiB, c.Argon2Iterations,
+		c.RetrievalMinScore, c.WebCrossReference, c.FeatureOCREnabled, c.LogLevel, c.Argon2MemoryKiB, c.Argon2Iterations,
 		c.Argon2Parallelism, c.SessionTTL, trustedProxiesStatus(c.TrustedProxies),
 	)
 }
@@ -298,6 +305,14 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 			return nil, fmt.Errorf("PAGR_WEB_CROSS_REFERENCE: %q is not a boolean", raw)
 		}
 		cfg.WebCrossReference = enabled
+	}
+
+	if raw := get("PAGR_FEATURE_OCR_ENABLED", "false"); raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("PAGR_FEATURE_OCR_ENABLED: %q is not a boolean", raw)
+		}
+		cfg.FeatureOCREnabled = enabled
 	}
 
 	if raw := getRaw("PAGR_MASTER_KEY"); raw != "" {

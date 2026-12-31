@@ -53,6 +53,7 @@ func TestLoadDefaults(t *testing.T) {
 	assert.False(t, cfg.IsProd())
 	assert.Equal(t, "http://localhost:5173", cfg.CORSOrigin())
 	assert.Equal(t, "https://api.meta.ai/v1", cfg.MetaBaseURL)
+	assert.False(t, cfg.FeatureOCREnabled, "OCR defaults off until real-photo validation")
 	assert.False(t, cfg.ChatGPTSIWCEnabled)
 	assert.Equal(t, "http://localhost:5173/settings/connections/chatgpt", cfg.ChatGPTCallbackURL)
 	assert.Empty(t, cfg.ChatGPTHostID)
@@ -85,6 +86,15 @@ func TestLoadProviderSettings(t *testing.T) {
 	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_CHATGPT_SIWC_ENABLED": "yes-please"}))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "PAGR_CHATGPT_SIWC_ENABLED")
+
+	ocrOn, err := LoadFrom(lookupEnv(map[string]string{"PAGR_FEATURE_OCR_ENABLED": "true"}))
+	require.NoError(t, err)
+	assert.True(t, ocrOn.FeatureOCREnabled)
+	assert.Contains(t, ocrOn.String(), "feature_ocr_enabled=true")
+
+	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_FEATURE_OCR_ENABLED": "sometimes"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PAGR_FEATURE_OCR_ENABLED")
 
 	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_META_BASE_URL": "ftp://x"}))
 	require.Error(t, err)

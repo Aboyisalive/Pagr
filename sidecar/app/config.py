@@ -7,6 +7,7 @@ caller; the sidecar binds an internal network only.
 """
 
 import os
+import re
 
 SECRET_HEADER = "X-Pagr-Sidecar-Secret"
 SECRET_ENV = "PAGR_SIDECAR_SECRET"
@@ -50,6 +51,31 @@ def embed_cache_dir() -> str | None:
         or os.environ.get("FASTEMBED_CACHE_PATH", "").strip()
         or None
     )
+
+
+def ocr_enabled() -> bool:
+    """Whether Phase 1A OCR is enabled (``PAGR_FEATURE_OCR_ENABLED``).
+
+    Defaults to off everywhere, including production compose: scanned
+    PDFs keep the visible rejection until real-photo validation says
+    otherwise (see docs/OCR.md).
+    """
+    value = os.environ.get("PAGR_FEATURE_OCR_ENABLED", "").strip().lower()
+    return value in ("1", "true", "yes", "on")
+
+
+def ocr_lang() -> str:
+    """Configured tesseract language(s), falling back to ``eng``.
+
+    The value is passed to the tesseract argv, so it is validated
+    against the language-code charset (letters, ``_``, ``+``, ``-`` for
+    combined languages such as ``eng+fra``) and anything else falls
+    back to ``eng`` rather than reaching the subprocess.
+    """
+    value = os.environ.get("PAGR_OCR_LANG", "").strip()
+    if value and re.fullmatch(r"[A-Za-z_+\-]+", value):
+        return value
+    return "eng"
 
 
 def preload_enabled() -> bool:

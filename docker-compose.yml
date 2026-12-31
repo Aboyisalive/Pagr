@@ -43,6 +43,9 @@ x-backend-environment: &backend-environment
   # Empty by default (trust nobody): set to comma-separated CIDRs/IPs
   # only when a trusted reverse proxy forwards X-Forwarded-For.
   PAGR_TRUSTED_PROXIES: "${PAGR_TRUSTED_PROXIES:-}"
+  # Phase 1A OCR flag (default off; see docs/OCR.md). The sidecar
+  # service below reads the same variable.
+  PAGR_FEATURE_OCR_ENABLED: "${PAGR_FEATURE_OCR_ENABLED:-false}"
 
 services:
   postgres:
@@ -109,6 +112,8 @@ services:
     environment:
       PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:-}"
       PAGR_SIDECAR_EMBED_CACHE_DIR: "/cache/fastembed"
+      PAGR_FEATURE_OCR_ENABLED: "${PAGR_FEATURE_OCR_ENABLED:-false}"
+      PAGR_OCR_LANG: "${PAGR_OCR_LANG:-eng}"
     volumes:
       - sidecar-cache:/cache/fastembed
     ports:

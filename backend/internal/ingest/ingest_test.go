@@ -163,6 +163,9 @@ func (f *fakeSidecar) ExtractPDF(context.Context, string, []byte) (Extracted, er
 func (f *fakeSidecar) ExtractDocument(context.Context, string, []byte) (Extracted, error) {
 	return f.extracted, f.extractErr
 }
+func (f *fakeSidecar) OCR(context.Context, string, []byte) (Extracted, error) {
+	return f.extracted, f.extractErr
+}
 func (f *fakeSidecar) ExtractURL(context.Context, string) (Extracted, error) {
 	return f.extracted, f.extractErr
 }

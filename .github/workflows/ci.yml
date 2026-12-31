@@ -130,6 +130,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version-file: sidecar/.python-version
+      # Real OCR tests (Phase 1A) need the tesseract binary; without
+      # it they skip, which must not happen silently in CI.
+      - name: Install tesseract
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
       - name: Install dependencies
         working-directory: sidecar
         run: |

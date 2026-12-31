@@ -9,6 +9,7 @@ Endpoints:
 - ``POST /extract/document`` office/text upload -> text (secret auth)
 - ``POST /extract/url``   URL -> main article text (secret auth, SSRF-guarded)
 - ``POST /extract/youtube`` YouTube URL -> timestamped caption segments
+- ``POST /ocr``           scanned PDF/image upload -> OCR pages (secret auth, flag-gated)
 - ``POST /embed``         texts -> 384-dim vectors (secret auth)
 
 All non-health endpoints require the ``X-Pagr-Sidecar-Secret`` header to
@@ -29,6 +30,7 @@ from pydantic import BaseModel
 
 from app import document as document_module
 from app import extract as extract_module
+from app import ocr as ocr_module
 from app import youtube as youtube_module
 from app.config import (
     EMBED_DIM,
@@ -36,6 +38,7 @@ from app.config import (
     MAX_EMBED_TEXTS,
     SECRET_HEADER,
     embed_model_id,
+    ocr_enabled,
     preload_enabled,
     sidecar_secret,
 )
@@ -170,6 +173,15 @@ async def _read_upload(file: UploadFile, max_bytes: int, label: str) -> bytes:
             raise ApiError(413, "too_large", f"{label} exceeds the maximum size of {max_bytes} bytes")
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+@app.post("/ocr", dependencies=[Depends(require_secret)])
+async def ocr(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
+    """OCR a scanned PDF or page image (Phase 1A, flag-gated)."""
+    if not ocr_enabled():
+        raise ApiError(503, "feature_disabled", "OCR is not enabled")
+    data = await _read_upload(file, ocr_module.MAX_OCR_BYTES, "OCR file")
+    return await asyncio.to_thread(ocr_module.ocr_file, data)
 
 
 @app.post("/extract/pdf", dependencies=[Depends(require_secret)])

@@ -55,6 +55,10 @@ x-backend-environment: &backend-environment
   # private-range peers are the trusted proxies whose
   # X-Forwarded-For identifies the real client for rate limiting.
   PAGR_TRUSTED_PROXIES: "${PAGR_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7}"
+  # Phase 1A OCR flag: OFF in production until real-photo validation
+  # passes (docs/OCR.md). The sidecar reads the same variable; both
+  # must agree or scanned PDFs fail visibly instead of OCRing.
+  PAGR_FEATURE_OCR_ENABLED: "${PAGR_FEATURE_OCR_ENABLED:-false}"
 
 # Per-service mem_limit/cpus below are sized for the 2 vCPU / 8 GiB
 # boxd VM: memory caps total 7424 MiB (~7.25 GiB) across postgres
@@ -151,6 +155,8 @@ services:
       PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:?set PAGR_SIDECAR_SECRET}"
       PAGR_SIDECAR_EMBED_CACHE_DIR: /cache/fastembed
       PAGR_CONVERTER_URL: http://converter:8001
+      PAGR_FEATURE_OCR_ENABLED: "${PAGR_FEATURE_OCR_ENABLED:-false}"
+      PAGR_OCR_LANG: "${PAGR_OCR_LANG:-eng}"
     volumes:
       - sidecar-cache:/cache/fastembed
     healthcheck:
