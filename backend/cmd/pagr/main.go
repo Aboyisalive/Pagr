@@ -236,6 +236,7 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 			OCREnabled:            cfg.FeatureOCREnabled,
 			CaptureQuotaBytes:     cfg.CaptureQuotaBytes,
 			CaptureOCR:            captureOCR,
+			StudyEnabled:          cfg.FeatureStudyEnabled,
 			Blobs:                 blobs,
 			Enqueuer:              enqueuer,
 			MaxPDFBytes:           cfg.MaxPDFBytes(),

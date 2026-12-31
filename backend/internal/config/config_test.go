@@ -130,6 +130,15 @@ func TestLoadProviderSettings(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "PAGR_FEATURE_VOICE_ENABLED")
 
+	studyOn, err := LoadFrom(lookupEnv(map[string]string{"PAGR_FEATURE_STUDY_ENABLED": "true"}))
+	require.NoError(t, err)
+	assert.True(t, studyOn.FeatureStudyEnabled)
+	assert.Contains(t, studyOn.String(), "feature_study_enabled=true")
+
+	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_FEATURE_STUDY_ENABLED": "sometimes"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PAGR_FEATURE_STUDY_ENABLED")
+
 	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_META_BASE_URL": "ftp://x"}))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "PAGR_META_BASE_URL")

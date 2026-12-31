@@ -151,6 +151,11 @@ type Options struct {
 	// CaptureOCR runs per-page OCR for capture review; nil means
 	// the capture OCR endpoint answers 503.
 	CaptureOCR CaptureOCRExtractor
+	// StudyEnabled gates Stage 2 study generation
+	// (PAGR_FEATURE_STUDY_ENABLED, default false): flashcards/quiz
+	// generation and the study item/attempt/review endpoints, via
+	// GET /api/v1/config for the UI.
+	StudyEnabled bool
 }
 
 // defaultCaptureQuotaBytes mirrors config.defaultCaptureQuota.
@@ -190,6 +195,7 @@ type Server struct {
 	ocrEnabled     bool
 	captureQuota   int64
 	captureOCR     CaptureOCRExtractor
+	studyEnabled   bool
 	baseURL        string
 	blobs          blobstore.BlobStore
 	enqueuer       IngestEnqueuer
@@ -298,6 +304,7 @@ func NewServer(opts Options) *Server {
 		ocrEnabled:     opts.OCREnabled,
 		captureQuota:   captureQuota,
 		captureOCR:     opts.CaptureOCR,
+		studyEnabled:   opts.StudyEnabled,
 		baseURL:        strings.TrimSuffix(opts.BaseURL, "/"),
 		blobs:          opts.Blobs,
 		enqueuer:       opts.Enqueuer,

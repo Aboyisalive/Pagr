@@ -50,6 +50,8 @@ x-backend-environment: &backend-environment
   # Capture also requires the OCR flag above.
   PAGR_FEATURE_CAPTURE_ENABLED: "${PAGR_FEATURE_CAPTURE_ENABLED:-false}"
   PAGR_CAPTURE_QUOTA_BYTES: "${PAGR_CAPTURE_QUOTA_BYTES:-524288000}"
+  # Stage 2 study flag (default off; see docs/STUDY.md).
+  PAGR_FEATURE_STUDY_ENABLED: "${PAGR_FEATURE_STUDY_ENABLED:-false}"
 
 services:
   postgres:

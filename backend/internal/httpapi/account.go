@@ -189,6 +189,58 @@ func (s *Server) exportNotebook(r *http.Request, user db.User, nb db.Notebook) (
 	}
 	entry["outputs"] = outputs
 
+	// Stage 2 study data: items in this notebook, plus the
+	// caller's own attempts and review state (other users'
+	// progress is theirs, like highlights/chats above).
+	itemRows, err := s.queries.ListStudyItemsByNotebook(ctx, nb.ID)
+	if err != nil {
+		return nil, err
+	}
+	studyItems := make([]any, 0, len(itemRows))
+	for _, row := range itemRows {
+		item, err := toAPIStudyItem(row, nil)
+		if err != nil {
+			return nil, err
+		}
+		m, err := exportMap(item)
+		if err != nil {
+			return nil, err
+		}
+		studyItems = append(studyItems, m)
+	}
+	entry["study_items"] = studyItems
+
+	attemptRows, err := s.queries.ListStudyAttemptsByUserNotebook(ctx,
+		db.ListStudyAttemptsByUserNotebookParams{UserID: user.ID, NotebookID: nb.ID})
+	if err != nil {
+		return nil, err
+	}
+	attempts := make([]any, 0, len(attemptRows))
+	for _, row := range attemptRows {
+		m, err := exportMap(toAPIStudyAttempt(row))
+		if err != nil {
+			return nil, err
+		}
+		attempts = append(attempts, m)
+	}
+	entry["study_attempts"] = attempts
+
+	reviewRows, err := s.queries.ListStudyReviewStateByUserNotebook(ctx,
+		db.ListStudyReviewStateByUserNotebookParams{UserID: user.ID, NotebookID: nb.ID})
+	if err != nil {
+		return nil, err
+	}
+	review := make([]any, 0, len(reviewRows))
+	for _, row := range reviewRows {
+		review = append(review, map[string]any{
+			"item_id":    row.ItemID.String(),
+			"output_id":  row.OutputID.String(),
+			"known":      row.Known,
+			"updated_at": row.UpdatedAt.Time,
+		})
+	}
+	entry["study_review_state"] = review
+
 	chatRows, err := s.queries.ListChatsByNotebookAndUser(ctx, db.ListChatsByNotebookAndUserParams{
 		NotebookID: nb.ID,
 		UserID:     user.ID,
@@ -285,6 +337,9 @@ func (s *Server) exportNotebook(r *http.Request, user db.User, nb db.Notebook) (
 // the caller's chats/messages, notes, highlights, outputs, events,
 // groups and memberships, captures and their pages (Phase 1B; their
 // page blobs are collected below like source/voice blobs), and other members' access rows on owned
+// the caller's chats/messages, notes, highlights, outputs, study
+// items/attempts/review state (0016), events,
+// groups and memberships, and other members' access rows on owned
 // notebooks. Rows pointing back at the user are SET NULL
 // (sources.created_by, notebook_access.added_by,
 // messages.connection_id, notes.from_message_id). Notebooks the

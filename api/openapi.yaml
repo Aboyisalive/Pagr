@@ -1538,6 +1538,206 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /api/v1/outputs/{id}/study-items:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Output ID.
+        schema: {type: string, format: uuid}
+    get:
+      operationId: listStudyItems
+      summary: List a flashcards/quiz output's items with caller progress
+      description: >-
+        Stage 2. Items in position order, each with its citations
+        and the caller's own review state (known). Requires the use
+        role, so recipients can study material they cannot generate.
+        Answers are included (self-study; quiz grading is still
+        server-side). 403 while PAGR_FEATURE_STUDY_ENABLED is off.
+      tags: [generation]
+      security: [{sessionCookie: []}]
+      responses:
+        "200":
+          description: Study items for the output.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StudyItemListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/outputs/{id}/attempts:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Output ID.
+        schema: {type: string, format: uuid}
+    get:
+      operationId: listStudyAttempts
+      summary: List the caller's attempts on a quiz output
+      description: >-
+        Newest first, caller's own attempts only. Requires the use
+        role. 403 while PAGR_FEATURE_STUDY_ENABLED is off.
+      tags: [generation]
+      security: [{sessionCookie: []}]
+      responses:
+        "200":
+          description: The caller's attempts.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StudyAttemptListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      operationId: submitStudyAttempts
+      summary: Submit quiz answers for grading
+      description: >-
+        Multiple-choice answers are graded server-side against the
+        stored correct index. Short answers are graded in one
+        batched call on the caller's own connection (explicit
+        connection_id/model or the default), returning a verdict
+        and reasoning per answer; with no usable connection they
+        are recorded ungraded (correct null) for self-check, never
+        silently marked wrong. Attempts are recorded from day one.
+        Requires the use role. Rate limited per user. 403 while
+        PAGR_FEATURE_STUDY_ENABLED is off.
+      tags: [generation]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SubmitAttemptsRequest"}
+      responses:
+        "201":
+          description: The recorded, graded attempts.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StudyAttemptListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+  /api/v1/study-items/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Study item ID.
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: updateStudyItem
+      summary: Edit a flashcard or quiz question
+      description: >-
+        Requires the generate role on the item's notebook
+        (recipients study, they do not edit). The edited item is
+        re-validated with the structured schema. 403 while
+        PAGR_FEATURE_STUDY_ENABLED is off.
+      tags: [generation]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateStudyItemRequest"}
+      responses:
+        "200":
+          description: The updated item.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StudyItem"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    delete:
+      operationId: deleteStudyItem
+      summary: Delete a flashcard or quiz question
+      description: >-
+        Requires the generate role. Attempts and review state for
+        the item cascade away. 403 while
+        PAGR_FEATURE_STUDY_ENABLED is off.
+      tags: [generation]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/study-items/{id}/review:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Study item ID.
+        schema: {type: string, format: uuid}
+    post:
+      operationId: reviewStudyItem
+      summary: Record know / don't know for a flashcard
+      description: >-
+        Per-user progress; requires the use role so recipients can
+        track their own deck progress. 403 while
+        PAGR_FEATURE_STUDY_ENABLED is off.
+      tags: [generation]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ReviewStudyItemRequest"}
+      responses:
+        "200":
+          description: The item with the caller's updated progress.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StudyItem"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/study-attempts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Study attempt ID.
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: overrideStudyAttempt
+      summary: Override a grading verdict ("I was right")
+      description: >-
+        Only the attempt's owner can override their own verdict;
+        the original grading note is kept and overridden is set.
+        403 while PAGR_FEATURE_STUDY_ENABLED is off.
+      tags: [generation]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/OverrideAttemptRequest"}
+      responses:
+        "200":
+          description: The updated attempt.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StudyAttempt"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /api/v1/notebooks/{id}/notes:
     parameters:
       - $ref: "#/components/parameters/NotebookID"
@@ -3254,6 +3454,7 @@ components:
         - advanced_endpoints
         - voice_capture
         - camera_capture
+        - study_generation
       properties:
         chatgpt_sign_in:
           type: string
@@ -3284,6 +3485,12 @@ components:
             are on. False hides the camera UI and the capture
             OCR/create endpoints answer 403; existing capture page
             images stay readable.
+        study_generation:
+          type: boolean
+          description: >-
+            Stage 2 study generation (PAGR_FEATURE_STUDY_ENABLED).
+            False hides flashcards/quiz generation and the study
+            item, attempt and review endpoints answer 403.
     CaptureOCRWord:
       type: object
       additionalProperties: false
@@ -3413,6 +3620,8 @@ components:
             - study_guide
             - faq
             - briefing
+            - flashcards
+            - quiz
         title:
           type: string
           minLength: 1
@@ -3436,6 +3645,19 @@ components:
           type: string
           maxLength: 200
           description: On-device or local-endpoint model id that produced the output.
+        study_items:
+          type: array
+          maxItems: 10
+          description: >-
+            Flashcards/quiz generated on-device. Validated
+            server-side with the smaller on-device caps
+            (10 flashcards, 5 quiz questions); citation_ns refer
+            to payload.citations n values, whose chunks are
+            rebuilt from the database. Requires
+            PAGR_FEATURE_STUDY_ENABLED. payload.body may be empty
+            for study kinds.
+          items:
+            $ref: "#/components/schemas/ClientStudyItem"
     NotebookOutput:
       type: object
       additionalProperties: false
@@ -3446,6 +3668,8 @@ components:
         - title
         - language
         - focus
+        - item_count
+        - difficulty
         - payload
         - source_ids
         - version
@@ -3466,12 +3690,20 @@ components:
             - study_guide
             - faq
             - briefing
+            - flashcards
+            - quiz
         title:
           type: string
         language:
           type: string
         focus:
           type: string
+        item_count:
+          type: integer
+          description: Requested study items for flashcards/quiz; 0 otherwise.
+        difficulty:
+          type: string
+          description: Requested quiz difficulty; empty otherwise.
         error:
           type: string
           nullable: true
@@ -3651,6 +3883,137 @@ components:
         items:
           type: array
           items: {$ref: "#/components/schemas/Highlight"}
+    StudyItem:
+      type: object
+      additionalProperties: false
+      required: [id, output_id, notebook_id, position, type, prompt, answer, choices, explanation, citations, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        output_id: {type: string, format: uuid}
+        notebook_id: {type: string, format: uuid}
+        position: {type: integer, format: int32}
+        type:
+          type: string
+          enum: [flashcard, multiple_choice, short_answer]
+        prompt: {type: string}
+        answer:
+          type: string
+          description: Flashcard back, expected short answer, or the correct choice text.
+        choices:
+          type: array
+          items: {type: string}
+        correct_index:
+          type: integer
+          nullable: true
+          description: Multiple-choice only; null otherwise.
+        explanation: {type: string}
+        citations:
+          type: array
+          items: {$ref: "#/components/schemas/Citation"}
+        known:
+          type: boolean
+          nullable: true
+          description: Caller's review state; null when never reviewed.
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    StudyItemListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/StudyItem"}
+    ClientStudyItem:
+      type: object
+      additionalProperties: false
+      required: [type, prompt, citation_ns]
+      properties:
+        type:
+          type: string
+          enum: [flashcard, multiple_choice, short_answer]
+        prompt: {type: string, maxLength: 1000}
+        answer: {type: string, maxLength: 2000}
+        choices:
+          type: array
+          maxItems: 5
+          items: {type: string, maxLength: 500}
+        correct_index: {type: integer, minimum: 0, maximum: 4}
+        explanation: {type: string, maxLength: 2000}
+        citation_ns:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: {type: integer, minimum: 1}
+          description: n values from payload.citations this item is grounded in.
+    UpdateStudyItemRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        prompt: {type: string, maxLength: 1000}
+        answer: {type: string, maxLength: 2000}
+        choices:
+          type: array
+          maxItems: 5
+          items: {type: string, maxLength: 500}
+        correct_index: {type: integer, minimum: 0, maximum: 4}
+        explanation: {type: string, maxLength: 2000}
+    ReviewStudyItemRequest:
+      type: object
+      additionalProperties: false
+      required: [known]
+      properties:
+        known: {type: boolean}
+    SubmitAttemptsRequest:
+      type: object
+      additionalProperties: false
+      required: [answers]
+      properties:
+        answers:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [item_id]
+            properties:
+              item_id: {type: string, format: uuid}
+              answer_text: {type: string, maxLength: 4000}
+              choice_index: {type: integer, minimum: 0, maximum: 4}
+        connection_id: {type: string, format: uuid}
+        model: {type: string, maxLength: 200}
+    StudyAttempt:
+      type: object
+      additionalProperties: false
+      required: [id, output_id, item_id, answer_text, overridden, grading_note, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        output_id: {type: string, format: uuid}
+        item_id: {type: string, format: uuid}
+        answer_text: {type: string}
+        choice_index: {type: integer, nullable: true}
+        correct:
+          type: boolean
+          nullable: true
+          description: Null when ungraded (short answer with no usable connection).
+        overridden: {type: boolean}
+        grading_note: {type: string}
+        created_at: {type: string, format: date-time}
+    StudyAttemptListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/StudyAttempt"}
+    OverrideAttemptRequest:
+      type: object
+      additionalProperties: false
+      required: [correct]
+      properties:
+        correct: {type: boolean}
     GenerateOutputRequest:
       type: object
       additionalProperties: false
@@ -3658,7 +4021,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [summary, study_guide, faq, briefing]
+          enum: [summary, study_guide, faq, briefing, flashcards, quiz]
         title: {type: string, maxLength: 200}
         language:
           type: string
@@ -3673,6 +4036,18 @@ components:
           items: {type: string, format: uuid}
         connection_id: {type: string, format: uuid}
         model: {type: string, maxLength: 200}
+        item_count:
+          type: integer
+          minimum: 1
+          maximum: 50
+          description: >-
+            Flashcards/quiz only: items to generate (flashcards
+            default 20, max 50; quiz default 10, max 30). Requires
+            PAGR_FEATURE_STUDY_ENABLED.
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+          description: Quiz only; omit for mixed difficulty.
     RegenerateOutputRequest:
       type: object
       additionalProperties: false

@@ -5,6 +5,7 @@ package outputs
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -48,6 +49,10 @@ type Request struct {
 	Focus        string
 	Instructions string // notebook instructions, may be empty
 	Sections     []Section
+	// ItemCount and Difficulty are the Stage 2 study options
+	// (flashcards/quiz only; 0/"" mean the kind defaults).
+	ItemCount  int
+	Difficulty string
 	// Budget overrides BudgetTokens in tests; 0 means the default.
 	Budget int
 }
@@ -55,7 +60,10 @@ type Request struct {
 // Result is the generated Markdown plus the model that produced it
 // and how many provider calls it took (1 for a small notebook).
 type Result struct {
-	Body  string
+	Body string
+	// Items holds the validated structured items for flashcards/
+	// quiz; Body is empty for those kinds.
+	Items []StudyItem
 	Model string
 	Calls int
 }
@@ -182,6 +190,10 @@ func Generate(ctx context.Context, provider providers.Provider, model string, re
 		sections = extracts
 	}
 
+	if IsStudyKind(req.Kind) {
+		return generateStructured(req, sections, complete, &calls)
+	}
+
 	system, user := BuildPrompt(req.Kind, req.Language, req.Focus, req.Instructions, contextText(sections))
 	body, usedModel, err := complete(system, user)
 	if err != nil {
@@ -194,4 +206,61 @@ func Generate(ctx context.Context, provider providers.Provider, model string, re
 		return Result{}, err
 	}
 	return Result{Body: body, Model: usedModel, Calls: calls}, nil
+}
+
+// generateStructured is the Stage 2A final call: JSON-only prompt,
+// server-side schema validation, exactly one repair retry on
+// invalid output, then a clear failure. Invalid JSON is never
+// returned (and therefore never stored). Citation numbers are
+// checked against the sections the model was actually handed; after
+// map-reduce the extracts keep the original [n] markers, so the cap
+// is the highest section number, not the section count.
+func generateStructured(req Request, sections []Section, complete func(system, user string) (string, string, error), calls *int) (Result, error) {
+	def, max, _ := ItemCaps(req.Kind)
+	want := req.ItemCount
+	if want <= 0 {
+		want = def
+	}
+	if want > max {
+		want = max
+	}
+	maxCitation := 0
+	for _, sec := range sections {
+		if sec.N > maxCitation {
+			maxCitation = sec.N
+		}
+	}
+	// Map-reduce extracts are Raw with markers inline; scan them so
+	// a citation that survived reduction stays valid.
+	if maxCitation == 0 {
+		for _, sec := range sections {
+			for _, m := range markerRE.FindAllStringSubmatch(sec.Text, -1) {
+				if n, err := strconv.Atoi(m[1]); err == nil && n > maxCitation {
+					maxCitation = n
+				}
+			}
+		}
+	}
+
+	system, user := BuildStructuredPrompt(req.Kind, req.Language, req.Focus,
+		req.Difficulty, req.Instructions, contextText(sections), want)
+	raw, usedModel, err := complete(system, user)
+	if err != nil {
+		return Result{}, err
+	}
+	items, verr := ParseStructured(req.Kind, raw, want, maxCitation)
+	if verr != nil {
+		// One repair retry, then fail clearly (Stage 2A).
+		rsystem, ruser := buildRepairPrompt(req.Kind, want, raw, verr)
+		raw2, model2, err := complete(rsystem, ruser)
+		if err != nil {
+			return Result{}, err
+		}
+		items, verr = ParseStructured(req.Kind, raw2, want, maxCitation)
+		if verr != nil {
+			return Result{}, fmt.Errorf("outputs: %s generation failed validation after one repair retry: %w", req.Kind, verr)
+		}
+		usedModel = model2
+	}
+	return Result{Items: items, Model: usedModel, Calls: *calls}, nil
 }

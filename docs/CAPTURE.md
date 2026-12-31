@@ -103,7 +103,7 @@ Original page image bytes: view role on the capture's notebook
 content type, `Cache-Control: private, no-store`. Works with the
 flags off (like voice audio playback).
 
-## Data model (migration 0016)
+## Data model (migration 0017; 0016 is Stage 2 study generation)
 
 `captures` (id, owner_id, notebook_id, client_id, save_as
 `note|source`, title, source_id/note_id `SET NULL` on linked-row

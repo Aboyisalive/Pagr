@@ -34,6 +34,7 @@ func TestEmbeddedMigrationFiles(t *testing.T) {
 		"0013_sources_document_type.sql",
 		"0014_recovery_codes.sql",
 		"0015_voice_capture.sql",
-		"0016_capture.sql",
+		"0016_study_generation.sql",
+		"0017_capture.sql",
 	}, names)
 }

@@ -171,6 +171,8 @@ type Output struct {
 	Focus        string             `json:"focus"`
 	Error        pgtype.Text        `json:"error"`
 	ConnectionID pgtype.UUID        `json:"connection_id"`
+	ItemCount    int32              `json:"item_count"`
+	Difficulty   string             `json:"difficulty"`
 }
 
 type ProviderConnection struct {
@@ -248,6 +250,43 @@ type Source struct {
 	AudioDurationMs  pgtype.Int4        `json:"audio_duration_ms"`
 	AudioMimeType    pgtype.Text        `json:"audio_mime_type"`
 	AudioSizeBytes   pgtype.Int8        `json:"audio_size_bytes"`
+}
+
+type StudyAttempt struct {
+	ID          pgtype.UUID        `json:"id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	OutputID    pgtype.UUID        `json:"output_id"`
+	ItemID      pgtype.UUID        `json:"item_id"`
+	AnswerText  string             `json:"answer_text"`
+	ChoiceIndex pgtype.Int4        `json:"choice_index"`
+	Correct     pgtype.Bool        `json:"correct"`
+	Overridden  bool               `json:"overridden"`
+	GradingNote string             `json:"grading_note"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type StudyItem struct {
+	ID           pgtype.UUID        `json:"id"`
+	OutputID     pgtype.UUID        `json:"output_id"`
+	NotebookID   pgtype.UUID        `json:"notebook_id"`
+	Position     int32              `json:"position"`
+	ItemType     string             `json:"item_type"`
+	Prompt       string             `json:"prompt"`
+	Answer       string             `json:"answer"`
+	Choices      []byte             `json:"choices"`
+	CorrectIndex pgtype.Int4        `json:"correct_index"`
+	Explanation  string             `json:"explanation"`
+	Citations    []byte             `json:"citations"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+}
+
+type StudyReviewState struct {
+	UserID    pgtype.UUID        `json:"user_id"`
+	ItemID    pgtype.UUID        `json:"item_id"`
+	OutputID  pgtype.UUID        `json:"output_id"`
+	Known     bool               `json:"known"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 type User struct {

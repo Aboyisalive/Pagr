@@ -25,9 +25,9 @@ import (
 // mark low-confidence words. omitempty keeps old extracted.json
 // shapes valid (pages without words stay wordless).
 type Word struct {
-	Text       string `json:"text"`
+	Text       string  `json:"text"`
 	Confidence float64 `json:"confidence"`
-	BBox       []int  `json:"bbox"`
+	BBox       []int   `json:"bbox"`
 }
 
 // Page is one extracted page (PDF) or a single pseudo-page for other types.

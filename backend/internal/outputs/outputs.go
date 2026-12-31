@@ -22,8 +22,10 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/languages"
 )
 
-// Kinds are the four Phase 10 generator kinds.
-var Kinds = []string{"summary", "study_guide", "faq", "briefing"}
+// Kinds are the generator kinds: the four Phase 10 Markdown kinds
+// plus the Stage 2 structured study kinds (flashcards, quiz), whose
+// content is validated JSON items, not Markdown (structured.go).
+var Kinds = []string{"summary", "study_guide", "faq", "briefing", "flashcards", "quiz"}
 
 // ValidKind reports whether kind is a generator kind.
 func ValidKind(kind string) bool {
@@ -41,6 +43,8 @@ var DefaultTitles = map[string]string{
 	"study_guide": "Study guide",
 	"faq":         "FAQ",
 	"briefing":    "Briefing",
+	"flashcards":  "Flashcards",
+	"quiz":        "Quiz",
 }
 
 // structures is the required Markdown structure per kind. Headings

@@ -93,9 +93,9 @@ type captureSetup struct {
 	fake  *fakeCaptureOCR
 
 	owner, member, recipient, foreign, anon *client
-	ownerID                                pgtype.UUID
-	nbID                                   string
-	nbUUID                                 pgtype.UUID
+	ownerID                                 pgtype.UUID
+	nbID                                    string
+	nbUUID                                  pgtype.UUID
 }
 
 func (f *captureSetup) router(t *testing.T, pool *pgxpool.Pool, blobs blobstore.BlobStore, enq *fakeEnqueuer, fake *fakeCaptureOCR, captureOn, ocrOn bool, quota int64) http.Handler {
@@ -294,9 +294,9 @@ func TestIntegrationCapture(t *testing.T) {
 	code, body = f.owner.doMultipart(ocrPath, nil, "page.jpg", capJPEG)
 	require.Equal(t, http.StatusOK, code, string(body))
 	var ocrResp struct {
-		Text       string `json:"text"`
+		Text       string  `json:"text"`
 		Confidence float64 `json:"confidence"`
-		Engine     string `json:"engine"`
+		Engine     string  `json:"engine"`
 		Words      []struct {
 			Text       string  `json:"text"`
 			Confidence float64 `json:"confidence"`

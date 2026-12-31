@@ -68,6 +68,7 @@ x-backend-environment: &backend-environment
   # PAGR_FEATURE_OCR_ENABLED above; both must be on.
   PAGR_FEATURE_CAPTURE_ENABLED: "${PAGR_FEATURE_CAPTURE_ENABLED:-false}"
   PAGR_CAPTURE_QUOTA_BYTES: "${PAGR_CAPTURE_QUOTA_BYTES:-524288000}"
+  PAGR_FEATURE_STUDY_ENABLED: "${PAGR_FEATURE_STUDY_ENABLED:-false}"
 
 # Per-service mem_limit/cpus below are sized for the 2 vCPU / 8 GiB
 # boxd VM: memory caps total 7424 MiB (~7.25 GiB) across postgres
