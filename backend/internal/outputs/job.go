@@ -51,6 +51,8 @@ type Store interface {
 	GetNotebook(ctx context.Context, id pgtype.UUID) (db.Notebook, error)
 	ListGenerationChunks(ctx context.Context, arg db.ListGenerationChunksParams) ([]db.ListGenerationChunksRow, error)
 	CreateEvent(ctx context.Context, arg db.CreateEventParams) (db.Event, error)
+	CreateStudyItem(ctx context.Context, arg db.CreateStudyItemParams) (db.StudyItem, error)
+	DeleteStudyItemsByOutput(ctx context.Context, outputID pgtype.UUID) error
 }
 
 // Connections resolves the triggering user's provider connection.
@@ -182,22 +184,37 @@ func (s *Service) Run(ctx context.Context, args Args, attempt, maxAttempts int) 
 		Focus:        row.Focus,
 		Instructions: nb.Instructions,
 		Sections:     sections,
+		ItemCount:    int(row.ItemCount),
+		Difficulty:   row.Difficulty,
 	})
 	if err != nil {
 		return fail(err)
 	}
-	// Keep only citations actually cited; strip invalid markers so a
-	// model can never fabricate a citation (same rule as chat).
-	cited, cleaned := citedItems(result.Body, citations)
-	if len(cited) == 0 {
-		return fail(fmt.Errorf("outputs: provider cited no valid sources"))
-	}
-	payload, err := json.Marshal(payloadJSON{
-		Body:      strings.TrimSpace(cleaned),
-		Citations: citationPayloads(cited),
-	})
-	if err != nil {
-		return fail(err)
+	var payload []byte
+	if IsStudyKind(row.Kind) {
+		// Structured kinds: validated items become study_items
+		// rows, each carrying its own citation payloads mapped
+		// from the generation context (never model-invented).
+		// The output payload keeps the union of citations; body
+		// stays empty because the items are the content.
+		payload, err = s.persistStudyItems(ctx, row, result.Items, citations)
+		if err != nil {
+			return fail(err)
+		}
+	} else {
+		// Keep only citations actually cited; strip invalid markers so a
+		// model can never fabricate a citation (same rule as chat).
+		cited, cleaned := citedItems(result.Body, citations)
+		if len(cited) == 0 {
+			return fail(fmt.Errorf("outputs: provider cited no valid sources"))
+		}
+		payload, err = json.Marshal(payloadJSON{
+			Body:      strings.TrimSpace(cleaned),
+			Citations: citationPayloads(cited),
+		})
+		if err != nil {
+			return fail(err)
+		}
 	}
 	usedSources := row.SourceIds
 	if len(usedSources) == 0 {
@@ -403,4 +420,73 @@ func citedItems(body string, citations []citationRef) ([]citationRef, string) {
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].N < items[j].N })
 	return items, cleaned
+}
+
+// persistStudyItems replaces the output's study items with the
+// validated set (idempotent across River retries of the same row)
+// and returns the output payload: empty body plus the union of
+// item citations. An item citing a section outside the generation
+// context fails the whole generation — ParseStructured already
+// rejects those, so this is the belt to its braces.
+func (s *Service) persistStudyItems(ctx context.Context, row db.Output, items []StudyItem, citations []citationRef) ([]byte, error) {
+	if len(items) == 0 {
+		return nil, fmt.Errorf("outputs: provider returned no study items")
+	}
+	byN := make(map[int]citationRef, len(citations))
+	for _, c := range citations {
+		byN[c.N] = c
+	}
+	// Validate every citation before writing anything.
+	itemCitations := make([][]citationRef, len(items))
+	union := map[int]citationRef{}
+	for i, item := range items {
+		for _, n := range item.Citations {
+			ref, ok := byN[n]
+			if !ok {
+				return nil, fmt.Errorf("outputs: item %d cites unknown source [%d]", i+1, n)
+			}
+			itemCitations[i] = append(itemCitations[i], ref)
+			union[n] = ref
+		}
+	}
+	if err := s.Store.DeleteStudyItemsByOutput(ctx, row.ID); err != nil {
+		return nil, err
+	}
+	for i, item := range items {
+		choices, err := json.Marshal(item.Choices)
+		if err != nil {
+			return nil, err
+		}
+		if item.Choices == nil {
+			choices = []byte("[]")
+		}
+		cites, err := json.Marshal(citationPayloads(itemCitations[i]))
+		if err != nil {
+			return nil, err
+		}
+		var correct pgtype.Int4
+		if item.CorrectIndex != nil {
+			correct = pgtype.Int4{Int32: int32(*item.CorrectIndex), Valid: true}
+		}
+		if _, err := s.Store.CreateStudyItem(ctx, db.CreateStudyItemParams{
+			OutputID:     row.ID,
+			NotebookID:   row.NotebookID,
+			Position:     int32(i),
+			ItemType:     item.Type,
+			Prompt:       item.Prompt,
+			Answer:       item.Answer,
+			Choices:      choices,
+			CorrectIndex: correct,
+			Explanation:  item.Explanation,
+			Citations:    cites,
+		}); err != nil {
+			return nil, err
+		}
+	}
+	unionList := make([]citationRef, 0, len(union))
+	for _, ref := range union {
+		unionList = append(unionList, ref)
+	}
+	sort.Slice(unionList, func(i, j int) bool { return unionList[i].N < unionList[j].N })
+	return json.Marshal(payloadJSON{Body: "", Citations: citationPayloads(unionList)})
 }

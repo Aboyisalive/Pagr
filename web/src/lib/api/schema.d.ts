@@ -779,6 +779,129 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/outputs/{id}/study-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Output ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List a flashcards/quiz output's items with caller progress
+         * @description Stage 2. Items in position order, each with its citations and the caller's own review state (known). Requires the use role, so recipients can study material they cannot generate. Answers are included (self-study; quiz grading is still server-side). 403 while PAGR_FEATURE_STUDY_ENABLED is off.
+         */
+        get: operations["listStudyItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outputs/{id}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Output ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the caller's attempts on a quiz output
+         * @description Newest first, caller's own attempts only. Requires the use role. 403 while PAGR_FEATURE_STUDY_ENABLED is off.
+         */
+        get: operations["listStudyAttempts"];
+        put?: never;
+        /**
+         * Submit quiz answers for grading
+         * @description Multiple-choice answers are graded server-side against the stored correct index. Short answers are graded in one batched call on the caller's own connection (explicit connection_id/model or the default), returning a verdict and reasoning per answer; with no usable connection they are recorded ungraded (correct null) for self-check, never silently marked wrong. Attempts are recorded from day one. Requires the use role. Rate limited per user. 403 while PAGR_FEATURE_STUDY_ENABLED is off.
+         */
+        post: operations["submitStudyAttempts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/study-items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Study item ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a flashcard or quiz question
+         * @description Requires the generate role. Attempts and review state for the item cascade away. 403 while PAGR_FEATURE_STUDY_ENABLED is off.
+         */
+        delete: operations["deleteStudyItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit a flashcard or quiz question
+         * @description Requires the generate role on the item's notebook (recipients study, they do not edit). The edited item is re-validated with the structured schema. 403 while PAGR_FEATURE_STUDY_ENABLED is off.
+         */
+        patch: operations["updateStudyItem"];
+        trace?: never;
+    };
+    "/api/v1/study-items/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Study item ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record know / don't know for a flashcard
+         * @description Per-user progress; requires the use role so recipients can track their own deck progress. 403 while PAGR_FEATURE_STUDY_ENABLED is off.
+         */
+        post: operations["reviewStudyItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/study-attempts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Study attempt ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Override a grading verdict ("I was right")
+         * @description Only the attempt's owner can override their own verdict; the original grading note is kept and overridden is set. 403 while PAGR_FEATURE_STUDY_ENABLED is off.
+         */
+        patch: operations["overrideStudyAttempt"];
+        trace?: never;
+    };
     "/api/v1/notebooks/{id}/notes": {
         parameters: {
             query?: never;
@@ -1492,6 +1615,8 @@ export interface components {
             advanced_endpoints: boolean;
             /** @description Phase 1C voice capture (PAGR_FEATURE_VOICE_ENABLED). False hides the mic UI and the voice create endpoints answer 403; existing voice audio stays playable. */
             voice_capture: boolean;
+            /** @description Stage 2 study generation (PAGR_FEATURE_STUDY_ENABLED). False hides flashcards/quiz generation and the study item, attempt and review endpoints answer 403. */
+            study_generation: boolean;
         };
         GenerationSection: {
             /**
@@ -1525,7 +1650,7 @@ export interface components {
         };
         ClientOutputRequest: {
             /** @enum {string} */
-            kind: "summary" | "study_guide" | "faq" | "briefing";
+            kind: "summary" | "study_guide" | "faq" | "briefing" | "flashcards" | "quiz";
             title: string;
             /** @description Launch language code or name; defaults to the notebook output_language. */
             language?: string;
@@ -1534,6 +1659,8 @@ export interface components {
             source_ids?: string[];
             /** @description On-device or local-endpoint model id that produced the output. */
             model?: string;
+            /** @description Flashcards/quiz generated on-device. Validated server-side with the smaller on-device caps (10 flashcards, 5 quiz questions); citation_ns refer to payload.citations n values, whose chunks are rebuilt from the database. Requires PAGR_FEATURE_STUDY_ENABLED. payload.body may be empty for study kinds. */
+            study_items?: components["schemas"]["ClientStudyItem"][];
         };
         NotebookOutput: {
             /** Format: uuid */
@@ -1541,10 +1668,14 @@ export interface components {
             /** Format: uuid */
             notebook_id: string;
             /** @enum {string} */
-            kind: "summary" | "study_guide" | "faq" | "briefing";
+            kind: "summary" | "study_guide" | "faq" | "briefing" | "flashcards" | "quiz";
             title: string;
             language: string;
             focus: string;
+            /** @description Requested study items for flashcards/quiz; 0 otherwise. */
+            item_count: number;
+            /** @description Requested quiz difficulty; empty otherwise. */
+            difficulty: string;
             /** @description Last generation failure, set while failed (or retrying). */
             error?: string | null;
             payload: components["schemas"]["OutputPayload"];
@@ -1668,9 +1799,92 @@ export interface components {
         HighlightListResponse: {
             items: components["schemas"]["Highlight"][];
         };
+        StudyItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            output_id: string;
+            /** Format: uuid */
+            notebook_id: string;
+            /** Format: int32 */
+            position: number;
+            /** @enum {string} */
+            type: "flashcard" | "multiple_choice" | "short_answer";
+            prompt: string;
+            /** @description Flashcard back, expected short answer, or the correct choice text. */
+            answer: string;
+            choices: string[];
+            /** @description Multiple-choice only; null otherwise. */
+            correct_index?: number | null;
+            explanation: string;
+            citations: components["schemas"]["Citation"][];
+            /** @description Caller's review state; null when never reviewed. */
+            known?: boolean | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        StudyItemListResponse: {
+            items: components["schemas"]["StudyItem"][];
+        };
+        ClientStudyItem: {
+            /** @enum {string} */
+            type: "flashcard" | "multiple_choice" | "short_answer";
+            prompt: string;
+            answer?: string;
+            choices?: string[];
+            correct_index?: number;
+            explanation?: string;
+            /** @description n values from payload.citations this item is grounded in. */
+            citation_ns: number[];
+        };
+        UpdateStudyItemRequest: {
+            prompt?: string;
+            answer?: string;
+            choices?: string[];
+            correct_index?: number;
+            explanation?: string;
+        };
+        ReviewStudyItemRequest: {
+            known: boolean;
+        };
+        SubmitAttemptsRequest: {
+            answers: {
+                /** Format: uuid */
+                item_id: string;
+                answer_text?: string;
+                choice_index?: number;
+            }[];
+            /** Format: uuid */
+            connection_id?: string;
+            model?: string;
+        };
+        StudyAttempt: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            output_id: string;
+            /** Format: uuid */
+            item_id: string;
+            answer_text: string;
+            choice_index?: number | null;
+            /** @description Null when ungraded (short answer with no usable connection). */
+            correct?: boolean | null;
+            overridden: boolean;
+            grading_note: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        StudyAttemptListResponse: {
+            items: components["schemas"]["StudyAttempt"][];
+        };
+        OverrideAttemptRequest: {
+            correct: boolean;
+        };
         GenerateOutputRequest: {
             /** @enum {string} */
-            kind: "summary" | "study_guide" | "faq" | "briefing";
+            kind: "summary" | "study_guide" | "faq" | "briefing" | "flashcards" | "quiz";
             title?: string;
             /** @description Launch language code or name (en, fr, es, pt, de, ar, hi, zh, yo, ig, ha); omit for the notebook output_language. */
             language?: string;
@@ -1679,6 +1893,13 @@ export interface components {
             /** Format: uuid */
             connection_id?: string;
             model?: string;
+            /** @description Flashcards/quiz only: items to generate (flashcards default 20, max 50; quiz default 10, max 30). Requires PAGR_FEATURE_STUDY_ENABLED. */
+            item_count?: number;
+            /**
+             * @description Quiz only; omit for mixed difficulty.
+             * @enum {string}
+             */
+            difficulty?: "easy" | "medium" | "hard";
         };
         RegenerateOutputRequest: {
             /** @description Language override; omit to keep the output's language. */
@@ -3291,6 +3512,222 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listStudyItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Output ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Study items for the output. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyItemListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listStudyAttempts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Output ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's attempts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyAttemptListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    submitStudyAttempts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Output ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitAttemptsRequest"];
+            };
+        };
+        responses: {
+            /** @description The recorded, graded attempts. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyAttemptListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    deleteStudyItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Study item ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateStudyItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Study item ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStudyItemRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    reviewStudyItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Study item ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewStudyItemRequest"];
+            };
+        };
+        responses: {
+            /** @description The item with the caller's updated progress. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    overrideStudyAttempt: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Study attempt ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverrideAttemptRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated attempt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyAttempt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listNotes: {

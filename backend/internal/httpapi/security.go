@@ -124,6 +124,7 @@ var (
 		regexp.MustCompile(`^/api/v1/notebooks/[^/]+/outputs/client$`),
 		regexp.MustCompile(`^/api/v1/outputs/[^/]+/regenerate$`),
 		regexp.MustCompile(`^/api/v1/outputs/[^/]+/retry$`),
+		regexp.MustCompile(`^/api/v1/outputs/[^/]+/attempts$`),
 		regexp.MustCompile(`^/api/v1/sources/[^/]+/summarize$`),
 		regexp.MustCompile(`^/api/v1/sources/[^/]+/summary/client$`),
 	}

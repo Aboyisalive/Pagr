@@ -19,6 +19,7 @@ export const MOCK_APP_CONFIG: AppConfig & { mocked: true } = {
   on_device: true,
   advanced_endpoints: true,
   voice_capture: false,
+  study_generation: false,
   mocked: true,
 };
 

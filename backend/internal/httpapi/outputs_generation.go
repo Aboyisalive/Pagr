@@ -39,6 +39,8 @@ type generationRequest struct {
 	sourceIDs    []pgtype.UUID
 	connectionID *openapi_types.UUID
 	model        string
+	itemCount    int
+	difficulty   string
 }
 
 // validateGenerationSources dedupes source ids, rejects foreign
@@ -108,8 +110,31 @@ func resolveLanguage(w http.ResponseWriter, r *http.Request, override, fallback 
 // GenerateOutput job. Nothing is persisted when validation fails.
 func (s *Server) queueOutput(w http.ResponseWriter, r *http.Request, user db.User, notebookID pgtype.UUID, req generationRequest) {
 	if !outputs.ValidKind(req.kind) {
-		WriteBadRequest(w, r, "kind must be summary, study_guide, faq, or briefing")
+		WriteBadRequest(w, r, "kind must be summary, study_guide, faq, briefing, flashcards, or quiz")
 		return
+	}
+	if outputs.IsStudyKind(req.kind) {
+		if !s.requireStudyEnabled(w, r) {
+			return
+		}
+		def, max, _ := outputs.ItemCaps(req.kind)
+		if req.itemCount == 0 {
+			req.itemCount = def
+		}
+		if req.itemCount < 1 || req.itemCount > max {
+			WriteBadRequest(w, r, "item_count is out of range for this kind")
+			return
+		}
+		if !outputs.ValidDifficulty(req.difficulty) {
+			WriteBadRequest(w, r, "difficulty must be easy, medium, or hard")
+			return
+		}
+		if req.kind == "flashcards" {
+			req.difficulty = ""
+		}
+	} else {
+		req.itemCount = 0
+		req.difficulty = ""
 	}
 	req.title = strings.TrimSpace(req.title)
 	if req.title == "" {
@@ -166,6 +191,8 @@ func (s *Server) queueOutput(w http.ResponseWriter, r *http.Request, user db.Use
 		Status:       "queued",
 		Focus:        req.focus,
 		ConnectionID: view.ID,
+		ItemCount:    int32(req.itemCount),
+		Difficulty:   req.difficulty,
 	})
 	if err != nil {
 		s.internalError(w, r, "queue generated output", err)
@@ -234,6 +261,14 @@ func (s *Server) GenerateOutput(w http.ResponseWriter, r *http.Request, id Noteb
 			sourceIDs = append(sourceIDs, pgtype.UUID{Bytes: sid, Valid: true})
 		}
 	}
+	itemCount := 0
+	if req.ItemCount != nil {
+		itemCount = *req.ItemCount
+	}
+	difficulty := ""
+	if req.Difficulty != nil {
+		difficulty = string(*req.Difficulty)
+	}
 	s.queueOutput(w, r, user, notebookID, generationRequest{
 		kind:         string(req.Kind),
 		title:        strOrEmpty(req.Title),
@@ -242,6 +277,8 @@ func (s *Server) GenerateOutput(w http.ResponseWriter, r *http.Request, id Noteb
 		sourceIDs:    sourceIDs,
 		connectionID: req.ConnectionId,
 		model:        strings.TrimSpace(strOrEmpty(req.Model)),
+		itemCount:    itemCount,
+		difficulty:   difficulty,
 	})
 }
 
@@ -294,6 +331,8 @@ func (s *Server) RegenerateOutput(w http.ResponseWriter, r *http.Request, id ope
 		sourceIDs:    append([]pgtype.UUID(nil), row.SourceIds...),
 		connectionID: req.ConnectionId,
 		model:        strings.TrimSpace(strOrEmpty(req.Model)),
+		itemCount:    int(row.ItemCount),
+		difficulty:   row.Difficulty,
 	})
 }
 
@@ -306,6 +345,9 @@ func (s *Server) RetryOutput(w http.ResponseWriter, r *http.Request, id openapi_
 	}
 	row, ok := s.loadOutputForGenerate(w, r, user, id)
 	if !ok {
+		return
+	}
+	if outputs.IsStudyKind(row.Kind) && !s.requireStudyEnabled(w, r) {
 		return
 	}
 	if row.Status != "failed" {

@@ -63,6 +63,7 @@ x-backend-environment: &backend-environment
   # validation passes (docs/VOICE.md). API only; the worker ingests
   # voice transcripts regardless so queued jobs finish if it flips.
   PAGR_FEATURE_VOICE_ENABLED: "${PAGR_FEATURE_VOICE_ENABLED:-false}"
+  PAGR_FEATURE_STUDY_ENABLED: "${PAGR_FEATURE_STUDY_ENABLED:-false}"
 
 # Per-service mem_limit/cpus below are sized for the 2 vCPU / 8 GiB
 # boxd VM: memory caps total 7424 MiB (~7.25 GiB) across postgres

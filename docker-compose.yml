@@ -46,6 +46,8 @@ x-backend-environment: &backend-environment
   # Phase 1A OCR flag (default off; see docs/OCR.md). The sidecar
   # service below reads the same variable.
   PAGR_FEATURE_OCR_ENABLED: "${PAGR_FEATURE_OCR_ENABLED:-false}"
+  # Stage 2 study flag (default off; see docs/STUDY.md).
+  PAGR_FEATURE_STUDY_ENABLED: "${PAGR_FEATURE_STUDY_ENABLED:-false}"
 
 services:
   postgres:

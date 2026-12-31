@@ -78,6 +78,8 @@ func (e AppConfigMeta) Valid() bool {
 const (
 	ClientOutputRequestKindBriefing   ClientOutputRequestKind = "briefing"
 	ClientOutputRequestKindFaq        ClientOutputRequestKind = "faq"
+	ClientOutputRequestKindFlashcards ClientOutputRequestKind = "flashcards"
+	ClientOutputRequestKindQuiz       ClientOutputRequestKind = "quiz"
 	ClientOutputRequestKindStudyGuide ClientOutputRequestKind = "study_guide"
 	ClientOutputRequestKindSummary    ClientOutputRequestKind = "summary"
 )
@@ -89,9 +91,34 @@ func (e ClientOutputRequestKind) Valid() bool {
 		return true
 	case ClientOutputRequestKindFaq:
 		return true
+	case ClientOutputRequestKindFlashcards:
+		return true
+	case ClientOutputRequestKindQuiz:
+		return true
 	case ClientOutputRequestKindStudyGuide:
 		return true
 	case ClientOutputRequestKindSummary:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ClientStudyItemType.
+const (
+	ClientStudyItemTypeFlashcard      ClientStudyItemType = "flashcard"
+	ClientStudyItemTypeMultipleChoice ClientStudyItemType = "multiple_choice"
+	ClientStudyItemTypeShortAnswer    ClientStudyItemType = "short_answer"
+)
+
+// Valid indicates whether the value is a known member of the ClientStudyItemType enum.
+func (e ClientStudyItemType) Valid() bool {
+	switch e {
+	case ClientStudyItemTypeFlashcard:
+		return true
+	case ClientStudyItemTypeMultipleChoice:
+		return true
+	case ClientStudyItemTypeShortAnswer:
 		return true
 	default:
 		return false
@@ -194,10 +221,33 @@ func (e CreateNotebookRequestAccessMode) Valid() bool {
 	}
 }
 
+// Defines values for GenerateOutputRequestDifficulty.
+const (
+	Easy   GenerateOutputRequestDifficulty = "easy"
+	Hard   GenerateOutputRequestDifficulty = "hard"
+	Medium GenerateOutputRequestDifficulty = "medium"
+)
+
+// Valid indicates whether the value is a known member of the GenerateOutputRequestDifficulty enum.
+func (e GenerateOutputRequestDifficulty) Valid() bool {
+	switch e {
+	case Easy:
+		return true
+	case Hard:
+		return true
+	case Medium:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GenerateOutputRequestKind.
 const (
 	GenerateOutputRequestKindBriefing   GenerateOutputRequestKind = "briefing"
 	GenerateOutputRequestKindFaq        GenerateOutputRequestKind = "faq"
+	GenerateOutputRequestKindFlashcards GenerateOutputRequestKind = "flashcards"
+	GenerateOutputRequestKindQuiz       GenerateOutputRequestKind = "quiz"
 	GenerateOutputRequestKindStudyGuide GenerateOutputRequestKind = "study_guide"
 	GenerateOutputRequestKindSummary    GenerateOutputRequestKind = "summary"
 )
@@ -208,6 +258,10 @@ func (e GenerateOutputRequestKind) Valid() bool {
 	case GenerateOutputRequestKindBriefing:
 		return true
 	case GenerateOutputRequestKindFaq:
+		return true
+	case GenerateOutputRequestKindFlashcards:
+		return true
+	case GenerateOutputRequestKindQuiz:
 		return true
 	case GenerateOutputRequestKindStudyGuide:
 		return true
@@ -321,6 +375,8 @@ func (e NotebookRole) Valid() bool {
 const (
 	NotebookOutputKindBriefing   NotebookOutputKind = "briefing"
 	NotebookOutputKindFaq        NotebookOutputKind = "faq"
+	NotebookOutputKindFlashcards NotebookOutputKind = "flashcards"
+	NotebookOutputKindQuiz       NotebookOutputKind = "quiz"
 	NotebookOutputKindStudyGuide NotebookOutputKind = "study_guide"
 	NotebookOutputKindSummary    NotebookOutputKind = "summary"
 )
@@ -331,6 +387,10 @@ func (e NotebookOutputKind) Valid() bool {
 	case NotebookOutputKindBriefing:
 		return true
 	case NotebookOutputKindFaq:
+		return true
+	case NotebookOutputKindFlashcards:
+		return true
+	case NotebookOutputKindQuiz:
 		return true
 	case NotebookOutputKindStudyGuide:
 		return true
@@ -488,6 +548,27 @@ func (e SourceType) Valid() bool {
 	}
 }
 
+// Defines values for StudyItemType.
+const (
+	StudyItemTypeFlashcard      StudyItemType = "flashcard"
+	StudyItemTypeMultipleChoice StudyItemType = "multiple_choice"
+	StudyItemTypeShortAnswer    StudyItemType = "short_answer"
+)
+
+// Valid indicates whether the value is a known member of the StudyItemType enum.
+func (e StudyItemType) Valid() bool {
+	switch e {
+	case StudyItemTypeFlashcard:
+		return true
+	case StudyItemTypeMultipleChoice:
+		return true
+	case StudyItemTypeShortAnswer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateNotebookRequestAccessMode.
 const (
 	UpdateNotebookRequestAccessModeInviteOnly UpdateNotebookRequestAccessMode = "invite_only"
@@ -556,6 +637,9 @@ type AppConfig struct {
 	Meta              AppConfigMeta          `json:"meta"`
 	OnDevice          bool                   `json:"on_device"`
 	OpenrouterSignIn  bool                   `json:"openrouter_sign_in"`
+
+	// StudyGeneration Stage 2 study generation (PAGR_FEATURE_STUDY_ENABLED). False hides flashcards/quiz generation and the study item, attempt and review endpoints answer 403.
+	StudyGeneration bool `json:"study_generation"`
 
 	// VoiceCapture Phase 1C voice capture (PAGR_FEATURE_VOICE_ENABLED). False hides the mic UI and the voice create endpoints answer 403; existing voice audio stays playable.
 	VoiceCapture bool `json:"voice_capture"`
@@ -647,11 +731,30 @@ type ClientOutputRequest struct {
 	Model     *string               `json:"model,omitempty"`
 	Payload   OutputPayload         `json:"payload"`
 	SourceIds *[]openapi_types.UUID `json:"source_ids,omitempty"`
-	Title     string                `json:"title"`
+
+	// StudyItems Flashcards/quiz generated on-device. Validated server-side with the smaller on-device caps (10 flashcards, 5 quiz questions); citation_ns refer to payload.citations n values, whose chunks are rebuilt from the database. Requires PAGR_FEATURE_STUDY_ENABLED. payload.body may be empty for study kinds.
+	StudyItems *[]ClientStudyItem `json:"study_items,omitempty"`
+	Title      string             `json:"title"`
 }
 
 // ClientOutputRequestKind defines model for ClientOutputRequest.Kind.
 type ClientOutputRequestKind string
+
+// ClientStudyItem defines model for ClientStudyItem.
+type ClientStudyItem struct {
+	Answer  *string   `json:"answer,omitempty"`
+	Choices *[]string `json:"choices,omitempty"`
+
+	// CitationNs n values from payload.citations this item is grounded in.
+	CitationNs   []int               `json:"citation_ns"`
+	CorrectIndex *int                `json:"correct_index,omitempty"`
+	Explanation  *string             `json:"explanation,omitempty"`
+	Prompt       string              `json:"prompt"`
+	Type         ClientStudyItemType `json:"type"`
+}
+
+// ClientStudyItemType defines model for ClientStudyItem.Type.
+type ClientStudyItemType string
 
 // ClientSummaryRequest defines model for ClientSummaryRequest.
 type ClientSummaryRequest struct {
@@ -737,9 +840,15 @@ type DeleteMeRequest struct {
 
 // GenerateOutputRequest defines model for GenerateOutputRequest.
 type GenerateOutputRequest struct {
-	ConnectionId *openapi_types.UUID       `json:"connection_id,omitempty"`
-	Focus        *string                   `json:"focus,omitempty"`
-	Kind         GenerateOutputRequestKind `json:"kind"`
+	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
+
+	// Difficulty Quiz only; omit for mixed difficulty.
+	Difficulty *GenerateOutputRequestDifficulty `json:"difficulty,omitempty"`
+	Focus      *string                          `json:"focus,omitempty"`
+
+	// ItemCount Flashcards/quiz only: items to generate (flashcards default 20, max 50; quiz default 10, max 30). Requires PAGR_FEATURE_STUDY_ENABLED.
+	ItemCount *int                      `json:"item_count,omitempty"`
+	Kind      GenerateOutputRequestKind `json:"kind"`
 
 	// Language Launch language code or name (en, fr, es, pt, de, ar, hi, zh, yo, ig, ha); omit for the notebook output_language.
 	Language  *string               `json:"language,omitempty"`
@@ -747,6 +856,9 @@ type GenerateOutputRequest struct {
 	SourceIds *[]openapi_types.UUID `json:"source_ids,omitempty"`
 	Title     *string               `json:"title,omitempty"`
 }
+
+// GenerateOutputRequestDifficulty Quiz only; omit for mixed difficulty.
+type GenerateOutputRequestDifficulty string
 
 // GenerateOutputRequestKind defines model for GenerateOutputRequest.Kind.
 type GenerateOutputRequestKind string
@@ -932,10 +1044,16 @@ type NotebookListResponse struct {
 type NotebookOutput struct {
 	CreatedAt time.Time `json:"created_at"`
 
+	// Difficulty Requested quiz difficulty; empty otherwise.
+	Difficulty string `json:"difficulty"`
+
 	// Error Last generation failure, set while failed (or retrying).
-	Error      *string              `json:"error,omitempty"`
-	Focus      string               `json:"focus"`
-	Id         openapi_types.UUID   `json:"id"`
+	Error *string            `json:"error,omitempty"`
+	Focus string             `json:"focus"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// ItemCount Requested study items for flashcards/quiz; 0 otherwise.
+	ItemCount  int                  `json:"item_count"`
 	Kind       NotebookOutputKind   `json:"kind"`
 	Language   string               `json:"language"`
 	Model      *string              `json:"model,omitempty"`
@@ -964,6 +1082,11 @@ type OutputPayload struct {
 	// Body Markdown with [n] citation markers; empty while queued/running/failed.
 	Body      string      `json:"body"`
 	Citations *[]Citation `json:"citations,omitempty"`
+}
+
+// OverrideAttemptRequest defines model for OverrideAttemptRequest.
+type OverrideAttemptRequest struct {
+	Correct bool `json:"correct"`
 }
 
 // Problem defines model for Problem.
@@ -1114,6 +1237,11 @@ type RetrievedChunk struct {
 	VectorRank *int32 `json:"vector_rank,omitempty"`
 }
 
+// ReviewStudyItemRequest defines model for ReviewStudyItemRequest.
+type ReviewStudyItemRequest struct {
+	Known bool `json:"known"`
+}
+
 // SaveMessageAsNoteRequest defines model for SaveMessageAsNoteRequest.
 type SaveMessageAsNoteRequest struct {
 	Title *string `json:"title,omitempty"`
@@ -1208,6 +1336,68 @@ type SourceListResponse struct {
 	Items []Source `json:"items"`
 }
 
+// StudyAttempt defines model for StudyAttempt.
+type StudyAttempt struct {
+	AnswerText  string `json:"answer_text"`
+	ChoiceIndex *int   `json:"choice_index,omitempty"`
+
+	// Correct Null when ungraded (short answer with no usable connection).
+	Correct     *bool              `json:"correct,omitempty"`
+	CreatedAt   time.Time          `json:"created_at"`
+	GradingNote string             `json:"grading_note"`
+	Id          openapi_types.UUID `json:"id"`
+	ItemId      openapi_types.UUID `json:"item_id"`
+	OutputId    openapi_types.UUID `json:"output_id"`
+	Overridden  bool               `json:"overridden"`
+}
+
+// StudyAttemptListResponse defines model for StudyAttemptListResponse.
+type StudyAttemptListResponse struct {
+	Items []StudyAttempt `json:"items"`
+}
+
+// StudyItem defines model for StudyItem.
+type StudyItem struct {
+	// Answer Flashcard back, expected short answer, or the correct choice text.
+	Answer    string     `json:"answer"`
+	Choices   []string   `json:"choices"`
+	Citations []Citation `json:"citations"`
+
+	// CorrectIndex Multiple-choice only; null otherwise.
+	CorrectIndex *int               `json:"correct_index,omitempty"`
+	CreatedAt    time.Time          `json:"created_at"`
+	Explanation  string             `json:"explanation"`
+	Id           openapi_types.UUID `json:"id"`
+
+	// Known Caller's review state; null when never reviewed.
+	Known      *bool              `json:"known,omitempty"`
+	NotebookId openapi_types.UUID `json:"notebook_id"`
+	OutputId   openapi_types.UUID `json:"output_id"`
+	Position   int32              `json:"position"`
+	Prompt     string             `json:"prompt"`
+	Type       StudyItemType      `json:"type"`
+	UpdatedAt  time.Time          `json:"updated_at"`
+}
+
+// StudyItemType defines model for StudyItem.Type.
+type StudyItemType string
+
+// StudyItemListResponse defines model for StudyItemListResponse.
+type StudyItemListResponse struct {
+	Items []StudyItem `json:"items"`
+}
+
+// SubmitAttemptsRequest defines model for SubmitAttemptsRequest.
+type SubmitAttemptsRequest struct {
+	Answers []struct {
+		AnswerText  *string            `json:"answer_text,omitempty"`
+		ChoiceIndex *int               `json:"choice_index,omitempty"`
+		ItemId      openapi_types.UUID `json:"item_id"`
+	} `json:"answers"`
+	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
+	Model        *string             `json:"model,omitempty"`
+}
+
 // UpdateConnectionRequest defines model for UpdateConnectionRequest.
 type UpdateConnectionRequest struct {
 	// DefaultModel New default model id; empty string clears it.
@@ -1251,6 +1441,15 @@ type UpdateNotebookRequestAccessMode string
 type UpdateSourceRequest struct {
 	Enabled *bool   `json:"enabled,omitempty"`
 	Title   *string `json:"title,omitempty"`
+}
+
+// UpdateStudyItemRequest defines model for UpdateStudyItemRequest.
+type UpdateStudyItemRequest struct {
+	Answer       *string   `json:"answer,omitempty"`
+	Choices      *[]string `json:"choices,omitempty"`
+	CorrectIndex *int      `json:"correct_index,omitempty"`
+	Explanation  *string   `json:"explanation,omitempty"`
+	Prompt       *string   `json:"prompt,omitempty"`
 }
 
 // UsageTodayResponse defines model for UsageTodayResponse.
@@ -1672,6 +1871,12 @@ type DeleteOutputParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// SubmitStudyAttemptsParams defines parameters for SubmitStudyAttempts.
+type SubmitStudyAttemptsParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // RegenerateOutputParams defines parameters for RegenerateOutput.
 type RegenerateOutputParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -1719,6 +1924,30 @@ type SummarizeSourceParams struct {
 
 // SaveClientSummaryParams defines parameters for SaveClientSummary.
 type SaveClientSummaryParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// OverrideStudyAttemptParams defines parameters for OverrideStudyAttempt.
+type OverrideStudyAttemptParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// DeleteStudyItemParams defines parameters for DeleteStudyItem.
+type DeleteStudyItemParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// UpdateStudyItemParams defines parameters for UpdateStudyItem.
+type UpdateStudyItemParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// ReviewStudyItemParams defines parameters for ReviewStudyItem.
+type ReviewStudyItemParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
@@ -1789,6 +2018,9 @@ type CreateVoiceNoteMultipartRequestBody CreateVoiceNoteMultipartBody
 // UpdateNoteJSONRequestBody defines body for UpdateNote for application/json ContentType.
 type UpdateNoteJSONRequestBody = UpdateNoteRequest
 
+// SubmitStudyAttemptsJSONRequestBody defines body for SubmitStudyAttempts for application/json ContentType.
+type SubmitStudyAttemptsJSONRequestBody = SubmitAttemptsRequest
+
 // RegenerateOutputJSONRequestBody defines body for RegenerateOutput for application/json ContentType.
 type RegenerateOutputJSONRequestBody = RegenerateOutputRequest
 
@@ -1803,6 +2035,15 @@ type CreateHighlightJSONRequestBody = CreateHighlightRequest
 
 // SaveClientSummaryJSONRequestBody defines body for SaveClientSummary for application/json ContentType.
 type SaveClientSummaryJSONRequestBody = ClientSummaryRequest
+
+// OverrideStudyAttemptJSONRequestBody defines body for OverrideStudyAttempt for application/json ContentType.
+type OverrideStudyAttemptJSONRequestBody = OverrideAttemptRequest
+
+// UpdateStudyItemJSONRequestBody defines body for UpdateStudyItem for application/json ContentType.
+type UpdateStudyItemJSONRequestBody = UpdateStudyItemRequest
+
+// ReviewStudyItemJSONRequestBody defines body for ReviewStudyItem for application/json ContentType.
+type ReviewStudyItemJSONRequestBody = ReviewStudyItemRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1956,12 +2197,21 @@ type ServerInterface interface {
 	// DeleteOutput Delete a saved output
 	// (DELETE /api/v1/outputs/{id})
 	DeleteOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteOutputParams)
+	// ListStudyAttempts List the caller's attempts on a quiz output
+	// (GET /api/v1/outputs/{id}/attempts)
+	ListStudyAttempts(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// SubmitStudyAttempts Submit quiz answers for grading
+	// (POST /api/v1/outputs/{id}/attempts)
+	SubmitStudyAttempts(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params SubmitStudyAttemptsParams)
 	// RegenerateOutput Regenerate an output as a new version, server-side
 	// (POST /api/v1/outputs/{id}/regenerate)
 	RegenerateOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RegenerateOutputParams)
 	// RetryOutput Retry a failed output generation
 	// (POST /api/v1/outputs/{id}/retry)
 	RetryOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RetryOutputParams)
+	// ListStudyItems List a flashcards/quiz output's items with caller progress
+	// (GET /api/v1/outputs/{id}/study-items)
+	ListStudyItems(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// DeleteSource Delete a source, its chunks, blobs, and highlights
 	// (DELETE /api/v1/sources/{id})
 	DeleteSource(w http.ResponseWriter, r *http.Request, id SourceID, params DeleteSourceParams)
@@ -1989,6 +2239,18 @@ type ServerInterface interface {
 	// SaveClientSummary Save a source summary generated in the browser (plan 6.1)
 	// (POST /api/v1/sources/{id}/summary/client)
 	SaveClientSummary(w http.ResponseWriter, r *http.Request, id SourceID, params SaveClientSummaryParams)
+	// OverrideStudyAttempt Override a grading verdict ("I was right")
+	// (PATCH /api/v1/study-attempts/{id})
+	OverrideStudyAttempt(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params OverrideStudyAttemptParams)
+	// DeleteStudyItem Delete a flashcard or quiz question
+	// (DELETE /api/v1/study-items/{id})
+	DeleteStudyItem(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteStudyItemParams)
+	// UpdateStudyItem Edit a flashcard or quiz question
+	// (PATCH /api/v1/study-items/{id})
+	UpdateStudyItem(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateStudyItemParams)
+	// ReviewStudyItem Record know / don't know for a flashcard
+	// (POST /api/v1/study-items/{id}/review)
+	ReviewStudyItem(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ReviewStudyItemParams)
 	// GetUsageToday Provider calls made by the signed-in user today (UTC)
 	// (GET /api/v1/usage/today)
 	GetUsageToday(w http.ResponseWriter, r *http.Request)
@@ -2303,6 +2565,18 @@ func (_ Unimplemented) DeleteOutput(w http.ResponseWriter, r *http.Request, id o
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListStudyAttempts List the caller's attempts on a quiz output
+// (GET /api/v1/outputs/{id}/attempts)
+func (_ Unimplemented) ListStudyAttempts(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SubmitStudyAttempts Submit quiz answers for grading
+// (POST /api/v1/outputs/{id}/attempts)
+func (_ Unimplemented) SubmitStudyAttempts(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params SubmitStudyAttemptsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // RegenerateOutput Regenerate an output as a new version, server-side
 // (POST /api/v1/outputs/{id}/regenerate)
 func (_ Unimplemented) RegenerateOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RegenerateOutputParams) {
@@ -2312,6 +2586,12 @@ func (_ Unimplemented) RegenerateOutput(w http.ResponseWriter, r *http.Request, 
 // RetryOutput Retry a failed output generation
 // (POST /api/v1/outputs/{id}/retry)
 func (_ Unimplemented) RetryOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RetryOutputParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListStudyItems List a flashcards/quiz output's items with caller progress
+// (GET /api/v1/outputs/{id}/study-items)
+func (_ Unimplemented) ListStudyItems(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2366,6 +2646,30 @@ func (_ Unimplemented) SummarizeSource(w http.ResponseWriter, r *http.Request, i
 // SaveClientSummary Save a source summary generated in the browser (plan 6.1)
 // (POST /api/v1/sources/{id}/summary/client)
 func (_ Unimplemented) SaveClientSummary(w http.ResponseWriter, r *http.Request, id SourceID, params SaveClientSummaryParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// OverrideStudyAttempt Override a grading verdict ("I was right")
+// (PATCH /api/v1/study-attempts/{id})
+func (_ Unimplemented) OverrideStudyAttempt(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params OverrideStudyAttemptParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteStudyItem Delete a flashcard or quiz question
+// (DELETE /api/v1/study-items/{id})
+func (_ Unimplemented) DeleteStudyItem(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteStudyItemParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateStudyItem Edit a flashcard or quiz question
+// (PATCH /api/v1/study-items/{id})
+func (_ Unimplemented) UpdateStudyItem(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateStudyItemParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReviewStudyItem Record know / don't know for a flashcard
+// (POST /api/v1/study-items/{id}/review)
+func (_ Unimplemented) ReviewStudyItem(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ReviewStudyItemParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4753,6 +5057,86 @@ func (siw *ServerInterfaceWrapper) DeleteOutput(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListStudyAttempts operation middleware
+func (siw *ServerInterfaceWrapper) ListStudyAttempts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListStudyAttempts(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SubmitStudyAttempts operation middleware
+func (siw *ServerInterfaceWrapper) SubmitStudyAttempts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SubmitStudyAttemptsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SubmitStudyAttempts(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RegenerateOutput operation middleware
 func (siw *ServerInterfaceWrapper) RegenerateOutput(w http.ResponseWriter, r *http.Request) {
 
@@ -4852,6 +5236,32 @@ func (siw *ServerInterfaceWrapper) RetryOutput(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RetryOutput(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListStudyItems operation middleware
+func (siw *ServerInterfaceWrapper) ListStudyItems(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListStudyItems(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5264,6 +5674,222 @@ func (siw *ServerInterfaceWrapper) SaveClientSummary(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// OverrideStudyAttempt operation middleware
+func (siw *ServerInterfaceWrapper) OverrideStudyAttempt(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params OverrideStudyAttemptParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OverrideStudyAttempt(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteStudyItem operation middleware
+func (siw *ServerInterfaceWrapper) DeleteStudyItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteStudyItemParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteStudyItem(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateStudyItem operation middleware
+func (siw *ServerInterfaceWrapper) UpdateStudyItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateStudyItemParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateStudyItem(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReviewStudyItem operation middleware
+func (siw *ServerInterfaceWrapper) ReviewStudyItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReviewStudyItemParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReviewStudyItem(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetUsageToday operation middleware
 func (siw *ServerInterfaceWrapper) GetUsageToday(w http.ResponseWriter, r *http.Request) {
 
@@ -5572,6 +6198,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/outputs/{id}/retry", wrapper.RetryOutput)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/outputs/{id}/study-items", wrapper.ListStudyItems)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/outputs/{id}/attempts", wrapper.ListStudyAttempts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/outputs/{id}/attempts", wrapper.SubmitStudyAttempts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/study-items/{id}", wrapper.DeleteStudyItem)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/study-items/{id}", wrapper.UpdateStudyItem)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/study-items/{id}/review", wrapper.ReviewStudyItem)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/study-attempts/{id}", wrapper.OverrideStudyAttempt)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/notes", wrapper.ListNotes)

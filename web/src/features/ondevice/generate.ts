@@ -7,7 +7,7 @@ import {
   saveClientOutput,
   saveClientSummary,
 } from "@/lib/api/clientGeneration";
-import type { NotebookOutput, OutputKind } from "@/lib/api/outputs";
+import type { MarkdownOutputKind, NotebookOutput } from "@/lib/api/outputs";
 import type { TextAnchor } from "@/lib/highlight/match";
 import type { LocalEndpointConfig } from "@/store/ui";
 
@@ -219,7 +219,7 @@ export async function answerOnDevice(input: {
 
 // Same structures as the server generators (Phase 10), shortened
 // for a small on-device model.
-const OUTPUT_INSTRUCTIONS: Record<OutputKind, string> = {
+const OUTPUT_INSTRUCTIONS: Record<MarkdownOutputKind, string> = {
   summary:
     "Write a summary in Markdown: ## Overview, ## Key ideas in logical order, ## Conclusion. Cite with [n] markers.",
   study_guide:
@@ -232,7 +232,7 @@ const OUTPUT_INSTRUCTIONS: Record<OutputKind, string> = {
 export async function generateOutputOnDevice(input: {
   engine: BrowserEngine;
   notebookId: string;
-  kind: OutputKind;
+  kind: MarkdownOutputKind;
   title: string;
   language?: string;
   focus?: string;
