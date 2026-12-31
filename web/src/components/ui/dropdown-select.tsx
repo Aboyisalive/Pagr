@@ -57,7 +57,7 @@ export function DropdownSelect({
   function openMenu(index: number) {
     const rect = buttonRef.current?.getBoundingClientRect();
     if (rect) {
-      const panelHeight = Math.min(320, options.length * 44 + 16);
+      const panelHeight = Math.min(384, options.length * 44 + 16);
       setOpenUp(
         rect.bottom + panelHeight > window.innerHeight &&
           rect.top > panelHeight,
@@ -187,7 +187,7 @@ export function DropdownSelect({
           role="listbox"
           aria-label={label}
           className={cn(
-            "absolute z-50 max-h-80 w-full min-w-56 overflow-y-auto rounded-2xl border border-border bg-background p-1.5 shadow-2xl",
+            "absolute z-50 max-h-96 w-full min-w-56 overflow-y-auto rounded-2xl border border-border bg-background p-1.5 shadow-2xl",
             align === "right" ? "right-0" : "left-0",
             openUp
               ? "bottom-[calc(100%+0.375rem)]"
