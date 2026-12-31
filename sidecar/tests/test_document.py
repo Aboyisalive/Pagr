@@ -169,3 +169,23 @@ def test_utf16_xxe_and_epub_spine_repeat_rejected(client: TestClient) -> None:
         }
     )
     assert post_document(client, "repeat.epub", data).status_code == 413
+
+
+def test_converter_service_rejects_oversize_payload(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The converter endpoint caps base64 payloads before decoding."""
+    import base64
+
+    from app import converter as converter_module
+
+    monkeypatch.setattr(converter_module, "MAX_DOCUMENT_BYTES", 8)
+    monkeypatch.setattr(converter_module, "_MAX_CONTENT_B64_CHARS", 12)
+    with TestClient(converter_module.app) as converter_client:
+        response = converter_client.post(
+            "/convert",
+            json={
+                "filename": "old.doc",
+                "content_b64": base64.b64encode(b"x" * 64).decode(),
+            },
+            headers=AUTH_HEADERS,
+        )
+    assert response.status_code == 413

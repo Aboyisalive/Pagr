@@ -123,13 +123,13 @@ func (s *Service) Ingest(ctx context.Context, sourceID pgtype.UUID, finalAttempt
 func (s *Service) extract(ctx context.Context, src db.Source) (Extracted, error) {
 	switch src.Type {
 	case "text":
-		data, err := s.readBlob(ctx, src.BlobKey.String)
+		data, err := s.readBlob(ctx, src.BlobKey.String, maxSourceBlobBytes)
 		if err != nil {
 			return Extracted{}, err
 		}
 		return Extracted{Pages: []Page{{Page: 1, Text: string(data)}}, PageCount: 1}, nil
 	case "pdf", "document":
-		data, err := s.readBlob(ctx, src.BlobKey.String)
+		data, err := s.readBlob(ctx, src.BlobKey.String, maxSourceBlobBytes)
 		if err != nil {
 			return Extracted{}, err
 		}
@@ -156,7 +156,17 @@ func (s *Service) extract(ctx context.Context, src db.Source) (Extracted, error)
 	}
 }
 
-func (s *Service) readBlob(ctx context.Context, key string) ([]byte, error) {
+// Blob read caps. Uploads are capped at 25 MiB at the API and again in
+// the sidecar; re-checking here means a corrupt/oversize blob fails as
+// non-retryable too_large instead of being loaded whole into memory on
+// every retry. The extracted-text JSON gets a larger cap because it
+// holds up to MaxExtractedRunes of escaped JSON.
+const (
+	maxSourceBlobBytes    = 25 << 20
+	maxExtractedBlobBytes = 64 << 20
+)
+
+func (s *Service) readBlob(ctx context.Context, key string, limit int64) ([]byte, error) {
 	if key == "" {
 		return nil, &SidecarError{Code: "invalid_document", Detail: "source has no stored file"}
 	}
@@ -165,13 +175,38 @@ func (s *Service) readBlob(ctx context.Context, key string) ([]byte, error) {
 		return nil, fmt.Errorf("ingest: read blob: %w", err)
 	}
 	defer func() { _ = rc.Close() }()
-	return io.ReadAll(rc)
+	data, err := io.ReadAll(io.LimitReader(rc, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("ingest: read blob: %w", err)
+	}
+	if int64(len(data)) > limit {
+		return nil, &SidecarError{Code: "too_large", Detail: "stored source file exceeds the size limit"}
+	}
+	return data, nil
 }
 
+// Extracted-text caps, applied uniformly to every source type before
+// chunking/embedding. The sidecar enforces the same character cap for
+// documents/PDFs/URLs/YouTube (MAX_EXTRACTED_TEXT_CHARS); this is the
+// backstop for text sources and any sidecar path that slips. Oversize
+// is non-retryable: the same source would exceed the cap on every
+// attempt, and at the cap embedding alone is ~13k child chunks.
+const (
+	MaxExtractedRunes = 5_000_000
+	MaxExtractedPages = 5_000
+)
+
 func (s *Service) storeExtracted(ctx context.Context, src db.Source, extracted Extracted) error {
+	if len(extracted.Pages) > MaxExtractedPages {
+		return &SidecarError{Code: "too_large", Detail: "source has too many pages"}
+	}
 	full := extracted.FullText()
 	if strings.TrimSpace(full) == "" {
 		return &SidecarError{Code: "empty_extraction", Detail: "no text extracted"}
+	}
+	runeCount := utf8.RuneCountInString(full)
+	if runeCount > MaxExtractedRunes {
+		return &SidecarError{Code: "too_large", Detail: "extracted text exceeds the size limit"}
 	}
 	chunks := ChunkPages(extracted.Pages)
 	if len(chunks) == 0 {
@@ -259,7 +294,7 @@ func (s *Service) storeExtracted(ctx context.Context, src db.Source, extracted E
 		NotebookID:       src.NotebookID,
 		Title:            title,
 		PageCount:        int32(extracted.PageCount),
-		CharCount:        int32(len([]rune(full))),
+		CharCount:        int32(runeCount),
 		EmbeddingModel:   pgtype.Text{String: model, Valid: model != ""},
 		ExtractedBlobKey: pgtype.Text{String: extractedKey, Valid: true},
 		Chunks:           replaceChunks,
@@ -296,12 +331,21 @@ func (s *Service) fail(ctx context.Context, src db.Source, cause error, finalAtt
 	if errors.As(cause, &se) {
 		msg = se.UserMessage()
 	}
-	if _, err := s.Store.UpdateSourceStatus(ctx, db.UpdateSourceStatusParams{
+	// Marking failed must not inherit a cancelled context: the common
+	// final-attempt cause is the River job timeout cancelling ctx, and
+	// writing with that ctx left the source stuck in "processing"
+	// forever. Detach from cancellation but keep a short deadline so a
+	// hung database cannot wedge the worker.
+	markCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if _, err := s.Store.UpdateSourceStatus(markCtx, db.UpdateSourceStatusParams{
 		ID: src.ID, Status: "failed", Error: pgtype.Text{String: msg, Valid: true},
 	}); err != nil {
-		return err
+		s.log().WarnContext(markCtx, "ingest: marking source failed did not persist",
+			"source_id", src.ID.String(), "error", err, "cause", cause)
+		return errors.Join(cause, err)
 	}
-	s.logEvent(ctx, src, "source_failed", map[string]any{"error": msg})
+	s.logEvent(markCtx, src, "source_failed", map[string]any{"error": msg})
 	if retryable {
 		return cause // final attempt: let River discard
 	}
@@ -419,7 +463,7 @@ func (s *Service) extractedText(ctx context.Context, src db.Source) (string, err
 	if !src.ExtractedBlobKey.Valid || src.ExtractedBlobKey.String == "" {
 		return "", fmt.Errorf("ingest: no extracted text stored")
 	}
-	data, err := s.readBlob(ctx, src.ExtractedBlobKey.String)
+	data, err := s.readBlob(ctx, src.ExtractedBlobKey.String, maxExtractedBlobBytes)
 	if err != nil {
 		return "", err
 	}
@@ -437,9 +481,20 @@ type IngestWorker struct {
 	Svc *Service
 }
 
+// IngestTimeout bounds one ingestion attempt (extract + chunk +
+// embed). Sized honestly for a source at the extracted-text cap: up to
+// ~3.5m of extraction (sidecarExtractTimeout), then ~13k child chunks
+// in batches of EmbedBatchCap through the sidecar's serialised ONNX
+// session, shared with the other ingest worker. The old 5m cancelled
+// large-but-legitimate documents mid-embed on every attempt, and with
+// no checkpoint each retry restarted from extraction. Attempts are
+// still bounded and retries capped, so a pathological source occupies
+// one of two ingest workers for at most MaxJobAttempts x this budget.
+const IngestTimeout = 15 * time.Minute
+
 // Timeout bounds one ingestion attempt (extract + chunk + embed).
 func (w *IngestWorker) Timeout(job *river.Job[IngestArgs]) time.Duration {
-	return 5 * time.Minute
+	return IngestTimeout
 }
 
 func (w *IngestWorker) Work(ctx context.Context, job *river.Job[IngestArgs]) error {

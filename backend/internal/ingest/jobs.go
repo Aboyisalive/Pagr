@@ -25,6 +25,36 @@ import (
 // is River's default exponential policy).
 const MaxJobAttempts = 3
 
+// Queue layout. Production is a 2-vCPU box, and ingestion is the only
+// CPU-heavy job kind (extraction + ONNX embedding in the sidecar), so
+// it gets its own queue capped at 2 workers: at most two sources
+// extract/embed at once, and the sidecar additionally serialises the
+// embedding session itself (see sidecar/app/embed.py). Summarize and
+// output generation are provider-network-bound and stay on the default
+// queue, also capped at 2 so a burst of either kind cannot starve the
+// API process sharing the box. Jobs enqueued before this split sit on
+// the default queue and still run (workers are registered globally);
+// only their concurrency cap differs until the backlog drains.
+const (
+	IngestQueue       = "ingest"
+	IngestMaxWorkers  = 2
+	DefaultMaxWorkers = 2
+)
+
+// ingestInsertOpts is the enqueue policy for ingest jobs: the capped
+// ingest queue plus the shared retry budget.
+func ingestInsertOpts() *river.InsertOpts {
+	return &river.InsertOpts{Queue: IngestQueue, MaxAttempts: MaxJobAttempts}
+}
+
+// workerQueues is the River queue configuration RunWorkers starts.
+func workerQueues() map[string]river.QueueConfig {
+	return map[string]river.QueueConfig{
+		IngestQueue:        {MaxWorkers: IngestMaxWorkers},
+		river.QueueDefault: {MaxWorkers: DefaultMaxWorkers},
+	}
+}
+
 // Client wraps a River client for enqueueing ingestion jobs from the API.
 type Client struct {
 	river *river.Client[pgx.Tx]
@@ -41,7 +71,7 @@ func NewInsertClient(pool *pgxpool.Pool) (*Client, error) {
 
 func (c *Client) EnqueueIngest(ctx context.Context, sourceID pgtype.UUID) error {
 	_, err := c.river.Insert(ctx, IngestArgs{SourceID: sourceID.String()},
-		&river.InsertOpts{MaxAttempts: MaxJobAttempts})
+		ingestInsertOpts())
 	return err
 }
 
@@ -50,7 +80,7 @@ func (c *Client) EnqueueIngest(ctx context.Context, sourceID pgtype.UUID) error 
 // job can never become visible before the row exists.
 func (c *Client) EnqueueIngestTx(ctx context.Context, tx pgx.Tx, sourceID pgtype.UUID) error {
 	_, err := c.river.InsertTx(ctx, tx, IngestArgs{SourceID: sourceID.String()},
-		&river.InsertOpts{MaxAttempts: MaxJobAttempts})
+		ingestInsertOpts())
 	return err
 }
 
@@ -80,15 +110,16 @@ func RunWorkers(ctx context.Context, pool *pgxpool.Pool, svc *Service, gen *outp
 		river.AddWorker(workers, &outputs.Worker{Svc: gen})
 	}
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}},
+		Queues:  workerQueues(),
 		Workers: workers,
 		Logger:  logger,
-		// Phase 12: River's 1m default job timeout is shorter than
-		// the sidecar's 120s extraction budget, so long PDFs were
-		// cancelled mid-flight. Per-worker Timeout methods refine
-		// this; stuck jobs are rescued after 15m.
-		JobTimeout:           10 * time.Minute,
-		RescueStuckJobsAfter: 15 * time.Minute,
+		// The global timeout must cover the longest per-worker budget
+		// (ingest, IngestTimeout); per-worker Timeout methods refine
+		// it downwards for summarize/outputs. Rescue must sit beyond
+		// the longest legitimate attempt or River would requeue a job
+		// that is still running.
+		JobTimeout:           IngestTimeout,
+		RescueStuckJobsAfter: IngestTimeout + 5*time.Minute,
 	})
 	if err != nil {
 		return fmt.Errorf("ingest: river worker client: %w", err)

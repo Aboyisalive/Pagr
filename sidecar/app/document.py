@@ -30,14 +30,27 @@ from pathlib import Path
 from typing import Any, ClassVar
 from xml.etree import ElementTree
 
+from app.config import MAX_EXTRACTED_TEXT_CHARS
 from app.errors import ApiError
 
 MAX_DOCUMENT_BYTES = 25 * 1024 * 1024
 MAX_ZIP_ENTRIES = 2_000
 MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
 MAX_XML_BYTES = 50 * 1024 * 1024
-MAX_TEXT_CHARS = 5_000_000
+MAX_TEXT_CHARS = MAX_EXTRACTED_TEXT_CHARS
+# Converter timeout chain, innermost first: one LibreOffice conversion
+# gets 90s; a request may additionally wait up to 60s for the single
+# converter slot (two ingest workers, one converter); the sidecar's
+# client timeout for the converter service must cover queue + run +
+# transfer, and the Go client's extract budget (210s) covers that in
+# turn. The old flat 120s at both the converter client and the Go
+# client raced each other and retried conversions still in flight.
 LIBREOFFICE_TIMEOUT_SECONDS = 90
+CONVERTER_QUEUE_TIMEOUT_SECONDS = 60
+CONVERTER_CLIENT_TIMEOUT_SECONDS = 180
+# Cap on the converter service's JSON response: text at the extraction
+# cap, worst-case JSON-escaped, plus envelope.
+MAX_CONVERTER_RESPONSE_BYTES = 32 * 1024 * 1024
 _LIBREOFFICE_SEMAPHORE = threading.BoundedSemaphore(1)
 
 OOXML_EXTENSIONS = {"docx", "docm", "dotx", "dotm", "docb"}
@@ -720,8 +733,16 @@ def _convert_via_service(converter_url: str, filename: str, data: bytes) -> str:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=120) as response:
-            return str(json.loads(response.read())["text"])
+        with urllib.request.urlopen(
+            request, timeout=CONVERTER_CLIENT_TIMEOUT_SECONDS
+        ) as response:
+            body = response.read(MAX_CONVERTER_RESPONSE_BYTES + 1)
+        if len(body) > MAX_CONVERTER_RESPONSE_BYTES:
+            raise ApiError(413, "too_large", "document text exceeds the extraction limit")
+        text = str(json.loads(body)["text"])
+        if len(text) > MAX_TEXT_CHARS:
+            raise ApiError(413, "too_large", "document text exceeds the extraction limit")
+        return text
     except urllib.error.HTTPError as exc:
         if exc.code == 413:
             raise ApiError(413, "too_large", "document text exceeds the extraction limit") from exc
@@ -778,8 +799,22 @@ def extract_document_text(filename: str, data: bytes) -> dict[str, Any]:
             if converter_url:
                 text = _convert_via_service(converter_url, filename, data)
             else:
-                with _LIBREOFFICE_SEMAPHORE:
+                # Bounded queue wait: if the single converter slot is
+                # busy past the budget, fail retryable instead of
+                # blocking an extraction thread until the Go client
+                # times out and retries on top of us.
+                if not _LIBREOFFICE_SEMAPHORE.acquire(
+                    timeout=CONVERTER_QUEUE_TIMEOUT_SECONDS
+                ):
+                    raise ApiError(
+                        503,
+                        "converter_unavailable",
+                        "document converter is busy; try again later",
+                    )
+                try:
                     text = _extract_with_libreoffice(data, extension)
+                finally:
+                    _LIBREOFFICE_SEMAPHORE.release()
     except ApiError:
         raise
     except Exception as exc:

@@ -117,3 +117,36 @@ def test_embed_real_model() -> None:
     assert service.model_id == "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     assert len(vectors) == 2
     assert all(len(vector) == EMBED_DIM for vector in vectors)
+
+
+def test_embed_calls_are_serialised_on_the_shared_session() -> None:
+    """Concurrent embed_sync calls must never run inference in parallel."""
+    import threading
+    import time
+
+    state = {"active": 0, "max_active": 0}
+    guard = threading.Lock()
+
+    class SlowModel:
+        def embed(self, texts):
+            with guard:
+                state["active"] += 1
+                state["max_active"] = max(state["max_active"], state["active"])
+            try:
+                time.sleep(0.05)
+                for _ in texts:
+                    yield [0.1] * EMBED_DIM
+            finally:
+                with guard:
+                    state["active"] -= 1
+
+    service = EmbeddingService(model_id="serial", loader=lambda _m, _c: SlowModel())
+    threads = [
+        threading.Thread(target=service.embed_sync, args=(["hello"],))
+        for _ in range(4)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert state["max_active"] == 1

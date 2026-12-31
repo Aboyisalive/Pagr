@@ -85,7 +85,7 @@ var nonRetryableCodes = map[string]bool{
 	"invalid_document": true, "unsupported_document": true,
 	"empty_extraction": true, "ssrf_blocked": true, "invalid_url": true,
 	"invalid_youtube_url": true, "too_large": true, "unauthorized": true,
-	"sidecar_secret_not_configured": true,
+	"sidecar_secret_not_configured": true, "sidecar_bad_response": true,
 }
 
 // IsRetryable reports whether err is worth a River retry.
@@ -106,19 +106,66 @@ type Extractor interface {
 	Embed(ctx context.Context, texts []string) (model string, vectors [][]float32, err error)
 }
 
+// Per-call sidecar budgets. The chain they must nest inside, innermost
+// first: LibreOffice conversion 90s (sidecar LIBREOFFICE_TIMEOUT_SECONDS)
+// behind a 60s converter-queue wait, the sidecar's converter-client
+// timeout 180s, then this client's extract timeout. The old flat 120s
+// HTTP timeout raced the converter's own 120s, so the backend gave up
+// (and River retried) while conversion was still legitimately running.
+// Embed batches queue behind the sidecar's serialised ONNX session and
+// a cold model load, hence their own generous budget; the ingest
+// worker timeout (IngestTimeout) bounds the sum across batches.
+const (
+	sidecarExtractTimeout = 210 * time.Second
+	sidecarEmbedTimeout   = 180 * time.Second
+	// maxSidecarResponseBytes bounds one sidecar response. The largest
+	// legitimate payload is extracted text at MaxExtractedRunes, whose
+	// JSON encoding stays well under this; anything bigger is a bug or
+	// an oversize source, never something to silently truncate.
+	maxSidecarResponseBytes = 64 << 20
+)
+
 // SidecarClient talks to the Python sidecar with the shared secret.
 type SidecarClient struct {
 	BaseURL string
 	Secret  string
 	HTTP    *http.Client
+
+	// Overridable in tests; zero means the package defaults above.
+	extractTimeout   time.Duration
+	embedTimeout     time.Duration
+	maxResponseBytes int64
 }
 
 func NewSidecarClient(baseURL, secret string) *SidecarClient {
 	return &SidecarClient{
 		BaseURL: strings.TrimSuffix(baseURL, "/"),
 		Secret:  secret,
-		HTTP:    &http.Client{Timeout: 120 * time.Second},
+		// No client-wide timeout: each call carries its own context
+		// deadline (extract vs embed budgets differ).
+		HTTP: &http.Client{},
 	}
+}
+
+func (c *SidecarClient) extractBudget() time.Duration {
+	if c.extractTimeout > 0 {
+		return c.extractTimeout
+	}
+	return sidecarExtractTimeout
+}
+
+func (c *SidecarClient) embedBudget() time.Duration {
+	if c.embedTimeout > 0 {
+		return c.embedTimeout
+	}
+	return sidecarEmbedTimeout
+}
+
+func (c *SidecarClient) responseCap() int64 {
+	if c.maxResponseBytes > 0 {
+		return c.maxResponseBytes
+	}
+	return maxSidecarResponseBytes
 }
 
 // Ping checks the sidecar liveness endpoint (Phase 12 readyz). The
@@ -149,9 +196,20 @@ func (c *SidecarClient) do(req *http.Request) ([]byte, error) {
 		return nil, &SidecarError{Code: "sidecar_unreachable", Detail: err.Error(), Retryable: true}
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	// Read one byte past the cap so an oversize response is detected
+	// and reported as non-retryable too_large instead of being silently
+	// truncated into a JSON decode error that River retries pointlessly.
+	limit := c.responseCap()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return nil, &SidecarError{Code: "sidecar_read_failed", Detail: err.Error(), Retryable: true}
+	}
+	if int64(len(body)) > limit {
+		return nil, &SidecarError{
+			Code:   "too_large",
+			Detail: fmt.Sprintf("sidecar response exceeds %d bytes", limit),
+			Status: resp.StatusCode,
+		}
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return body, nil
@@ -170,6 +228,16 @@ func (c *SidecarClient) do(req *http.Request) ([]byte, error) {
 		retryable = !nonRetryableCodes[payload.Error]
 	}
 	return nil, &SidecarError{Code: payload.Error, Detail: payload.Detail, Status: resp.StatusCode, Retryable: retryable}
+}
+
+// badResponseError is a 200 response whose body does not decode. The
+// body arrived complete (truncation is caught separately in do), so
+// retrying the identical request cannot fix it: non-retryable.
+func badResponseError(what string, err error) error {
+	return &SidecarError{
+		Code:   "sidecar_bad_response",
+		Detail: fmt.Sprintf("decode %s response: %v", what, err),
+	}
 }
 
 func (c *SidecarClient) postJSON(ctx context.Context, path string, in any) ([]byte, error) {
@@ -196,6 +264,8 @@ func (c *SidecarClient) ExtractDocument(ctx context.Context, filename string, da
 }
 
 func (c *SidecarClient) extractFile(ctx context.Context, path, filename string, data []byte) (Extracted, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.extractBudget())
+	defer cancel()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	part, err := mw.CreateFormFile("file", filename)
@@ -222,12 +292,14 @@ func (c *SidecarClient) extractFile(ctx context.Context, path, filename string, 
 		PageCount int    `json:"page_count"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		return Extracted{}, fmt.Errorf("ingest: decode file extraction: %w", err)
+		return Extracted{}, badResponseError("file extraction", err)
 	}
 	return Extracted{Pages: out.Pages, PageCount: out.PageCount}, nil
 }
 
 func (c *SidecarClient) ExtractURL(ctx context.Context, url string) (Extracted, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.extractBudget())
+	defer cancel()
 	body, err := c.postJSON(ctx, "/extract/url", map[string]string{"url": url})
 	if err != nil {
 		return Extracted{}, err
@@ -237,7 +309,7 @@ func (c *SidecarClient) ExtractURL(ctx context.Context, url string) (Extracted, 
 		Text  string  `json:"text"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		return Extracted{}, fmt.Errorf("ingest: decode url extraction: %w", err)
+		return Extracted{}, badResponseError("url extraction", err)
 	}
 	title := ""
 	if out.Title != nil {
@@ -247,6 +319,8 @@ func (c *SidecarClient) ExtractURL(ctx context.Context, url string) (Extracted, 
 }
 
 func (c *SidecarClient) ExtractYouTube(ctx context.Context, url string) (Extracted, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.extractBudget())
+	defer cancel()
 	body, err := c.postJSON(ctx, "/extract/youtube", map[string]string{"url": url})
 	if err != nil {
 		return Extracted{}, err
@@ -256,7 +330,7 @@ func (c *SidecarClient) ExtractYouTube(ctx context.Context, url string) (Extract
 		FullText string `json:"full_text"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		return Extracted{}, fmt.Errorf("ingest: decode youtube extraction: %w", err)
+		return Extracted{}, badResponseError("youtube extraction", err)
 	}
 	return Extracted{Title: out.Title, Pages: []Page{{Page: 1, Text: out.FullText}}, PageCount: 1}, nil
 }
@@ -265,6 +339,8 @@ func (c *SidecarClient) ExtractYouTube(ctx context.Context, url string) (Extract
 const EmbedBatchCap = 64
 
 func (c *SidecarClient) Embed(ctx context.Context, texts []string) (string, [][]float32, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.embedBudget())
+	defer cancel()
 	body, err := c.postJSON(ctx, "/embed", map[string]any{"texts": texts})
 	if err != nil {
 		return "", nil, err
@@ -275,7 +351,7 @@ func (c *SidecarClient) Embed(ctx context.Context, texts []string) (string, [][]
 		Vectors        [][]float32 `json:"vectors"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		return "", nil, fmt.Errorf("ingest: decode embed: %w", err)
+		return "", nil, badResponseError("embed", err)
 	}
 	if len(out.Vectors) != len(texts) {
 		return "", nil, &SidecarError{Code: "embedding_failed", Detail: "vector count mismatch", Retryable: true}

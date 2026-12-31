@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from app.config import MAX_EXTRACTED_TEXT_CHARS
 from app.errors import ApiError
 from app.ssrf import fetch_public_bytes
 
@@ -256,6 +257,9 @@ async def fetch_youtube_transcript(
     segments = parse_captions(caption_text, ext)
     if not segments:
         raise ApiError(422, "no_captions", "this video has no captions available")
+    full_text = "\n".join(segment["text"] for segment in segments)
+    if len(full_text) > MAX_EXTRACTED_TEXT_CHARS:
+        raise ApiError(413, "too_large", "caption text exceeds the extraction limit")
     return {
         "video_id": info.get("id"),
         "title": info.get("title"),
@@ -263,5 +267,5 @@ async def fetch_youtube_transcript(
         "language": language,
         "caption_type": caption_type,
         "segments": segments,
-        "full_text": "\n".join(segment["text"] for segment in segments),
+        "full_text": full_text,
     }

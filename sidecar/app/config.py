@@ -24,6 +24,14 @@ EMBED_DIM = 384
 MAX_EMBED_TEXTS = 64
 MAX_EMBED_TEXT_CHARS = 100_000
 
+# Extracted-text cap shared by every extraction path (PDF, document,
+# URL, YouTube). Mirrors MaxExtractedRunes in the Go ingestion worker,
+# which re-checks it as a backstop. Exceeding it is a non-retryable
+# too_large: the same source exceeds it on every attempt, and at the
+# cap embedding alone is ~13k child chunks through the serialised
+# ONNX session.
+MAX_EXTRACTED_TEXT_CHARS = 5_000_000
+
 
 def sidecar_secret() -> str:
     """The shared secret from the environment (empty when unset)."""

@@ -74,3 +74,17 @@ def test_pdf_size_cap(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> No
     response = post_pdf(client, make_pdf_bytes([LONG_TEXT]))
     assert response.status_code == 413
     assert response.json()["error"] == "too_large"
+
+
+def test_pdf_extracted_text_cap(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(extract_module, "MAX_EXTRACTED_TEXT_CHARS", 10)
+    response = post_pdf(client, make_pdf_bytes([LONG_TEXT]))
+    assert response.status_code == 413
+    assert response.json()["error"] == "too_large"
+
+
+def test_pdf_page_cap(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(extract_module, "MAX_PDF_PAGES", 1)
+    response = post_pdf(client, make_pdf_bytes([LONG_TEXT, LONG_TEXT]))
+    assert response.status_code == 413
+    assert response.json()["error"] == "too_large"

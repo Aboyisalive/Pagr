@@ -54,6 +54,15 @@ class EmbeddingService:
         self._model: Any = None
         self._state = NOT_STARTED
         self._lock = threading.Lock()
+        # Serialises inference on the shared ONNX session. fastembed /
+        # onnxruntime session use from multiple threads is not a
+        # documented-safe pattern, and on the 2-vCPU production box
+        # parallel batches only contend anyway: one batch at a time,
+        # using both cores inside the session, is faster and safe.
+        # Separate from _lock so status/preload never block behind a
+        # long batch. Trade-off: a retrieval query embed queues behind
+        # an in-flight ingest batch (bounded, 64 texts).
+        self._embed_lock = threading.Lock()
 
     # -- state ---------------------------------------------------------
 
@@ -117,8 +126,11 @@ class EmbeddingService:
     def embed_sync(self, texts: list[str]) -> list[list[float]]:
         model = self._ensure_loaded()
         try:
-            raw: Iterable[Any] = model.embed(texts)
-            vectors = [[float(value) for value in vector] for vector in raw]
+            # Hold the lock while consuming the generator: inference
+            # happens lazily during iteration, not at the embed() call.
+            with self._embed_lock:
+                raw: Iterable[Any] = model.embed(texts)
+                vectors = [[float(value) for value in vector] for vector in raw]
         except ApiError:
             raise
         except Exception as exc:

@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -216,7 +217,11 @@ type fakeStore struct {
 }
 
 func (s *fakeStore) GetSource(context.Context, pgtype.UUID) (db.Source, error) { return s.src, nil }
-func (s *fakeStore) UpdateSourceStatus(_ context.Context, arg db.UpdateSourceStatusParams) (db.Source, error) {
+func (s *fakeStore) UpdateSourceStatus(ctx context.Context, arg db.UpdateSourceStatusParams) (db.Source, error) {
+	// Mirror pgx: a cancelled context fails the write.
+	if err := ctx.Err(); err != nil {
+		return db.Source{}, err
+	}
 	s.src.Status = arg.Status
 	s.src.Error = arg.Error
 	return s.src, nil
@@ -419,6 +424,77 @@ func TestSidecarClientErrorMapping(t *testing.T) {
 	var se *SidecarError
 	require.ErrorAs(t, err, &se)
 	assert.Equal(t, "scanned_pdf_unsupported", se.Code)
+}
+
+// --- ingest robustness: queues, timeouts, caps, failure marking ---
+
+func TestIngestQueueAndWorkerCaps(t *testing.T) {
+	queues := workerQueues()
+	assert.Equal(t, IngestMaxWorkers, queues[IngestQueue].MaxWorkers)
+	assert.Equal(t, 2, queues[IngestQueue].MaxWorkers,
+		"2-vCPU production box: at most two concurrent ingests")
+	assert.Equal(t, DefaultMaxWorkers, queues[river.QueueDefault].MaxWorkers)
+	opts := ingestInsertOpts()
+	assert.Equal(t, IngestQueue, opts.Queue, "ingest jobs must land on the capped queue")
+	assert.Equal(t, MaxJobAttempts, opts.MaxAttempts)
+}
+
+func TestIngestTimeoutBudgetNestsSidecarBudgets(t *testing.T) {
+	assert.Equal(t, IngestTimeout, (&IngestWorker{}).Timeout(nil))
+	assert.Greater(t, IngestTimeout, sidecarExtractTimeout+sidecarEmbedTimeout,
+		"one attempt must fit extraction plus embed batches, not cancel mid-embed")
+}
+
+func TestFailMarksFailedWithCancelledContext(t *testing.T) {
+	svc, store, _, _ := readyService()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // e.g. the River job timeout fired mid-embed
+	cause := &SidecarError{Code: "no_captions", Status: 422}
+	err := svc.fail(ctx, store.src, cause, false)
+	require.Error(t, err)
+	assert.Equal(t, "failed", store.src.Status,
+		"failure marking must survive context cancellation, not stick in processing")
+	assert.Contains(t, store.src.Error.String, "no captions")
+	assert.Contains(t, store.events, "source_failed")
+}
+
+func TestIngestOversizeExtractedTextIsNonRetryable(t *testing.T) {
+	svc, store, _, side := readyService()
+	side.extracted.Pages = []Page{{Page: 1, Text: strings.Repeat("a", MaxExtractedRunes+1)}}
+	err := svc.Ingest(context.Background(), store.src.ID, false)
+	require.Error(t, err)
+	assert.Equal(t, "failed", store.src.Status, "oversize fails immediately, no retries")
+	assert.Contains(t, store.src.Error.String, "too large")
+	assert.Equal(t, 0, side.embedCalls, "oversize is rejected before embedding")
+}
+
+func TestSidecarClientOversizeResponseIsNonRetryable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat("x", 4096)))
+	}))
+	defer srv.Close()
+	client := NewSidecarClient(srv.URL, "sekret")
+	client.maxResponseBytes = 1024
+	_, err := client.ExtractURL(context.Background(), "https://example.com/a")
+	require.Error(t, err)
+	assert.False(t, IsRetryable(err), "truncated/oversize responses must not be retried")
+	var se *SidecarError
+	require.ErrorAs(t, err, &se)
+	assert.Equal(t, "too_large", se.Code)
+}
+
+func TestSidecarClientBadJSONIsNonRetryable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("not json"))
+	}))
+	defer srv.Close()
+	client := NewSidecarClient(srv.URL, "sekret")
+	_, err := client.ExtractURL(context.Background(), "https://example.com/a")
+	require.Error(t, err)
+	assert.False(t, IsRetryable(err))
+	var se *SidecarError
+	require.ErrorAs(t, err, &se)
+	assert.Equal(t, "sidecar_bad_response", se.Code)
 }
 
 // --- ConnectionResolver (summarize connection choice) ---

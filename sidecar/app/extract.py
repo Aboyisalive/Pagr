@@ -15,6 +15,7 @@ import httpx
 import pymupdf
 import trafilatura
 
+from app.config import MAX_EXTRACTED_TEXT_CHARS
 from app.errors import ApiError
 from app.ssrf import fetch_public_bytes
 
@@ -24,6 +25,11 @@ MAX_PDF_BYTES = 25 * 1024 * 1024
 
 # Minimum total non-whitespace characters for a PDF to count as text-based.
 MIN_EXTRACTABLE_CHARS = 100
+
+# Page cap: a 25 MiB PDF can declare tens of thousands of near-empty
+# pages; beyond this it is not a study source. Mirrors the Go worker's
+# MaxExtractedPages.
+MAX_PDF_PAGES = 5_000
 
 
 def extract_pdf_pages(data: bytes) -> list[dict[str, object]]:
@@ -43,10 +49,20 @@ def extract_pdf_pages(data: bytes) -> list[dict[str, object]]:
             raise ApiError(422, "invalid_pdf", "password-protected PDFs are not supported")
         if not document.is_pdf:
             raise ApiError(422, "invalid_pdf", "file is not a PDF")
+        if document.page_count > MAX_PDF_PAGES:
+            raise ApiError(413, "too_large", "PDF has too many pages")
         pages: list[dict[str, object]] = []
         non_whitespace_chars = 0
+        total_chars = 0
         for index, page in enumerate(document):
             text = page.get_text()
+            total_chars += len(text)
+            if total_chars > MAX_EXTRACTED_TEXT_CHARS:
+                # Abort during extraction instead of accumulating an
+                # unbounded text payload; non-retryable too_large.
+                raise ApiError(
+                    413, "too_large", "PDF text exceeds the extraction limit"
+                )
             pages.append({"page": index + 1, "text": text})
             non_whitespace_chars += sum(1 for char in text if not char.isspace())
     if non_whitespace_chars < MIN_EXTRACTABLE_CHARS:
@@ -89,4 +105,6 @@ async def extract_url_text(
             "empty_extraction",
             "no main article text could be extracted from the URL",
         )
+    if len(text) > MAX_EXTRACTED_TEXT_CHARS:
+        raise ApiError(413, "too_large", "URL text exceeds the extraction limit")
     return {"url": fetched.final_url, "title": title, "text": text}
