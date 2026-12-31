@@ -116,7 +116,7 @@ export function FloatingHeader({
       <div
         className={cn(
           "order-2 ml-auto flex shrink-0 items-center gap-1",
-          children && "xl:order-6",
+          children && "sm:order-6",
         )}
       >
         <div className="relative" data-header-menu>
