@@ -286,6 +286,15 @@ func (s *Server) DeleteNotebook(w http.ResponseWriter, r *http.Request, id Noteb
 				blobKeys = append(blobKeys, note.AudioBlobKey.String)
 			}
 		}
+		if captures, err := s.queries.ListCapturesByNotebook(r.Context(), notebookID); err == nil {
+			for _, capRow := range captures {
+				if pages, err := s.queries.ListCapturePagesByCapture(r.Context(), capRow.ID); err == nil {
+					for _, page := range pages {
+						blobKeys = append(blobKeys, page.BlobKey)
+					}
+				}
+			}
+		}
 	}
 	// Log before delete: events.notebook_id cascades, so log with the
 	// notebook id in payload instead of the FK column.

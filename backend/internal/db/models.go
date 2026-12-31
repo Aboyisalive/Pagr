@@ -9,6 +9,31 @@ import (
 	pgvector_go "github.com/pgvector/pgvector-go"
 )
 
+type Capture struct {
+	ID         pgtype.UUID        `json:"id"`
+	OwnerID    pgtype.UUID        `json:"owner_id"`
+	NotebookID pgtype.UUID        `json:"notebook_id"`
+	ClientID   string             `json:"client_id"`
+	SaveAs     string             `json:"save_as"`
+	Title      pgtype.Text        `json:"title"`
+	SourceID   pgtype.UUID        `json:"source_id"`
+	NoteID     pgtype.UUID        `json:"note_id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
+type CapturePage struct {
+	ID          pgtype.UUID        `json:"id"`
+	CaptureID   pgtype.UUID        `json:"capture_id"`
+	OwnerID     pgtype.UUID        `json:"owner_id"`
+	PageNumber  int32              `json:"page_number"`
+	BlobKey     string             `json:"blob_key"`
+	ContentType string             `json:"content_type"`
+	ByteSize    int64              `json:"byte_size"`
+	OcrText     string             `json:"ocr_text"`
+	Confidence  pgtype.Float8      `json:"confidence"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type Chat struct {
 	ID         pgtype.UUID        `json:"id"`
 	NotebookID pgtype.UUID        `json:"notebook_id"`

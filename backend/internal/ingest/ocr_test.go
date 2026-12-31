@@ -116,7 +116,7 @@ func TestSidecarClientOCRDecodeAndErrors(t *testing.T) {
 		assert.Equal(t, "sekret", r.Header.Get("X-Pagr-Sidecar-Secret"))
 		_, _ = w.Write([]byte(`{"engine":"tesseract","language":"eng","page_count":2,` +
 			`"mean_confidence":90.0,"pages":[` +
-			`{"page":1,"text":"Page one text","confidence":92.0,"words":[]},` +
+			`{"page":1,"text":"Page one text","confidence":92.0,"words":[{"text":"Page","confidence":95.5,"bbox":[10,20,30,12]}]},` +
 			`{"page":2,"text":"","confidence":null,"words":[]}]}`))
 	}))
 	defer srv.Close()
@@ -129,6 +129,8 @@ func TestSidecarClientOCRDecodeAndErrors(t *testing.T) {
 	assert.Equal(t, 2, out.Pages[1].Page, "blank pages keep their page number")
 	require.NotNil(t, out.Pages[0].Confidence)
 	assert.InDelta(t, 92.0, *out.Pages[0].Confidence, 0.001)
+	require.Len(t, out.Pages[0].Words, 1, "sidecar word regions must survive the Go client")
+	assert.Equal(t, Word{Text: "Page", Confidence: 95.5, BBox: []int{10, 20, 30, 12}}, out.Pages[0].Words[0])
 
 	errSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity)

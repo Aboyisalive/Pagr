@@ -1845,6 +1845,147 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/notebooks/{id}/captures/ocr:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    post:
+      operationId: captureOCR
+      summary: OCR one photographed page for review (Phase 1B)
+      description: >-
+        Multipart form: file (single page image, max 10 MiB, JPEG/PNG/
+        WebP by magic-byte sniffing; HEIC is rejected with a
+        convert-to-JPEG-or-screenshot message). Requires add_source
+        (the OCR result is the draft of a source/note the caller is
+        about to add; recipients are view/use only) and BOTH
+        PAGR_FEATURE_CAPTURE_ENABLED and PAGR_FEATURE_OCR_ENABLED;
+        while either flag is off this answers 403. Returns the
+        recognised text, mean confidence, word-level regions and the
+        engine for the editable review UI. OCR text is data, never
+        instructions. No text recognised is 422; a busy/unavailable/
+        timed-out OCR engine is 503 (retryable). Nothing is stored.
+      tags: [capture]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        "200":
+          description: Recognised page text for review.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CaptureOCRResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /api/v1/notebooks/{id}/captures:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    post:
+      operationId: createCapture
+      summary: Save a reviewed camera capture as a note or source (Phase 1B)
+      description: >-
+        Multipart form: client_id (client-generated idempotency key,
+        unique per owner — a replay with the same client_id returns
+        the existing capture with 200 and stores nothing new),
+        save_as (note|source), optional title, and per page in order:
+        files[] (page images, max 20 pages, max 10 MiB each,
+        JPEG/PNG/WebP by magic bytes), texts[] (the user-edited OCR
+        text per page; missing entries are empty) and confidences[]
+        (per-page mean confidence 0-100 as text; empty means
+        unknown). Requires add_source and BOTH feature flags (403
+        while either is off). Page bytes count against the per-user
+        capture quota (PAGR_CAPTURE_QUOTA_BYTES); exceeding it is
+        413 and stores nothing. Empty edited text on every page is
+        400. save_as=source stores edited extracted text and queues
+        normal ingestion (the worker never re-OCRs); save_as=note
+        stores the pages as a shared note with page markers.
+        Originals are kept in BlobStore and remain readable via the
+        page-file endpoint even if the flags are later turned off.
+      tags: [capture]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [client_id, save_as, files]
+              properties:
+                client_id: {type: string}
+                save_as:
+                  type: string
+                  enum: [note, source]
+                title: {type: string}
+                files:
+                  type: array
+                  items: {type: string, format: binary}
+                texts:
+                  type: array
+                  items: {type: string}
+                confidences:
+                  type: array
+                  items: {type: string}
+      responses:
+        "201":
+          description: Capture saved.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CaptureResponse"}
+        "200":
+          description: Idempotent replay — this capture already exists.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CaptureResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "413": {$ref: "#/components/responses/PayloadTooLarge"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /api/v1/captures/{id}/pages/{page}/file:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Capture ID.
+        schema: {type: string, format: uuid}
+      - name: page
+        in: path
+        required: true
+        description: Page number (1-based).
+        schema: {type: integer, format: int32}
+    get:
+      operationId: getCapturePageFile
+      summary: Download one captured page image (view role)
+      description: >-
+        Permission-checked (view role on the capture's notebook)
+        original page image bytes with the stored content type.
+        Playback is not gated by the capture/OCR feature flags.
+      tags: [capture]
+      security: [{sessionCookie: []}]
+      responses:
+        "200":
+          description: The original page image bytes.
+          content:
+            image/*:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /api/v1/notebooks/{id}/highlights:
     parameters:
       - $ref: "#/components/parameters/NotebookID"
@@ -2168,6 +2309,12 @@ components:
         The request was understood but cannot be served (e.g. no usable
         provider connection or model; see the problem type URN for the
         machine-readable code).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PayloadTooLarge:
+      description: The request would exceed a storage quota (e.g. the per-user capture quota); nothing was stored.
       content:
         application/problem+json:
           schema:
@@ -2761,6 +2908,7 @@ components:
             - text
             - youtube
             - voice
+            - capture
         title:
           type: string
         original_ref:
@@ -3305,6 +3453,7 @@ components:
         - on_device
         - advanced_endpoints
         - voice_capture
+        - camera_capture
         - study_generation
       properties:
         chatgpt_sign_in:
@@ -3328,12 +3477,66 @@ components:
             Phase 1C voice capture (PAGR_FEATURE_VOICE_ENABLED).
             False hides the mic UI and the voice create endpoints
             answer 403; existing voice audio stays playable.
+        camera_capture:
+          type: boolean
+          description: >-
+            Phase 1B camera capture. True only when BOTH
+            PAGR_FEATURE_CAPTURE_ENABLED and PAGR_FEATURE_OCR_ENABLED
+            are on. False hides the camera UI and the capture
+            OCR/create endpoints answer 403; existing capture page
+            images stay readable.
         study_generation:
           type: boolean
           description: >-
             Stage 2 study generation (PAGR_FEATURE_STUDY_ENABLED).
             False hides flashcards/quiz generation and the study
             item, attempt and review endpoints answer 403.
+    CaptureOCRWord:
+      type: object
+      additionalProperties: false
+      required: [text, confidence, bbox]
+      properties:
+        text: {type: string}
+        confidence:
+          type: number
+          format: double
+          description: Word confidence 0-100 from the OCR engine.
+        bbox:
+          type: array
+          items: {type: integer, format: int32}
+          description: "[left, top, width, height] in rendered-page pixels."
+    CaptureOCRResponse:
+      type: object
+      additionalProperties: false
+      required: [text, confidence, words, engine]
+      properties:
+        text: {type: string}
+        confidence:
+          type: number
+          format: double
+          description: Mean word confidence 0-100 for the page.
+        words:
+          type: array
+          items: {$ref: "#/components/schemas/CaptureOCRWord"}
+        engine: {type: string}
+    CaptureResponse:
+      type: object
+      additionalProperties: false
+      required: [capture_id, save_as, page_count]
+      properties:
+        capture_id: {type: string, format: uuid}
+        save_as:
+          type: string
+          enum: [note, source]
+        source_id:
+          type: string
+          format: uuid
+          description: Set when save_as is source.
+        note_id:
+          type: string
+          format: uuid
+          description: Set when save_as is note.
+        page_count: {type: integer, format: int32}
     GenerationSection:
       type: object
       additionalProperties: false

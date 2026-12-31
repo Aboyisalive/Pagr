@@ -80,6 +80,7 @@ describe("connect a model (F3)", () => {
             on_device: true,
             advanced_endpoints: true,
             voice_capture: false,
+            camera_capture: false,
           });
         }
         if (request.method === "GET") return json({ items: [] });
@@ -235,6 +236,7 @@ const configComingSoon = {
   on_device: true,
   advanced_endpoints: true,
   voice_capture: false,
+  camera_capture: false,
 };
 const usageZero = {
   day: "2026-12-27",

@@ -514,7 +514,7 @@ func TestIntegrationPhase12ExportMe(t *testing.T) {
 	nb := export.Notebooks[0]
 	assert.Equal(t, aliceNBID, nb["id"])
 	for key, want := range map[string]int{
-		"sources": 1, "notes": 1, "highlights": 1, "outputs": 1, "chats": 1,
+		"sources": 1, "notes": 1, "highlights": 1, "outputs": 1, "chats": 1, "captures": 0,
 	} {
 		items, ok := nb[key].([]any)
 		require.True(t, ok, "%s must be an array", key)

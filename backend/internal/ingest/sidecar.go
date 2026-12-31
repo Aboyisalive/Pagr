@@ -18,11 +18,24 @@ import (
 	"time"
 )
 
+// Word is one OCR-recognised word with its region, matching the
+// sidecar's word shape exactly (sidecar/app/ocr.py): text, confidence
+// (0-100) and bbox [left, top, width, height]. The sidecar has always
+// returned words; capturing them here lets the Phase 1B review UI
+// mark low-confidence words. omitempty keeps old extracted.json
+// shapes valid (pages without words stay wordless).
+type Word struct {
+	Text       string  `json:"text"`
+	Confidence float64 `json:"confidence"`
+	BBox       []int   `json:"bbox"`
+}
+
 // Page is one extracted page (PDF) or a single pseudo-page for other types.
 type Page struct {
 	Page       int      `json:"page"`
 	Text       string   `json:"text"`
 	Confidence *float64 `json:"confidence,omitempty"`
+	Words      []Word   `json:"words,omitempty"`
 }
 
 // Extracted is the normalised extraction result the worker chunks.

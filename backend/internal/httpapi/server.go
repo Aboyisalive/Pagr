@@ -136,12 +136,30 @@ type Options struct {
 	// GET /api/v1/config and the voice create endpoints. Playback of
 	// existing voice audio is not gated.
 	VoiceEnabled bool
+	// CaptureEnabled gates Phase 1B camera capture
+	// (PAGR_FEATURE_CAPTURE_ENABLED, default false). Capture also
+	// requires OCREnabled; endpoints answer 403 unless both are on.
+	// Existing capture page images stay readable while off.
+	CaptureEnabled bool
+	// OCREnabled (PAGR_FEATURE_OCR_ENABLED, default false) is the
+	// OCR half of the capture gate and reports camera_capture in
+	// GET /api/v1/config only together with CaptureEnabled.
+	OCREnabled bool
+	// CaptureQuotaBytes caps total capture page bytes per user
+	// (PAGR_CAPTURE_QUOTA_BYTES; 0 means the 500 MiB default).
+	CaptureQuotaBytes int64
+	// CaptureOCR runs per-page OCR for capture review; nil means
+	// the capture OCR endpoint answers 503.
+	CaptureOCR CaptureOCRExtractor
 	// StudyEnabled gates Stage 2 study generation
 	// (PAGR_FEATURE_STUDY_ENABLED, default false): flashcards/quiz
 	// generation and the study item/attempt/review endpoints, via
 	// GET /api/v1/config for the UI.
 	StudyEnabled bool
 }
+
+// defaultCaptureQuotaBytes mirrors config.defaultCaptureQuota.
+const defaultCaptureQuotaBytes = 524288000
 
 // IngestEnqueuer queues ingestion jobs (ingest.Client in production).
 // EnqueueIngestTx inserts the job inside the caller's transaction (used
@@ -173,6 +191,10 @@ type Server struct {
 	connSvc        connectionService
 	chatgptEnabled bool
 	voiceEnabled   bool
+	captureEnabled bool
+	ocrEnabled     bool
+	captureQuota   int64
+	captureOCR     CaptureOCRExtractor
 	studyEnabled   bool
 	baseURL        string
 	blobs          blobstore.BlobStore
@@ -253,6 +275,10 @@ func NewServer(opts Options) *Server {
 	} else if retrievalMin < 0 {
 		retrievalMin = 0 // threshold disabled
 	}
+	captureQuota := opts.CaptureQuotaBytes
+	if captureQuota <= 0 {
+		captureQuota = defaultCaptureQuotaBytes
+	}
 	webSearcher := opts.WebSearcher
 	if opts.WebCrossReference && webSearcher == nil {
 		webSearcher = websearch.NewDuckDuckGo(nil)
@@ -274,6 +300,10 @@ func NewServer(opts Options) *Server {
 		connSvc:        connSvc,
 		chatgptEnabled: opts.ChatGPTEnabled,
 		voiceEnabled:   opts.VoiceEnabled,
+		captureEnabled: opts.CaptureEnabled,
+		ocrEnabled:     opts.OCREnabled,
+		captureQuota:   captureQuota,
+		captureOCR:     opts.CaptureOCR,
 		studyEnabled:   opts.StudyEnabled,
 		baseURL:        strings.TrimSuffix(opts.BaseURL, "/"),
 		blobs:          opts.Blobs,

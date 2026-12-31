@@ -55,6 +55,8 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, "https://api.meta.ai/v1", cfg.MetaBaseURL)
 	assert.False(t, cfg.FeatureOCREnabled, "OCR defaults off until real-photo validation")
 	assert.False(t, cfg.FeatureVoiceEnabled, "voice defaults off until real-device validation")
+	assert.False(t, cfg.FeatureCaptureEnabled, "camera capture defaults off until real-photo validation")
+	assert.Equal(t, int64(524288000), cfg.CaptureQuotaBytes)
 	assert.False(t, cfg.ChatGPTSIWCEnabled)
 	assert.Equal(t, "http://localhost:5173/settings/connections/chatgpt", cfg.ChatGPTCallbackURL)
 	assert.Empty(t, cfg.ChatGPTHostID)
@@ -101,6 +103,28 @@ func TestLoadProviderSettings(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, voiceOn.FeatureVoiceEnabled)
 	assert.Contains(t, voiceOn.String(), "feature_voice_enabled=true")
+
+	captureOn, err := LoadFrom(lookupEnv(map[string]string{
+		"PAGR_FEATURE_CAPTURE_ENABLED": "true",
+		"PAGR_CAPTURE_QUOTA_BYTES":     "1073741824",
+	}))
+	require.NoError(t, err)
+	assert.True(t, captureOn.FeatureCaptureEnabled)
+	assert.Equal(t, int64(1073741824), captureOn.CaptureQuotaBytes)
+	assert.Contains(t, captureOn.String(), "feature_capture_enabled=true")
+	assert.Contains(t, captureOn.String(), "capture_quota_bytes=1073741824")
+
+	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_FEATURE_CAPTURE_ENABLED": "sometimes"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PAGR_FEATURE_CAPTURE_ENABLED")
+
+	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_CAPTURE_QUOTA_BYTES": "lots"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PAGR_CAPTURE_QUOTA_BYTES")
+
+	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_CAPTURE_QUOTA_BYTES": "0"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PAGR_CAPTURE_QUOTA_BYTES")
 
 	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_FEATURE_VOICE_ENABLED": "sometimes"}))
 	require.Error(t, err)
