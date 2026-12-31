@@ -24,6 +24,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
+import { Markdown } from "@/components/Markdown";
 import { Button } from "@/components/ui/button";
 import {
   chatsQueryKey,
@@ -80,61 +81,57 @@ function safeWebHref(raw: string): string | undefined {
   }
 }
 
-function renderCited(
-  content: string,
+function renderCitationToken(
+  token: string,
   citations: Citation[],
   webCitations: WebCitation[],
   onShowSource: (citation: Citation) => void,
   citationLabel: (n: number, title: string) => string,
   webCitationLabel: (n: number, title: string) => string,
-): ReactNode[] {
-  const byN = new Map(citations.map((c) => [c.n, c]));
-  const byWebN = new Map(webCitations.map((c) => [c.n, c]));
-  return content.split(/(\[W\d+\]|\[\d+\])/g).map((part, index) => {
-    const webMatch = /^\[W(\d+)\]$/.exec(part);
-    if (webMatch) {
-      const web = byWebN.get(Number(webMatch[1]));
-      if (!web) return <span key={index}>{part}</span>;
-      const href = safeWebHref(web.url);
-      if (!href) {
-        return (
-          <span key={index} className="citation-chip mx-0.5">
-            W{web.n}
-            <span className="sr-only">
-              {" "}
-              — {webCitationLabel(web.n, web.title)}
-            </span>
-          </span>
-        );
-      }
+): ReactNode | null {
+  const webMatch = /^\[W(\d+)\]$/.exec(token);
+  if (webMatch) {
+    const web = webCitations.find((c) => c.n === Number(webMatch[1]));
+    if (!web) return null;
+    const href = safeWebHref(web.url);
+    if (!href) {
       return (
-        <a
-          key={index}
-          href={href}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="citation-chip mx-0.5"
-          aria-label={webCitationLabel(web.n, web.title)}
-        >
+        <span className="citation-chip mx-0.5">
           W{web.n}
-        </a>
+          <span className="sr-only">
+            {" "}
+            — {webCitationLabel(web.n, web.title)}
+          </span>
+        </span>
       );
     }
-    const match = /^\[(\d+)\]$/.exec(part);
-    const citation = match ? byN.get(Number(match[1])) : undefined;
-    if (!match || !citation) return <span key={index}>{part}</span>;
     return (
-      <button
-        key={index}
-        type="button"
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer noopener"
         className="citation-chip mx-0.5"
-        aria-label={citationLabel(citation.n, citation.source_title)}
-        onClick={() => onShowSource(citation)}
+        aria-label={webCitationLabel(web.n, web.title)}
       >
-        {citation.n}
-      </button>
+        W{web.n}
+      </a>
     );
-  });
+  }
+  const match = /^\[(\d+)\]$/.exec(token);
+  const citation = match
+    ? citations.find((c) => c.n === Number(match[1]))
+    : undefined;
+  if (!citation) return null;
+  return (
+    <button
+      type="button"
+      className="citation-chip mx-0.5"
+      aria-label={citationLabel(citation.n, citation.source_title)}
+      onClick={() => onShowSource(citation)}
+    >
+      {citation.n}
+    </button>
+  );
 }
 
 /** Honest basis label under an assistant answer (Phase 7 UI). */
@@ -220,17 +217,22 @@ function MessageView({
     <div className="glass app-panel px-4 py-3.5">
       <p className="sr-only">{t("workspace.assistant")}</p>
       {content ? (
-        <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
-          {renderCited(
-            content,
-            citations,
-            webCitations,
-            onShowSource,
-            (n, title) => t("workspace.citationLabel", { n, title }),
-            (n, title) => t("workspace.webCitationLabel", { n, title }),
-          )}
+        <div>
+          <Markdown
+            content={content}
+            renderCitation={(token) =>
+              renderCitationToken(
+                token,
+                citations,
+                webCitations,
+                onShowSource,
+                (n, title) => t("workspace.citationLabel", { n, title }),
+                (n, title) => t("workspace.webCitationLabel", { n, title }),
+              )
+            }
+          />
           {pending ? <span className="ask-caret" aria-hidden="true" /> : null}
-        </p>
+        </div>
       ) : pending ? (
         <p
           aria-busy="true"
