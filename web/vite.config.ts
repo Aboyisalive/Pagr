@@ -12,6 +12,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
+      includeManifestIcons: false,
       manifest: {
         name: "PaGR",
         short_name: "PaGR",
@@ -51,6 +52,10 @@ export default defineConfig({
         // the PDF.js chunk only loads when a source is opened; do
         // not precache either into the installed app shell.
         globIgnores: [
+          // Install icons are fetched by the browser at install time;
+          // precaching the 512s only bloats every shell update.
+          "**/pwa-512x512.png",
+          "**/maskable-512x512.png",
           "**/three.module-*.js",
           "**/pdf-*.js",
           "**/pdf.worker*.js",

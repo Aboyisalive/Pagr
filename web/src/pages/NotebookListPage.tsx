@@ -809,7 +809,6 @@ export function NotebookListPage({ user }: { user: User }) {
               <div className="mt-5 flex flex-wrap gap-2">
                 <Button
                   type="button"
-                  autoFocus
                   disabled={deleteMutation.isPending}
                   aria-busy={deleteMutation.isPending}
                   onClick={() => deleteMutation.mutate(deleting.id)}
@@ -824,6 +823,7 @@ export function NotebookListPage({ user }: { user: User }) {
                 <Button
                   type="button"
                   variant="ghost"
+                  autoFocus
                   onClick={() => setDeleting(undefined)}
                 >
                   {t("notebooks.cancel")}

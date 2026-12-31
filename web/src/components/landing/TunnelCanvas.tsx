@@ -23,13 +23,35 @@ export function TunnelCanvas({
     let disposed = false;
     let cleanup: (() => void) | undefined;
 
+    // Decoration only: never download three.js for reduced-motion or
+    // data-saver visitors, and let first paint win for everyone else.
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const saveData = Boolean(
+      (navigator as { connection?: { saveData?: boolean } }).connection
+        ?.saveData,
+    );
+    if (reduced || saveData) return;
+
     void (async () => {
+      await new Promise<void>((resolve) => {
+        const idle = (
+          window as {
+            requestIdleCallback?: (
+              cb: () => void,
+              opts?: { timeout: number },
+            ) => number;
+          }
+        ).requestIdleCallback;
+        if (idle) {
+          idle(() => resolve(), { timeout: 1500 });
+        } else {
+          window.setTimeout(resolve, 350);
+        }
+      });
+      if (disposed) return;
       const THREE = await import("three");
       if (disposed) return;
 
-      const reduced = window.matchMedia(
-        "(prefers-reduced-motion: reduce)",
-      ).matches;
       const small =
         (fillContainer && canvas.clientWidth > 0
           ? canvas.clientWidth
