@@ -11,11 +11,15 @@ Pagr is licensed under AGPL-3.0-only and the maintainer intends to retain
 sole copyright (see `docs/SPEC.md`, "Licensing and ownership").
 
 **A signed Contributor Licence Agreement (CLA) is required before any
-outside pull request is merged.** The CLA signing mechanism will be linked
-from this section by the maintainer; until your CLA is on file, a maintainer
-cannot merge your contribution even if the code is approved. By submitting a
+outside pull request is merged.** Honest status: the CLA signing
+mechanism is not configured yet (tracked in
+`docs/LAUNCH_CHECKLIST.md` and `docs/LEGAL_REVIEW.md`), so today
+there is nowhere to sign. That should not stop you opening a pull
+request — open it, note that your CLA is not on file, and the
+maintainer will either point you at the signing step once it exists
+or tell you plainly that the merge waits on it. By submitting a
 contribution you agree it is licensed under AGPL-3.0-only, subject to the
-CLA terms.
+CLA terms once they are published.
 
 ## Development workflow
 
@@ -45,6 +49,17 @@ you local configuration defaults.
 ## Pull requests
 
 Open PRs against `main` from your feature branch, describe the change, the
-tests you ran, and any assumptions you made. A maintainer reviews and merges
-after the CLA check above passes. There is no CLA bot configured yet — if
-you are unsure whether yours is on file, ask in the PR.
+tests you ran, and any assumptions you made (the PR template prompts for
+all of this). A maintainer reviews and merges after the CLA check above
+passes. Maintainer and agent work on the maintainer's own branches follows
+the same review discipline but may merge without a PR; the branch-never-main
+rule above is for outside contributions.
+
+## Community and security
+
+Participation is covered by `CODE_OF_CONDUCT.md`. Security
+vulnerabilities must not be opened as public issues — follow
+`SECURITY.md` for private reporting. Provider verification status
+(what has actually been tested with real keys, and what has not) is
+tracked in `docs/VERIFICATION.md`; please do not claim a provider
+works end-to-end unless that file says so.

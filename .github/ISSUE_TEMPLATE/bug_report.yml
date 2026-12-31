@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+name: Bug report
+description: Something in Pagr is broken or behaves wrongly
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please never paste API keys, passwords,
+        recovery codes, session cookies, or private source content
+        into an issue — scrub screenshots and logs first. Security
+        vulnerabilities go through SECURITY.md, not a public issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Sign in and open a notebook
+        2. Add a PDF source
+        3. Ask "..."
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where?
+      options:
+        - Hosted alpha (pagr.boxd.sh)
+        - Self-hosted deployment
+        - Local development
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      description: Release tag or commit SHA, if you know it. For the hosted alpha, the date you saw it is enough.
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and device
+      placeholder: e.g. Chrome on Android, Firefox on Linux, Safari on iPhone
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: AI connection in use (if relevant)
+      options:
+        - Not relevant / no connection yet
+        - On-device model
+        - Local endpoint (Ollama etc.)
+        - NVIDIA
+        - Google
+        - Meta
+        - OpenAI
+        - OpenRouter
+        - Anthropic
+        - DeepSeek
+        - Custom endpoint
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs or screenshots (scrubbed)
+      description: Exact error text helps most. Remove anything secret or private first.
