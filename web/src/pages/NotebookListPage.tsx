@@ -555,7 +555,7 @@ export function NotebookListPage({ user }: { user: User }) {
               <div
                 role="menu"
                 aria-label={t("shell2.settings")}
-                className="glass-strong app-panel absolute right-0 top-[calc(100%+0.5rem)] z-40 w-72 max-w-[calc(100vw-1.5rem)] p-2"
+                className="app-panel absolute right-0 top-[calc(100%+0.5rem)] z-40 w-72 max-w-[calc(100vw-1.5rem)] border border-border bg-background p-2 shadow-2xl"
               >
                 <Link
                   to="/app/connect"
@@ -640,7 +640,7 @@ export function NotebookListPage({ user }: { user: User }) {
               <div
                 role="menu"
                 aria-label={t("shell2.account")}
-                className="glass-strong app-panel absolute right-0 top-[calc(100%+0.5rem)] z-40 w-72 max-w-[calc(100vw-1.5rem)] p-2"
+                className="app-panel absolute right-0 top-[calc(100%+0.5rem)] z-40 w-72 max-w-[calc(100vw-1.5rem)] border border-border bg-background p-2 shadow-2xl"
               >
                 <div className="px-3 py-2">
                   <p className="truncate text-sm font-semibold">{displayName}</p>
