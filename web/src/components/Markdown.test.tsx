@@ -66,4 +66,22 @@ describe("Markdown", () => {
       "https://example.com",
     );
   });
+  it("renders passage marks inside formatted markdown", () => {
+    const content = "# Title\n\nCells **divide** to grow.\n\n- First";
+    const start = content.indexOf("Title");
+    const end = content.indexOf("grow.") + "grow.".length;
+    const { container } = render(
+      <Markdown
+        content={content}
+        marks={[{ start, end, kind: "citation" }]}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Title" })).toBeInTheDocument();
+    expect(screen.getByText("divide").closest("strong")).not.toBeNull();
+    const marks = [...container.querySelectorAll("mark.pagr-highlight-citation")];
+    expect(marks.length).toBeGreaterThan(1);
+    expect(marks.map((m) => m.textContent).join(" ")).toContain("grow.");
+    expect(screen.queryByText(/^#/)).toBeNull();
+    expect(screen.queryByText(/\*\*/)).toBeNull();
+  });
 });

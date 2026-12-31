@@ -239,13 +239,13 @@
   justify-content: center;
   /* Compact superscript bubble; clickable chips keep a larger
      invisible hit area below so they stay easy to tap. */
-  min-width: 1.05rem;
-  height: 1.05rem;
-  padding: 0 0.22rem;
+  min-width: 0.95rem;
+  height: 0.95rem;
+  padding: 0 0.18rem;
   border-radius: 999px;
   background: var(--primary);
   color: var(--primary-foreground);
-  font-size: 0.62rem;
+  font-size: 0.58rem;
   font-weight: 700;
   line-height: 1;
   vertical-align: super;

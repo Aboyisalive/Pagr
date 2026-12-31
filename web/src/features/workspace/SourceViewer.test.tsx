@@ -145,6 +145,7 @@ function installFetchStub(
 function renderViewer(
   options: {
     citationQuote?: string;
+    citationChars?: { start: number; end: number };
     onAsk?: (selection: ViewerSelection) => void;
     onSaveToNote?: (input: { content: string; title: string }) => Promise<void>;
     onClose?: () => void;
@@ -167,6 +168,8 @@ function renderViewer(
                 source_title: source.title,
                 page: 1,
                 quote: options.citationQuote,
+                char_start: options.citationChars?.start,
+                char_end: options.citationChars?.end,
               }
             : undefined
         }
@@ -217,6 +220,18 @@ describe("source viewer (F6)", () => {
     expect(
       await screen.findByText(/Passage marked/),
     ).toBeInTheDocument();
+  });
+
+  it("marks the full chunk, not just the 200-char quote", async () => {
+    const { container } = renderViewer({
+      citationQuote: "Spaced revision works better than cramming. Cells div…",
+      citationChars: { start: 0, end: PAGE_1.length },
+    });
+    await screen.findByText(/Passage marked/);
+    const marked = [...container.querySelectorAll("mark")]
+      .map((m) => m.textContent)
+      .join("");
+    expect(marked).toContain("Cells divide.");
   });
 
   it("says when the passage could not be marked (5.4 step 4)", async () => {

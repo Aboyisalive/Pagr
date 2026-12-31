@@ -28,6 +28,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Markdown, type MarkdownMark } from "@/components/Markdown";
 import { Button } from "@/components/ui/button";
 import type { Citation } from "@/lib/api/chat";
 import {
@@ -54,6 +55,7 @@ import {
 import {
   buildAnchor,
   findAnchor,
+  normalizeText,
   type MatchRange,
   type TextAnchor,
 } from "@/lib/highlight/match";
@@ -116,18 +118,104 @@ function mergeMarks(marks: Mark[]): Mark[] {
   return merged;
 }
 
+/**
+ * Full cited passage range. The citation quote is only the first 200
+ * chars of the chunk, so marking the quote alone stops mid-passage
+ * (the "incomplete highlight" bug). char_start/char_end span the
+ * whole chunk in extracted-text offsets; anchor on the quote's
+ * located start, then extend by the chunk length.
+ */
+function citationRange(
+  text: string,
+  citation: Citation,
+): MatchRange | null {
+  const found = findAnchor(text, {
+    quote: citation.quote,
+    prefix: "",
+    suffix: "",
+  });
+  if (!found) return null;
+  const { char_start: start, char_end: end } = citation;
+  if (
+    start !== undefined &&
+    end !== undefined &&
+    end > start &&
+    end - start > found.end - found.start
+  ) {
+    const extendedEnd = Math.min(text.length, found.start + (end - start));
+    // Sanity: the extended slice must still begin with the quote.
+    // findAnchor may anchor after leading Markdown punctuation
+    // ("# Pagr" -> "Pagr"), so compare alphanumeric heads.
+    const stripLead = (v: string) =>
+      normalizeText(v).toLowerCase().replace(/^[^\p{L}\p{N}]+/u, "");
+    const head = stripLead(text.slice(found.start, extendedEnd));
+    const quoteHead = stripLead(citation.quote).slice(0, 40);
+    if (quoteHead && head.startsWith(quoteHead)) {
+      return { start: found.start, end: extendedEnd, partial: false };
+    }
+  }
+  return found;
+}
+
+/** Markdown uploads render formatted, not as raw `#`/`**` text. */
+function isMarkdownSource(source: Source, text: string): boolean {
+  const name = `${source.title} ${source.original_ref ?? ""}`;
+  if (/\.(md|markdown|mdown|mkd)\b/i.test(name)) return true;
+  return (
+    (source.type === "document" || source.type === "text") &&
+    /^#{1,6}\s/m.test(text) &&
+    /\*\*[^*]+\*\*/.test(text)
+  );
+}
+
 function TextPage({
   text,
   marks,
   citationRef,
   onOpenHighlight,
+  markdown = false,
 }: {
   text: string;
   marks: Mark[];
   citationRef: React.RefObject<HTMLElement | null>;
   onOpenHighlight?: (highlightId: string) => void;
+  markdown?: boolean;
 }) {
   const { t } = useTranslation();
+  if (markdown) {
+    const mdMarks: MarkdownMark[] = mergeMarks(marks).map((mark) => {
+      const highlightId =
+        mark.highlightId ??
+        (mark.kind === "highlight" ? mark.id : undefined);
+      return {
+        start: mark.start,
+        end: mark.end,
+        kind: mark.kind,
+        highlightId,
+        color: highlightId
+          ? normalizeHighlightColor(mark.color)
+          : undefined,
+        label: highlightId
+          ? t("workspace.openHighlight", {
+              quote: (mark.quote ?? text.slice(mark.start, mark.end)).slice(
+                0,
+                80,
+              ),
+            })
+          : undefined,
+      };
+    });
+    return (
+      <div className="viewer-text text-[15px] leading-[1.75]">
+        <Markdown
+          content={text}
+          marks={mdMarks}
+          onMarkClick={onOpenHighlight}
+          citationRef={citationRef}
+        />
+      </div>
+    );
+  }
   const merged = mergeMarks(marks);
   const parts: React.ReactNode[] = [];
   let cursor = 0;
@@ -513,11 +601,7 @@ export function SourceViewer({
         });
     }
     if (citation && (citation.page ?? page) === page) {
-      const range = findAnchor(currentText, {
-        quote: citation.quote,
-        prefix: "",
-        suffix: "",
-      });
+      const range = citationRange(currentText, citation);
       if (range) found.push({ ...range, kind: "citation", id: "citation" });
     }
     return found;
@@ -527,11 +611,7 @@ export function SourceViewer({
   useEffect(() => {
     if (!citation || mode === "loading" || mode === "error") return;
     if ((citation.page ?? page) !== page || !currentText) return;
-    const range = findAnchor(currentText, {
-      quote: citation.quote,
-      prefix: "",
-      suffix: "",
-    });
+    const range = citationRange(currentText, citation);
     setNotice(
       range
         ? t("workspace.passageMarked", {
@@ -630,11 +710,7 @@ export function SourceViewer({
         });
     }
     if (citation && (citation.page ?? page) === page) {
-      const range = findAnchor(text, {
-        quote: citation.quote,
-        prefix: "",
-        suffix: "",
-      });
+      const range = citationRange(text, citation);
       if (range) pageMarks.push({ ...range, kind: "citation", id: "citation" });
     }
     for (const mark of pageMarks) {
@@ -979,6 +1055,7 @@ export function SourceViewer({
           ) : (
             <article className="glass app-panel mx-auto max-w-prose p-4 sm:p-6">
               <TextPage
+                markdown={isMarkdownSource(source, currentText)}
                 text={currentText}
                 marks={marks}
                 citationRef={citationRef}
