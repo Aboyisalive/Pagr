@@ -81,6 +81,15 @@ function safeWebHref(raw: string): string | undefined {
   }
 }
 
+/** Compact web-citation label: domain only, not the full URL. */
+function webHost(raw: string): string {
+  try {
+    return new URL(raw).hostname.replace(/^www\./, "");
+  } catch {
+    return raw;
+  }
+}
+
 function renderCitationToken(
   token: string,
   citations: Citation[],
@@ -348,11 +357,11 @@ function MessageView({
         </div>
       ) : null}
       {citations.length > 0 ? (
-        <div className="mt-3 border-t border-[var(--glass-border)] pt-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <div className="mt-2 border-t border-[var(--glass-border)] pt-2">
+          <h2 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             {t("workspace.citationsLabel")}
           </h2>
-          <ul className="mt-2 space-y-1.5">
+          <ul className="mt-1 space-y-0.5">
             {citations.map((citation) => (
               <li key={`${citation.n}-${citation.chunk_id}`}>
                 <button
@@ -361,19 +370,19 @@ function MessageView({
                   aria-label={t("workspace.openSourceViewer", {
                     title: citation.source_title,
                   })}
-                  className="flex w-full items-start gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-muted"
+                  className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-muted"
                 >
-                  <span className="citation-chip mt-0.5 shrink-0">
+                  <span className="citation-chip shrink-0">
                     {citation.n}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">
+                    <span className="block truncate text-[13px] font-medium leading-tight">
                       {citation.source_title}
                       {citation.page
                         ? ` · ${t("workspace.page", { page: citation.page })}`
                         : ""}
                     </span>
-                    <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                    <span className="block truncate text-[11px] leading-tight text-muted-foreground">
                       {citation.quote}
                     </span>
                   </span>
@@ -384,32 +393,27 @@ function MessageView({
         </div>
       ) : null}
       {webCitations.length > 0 ? (
-        <div className="mt-3 border-t border-[var(--glass-border)] pt-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <div className="mt-2 border-t border-[var(--glass-border)] pt-2">
+          <h2 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             {t("workspace.webCitationsLabel")}
           </h2>
-          <ul className="mt-2 space-y-1.5">
+          <ul className="mt-1 space-y-0.5">
             {webCitations.map((web) => {
               const href = safeWebHref(web.url);
               const entryClass =
-                "flex w-full items-start gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-muted";
+                "flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-muted";
               const entry = (
                 <>
-                  <span className="citation-chip mt-0.5 shrink-0">
+                  <span className="citation-chip shrink-0">
                     W{web.n}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">
+                    <span className="block truncate text-[13px] font-medium leading-tight">
                       {web.title}
                     </span>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      {web.url}
+                    <span className="block truncate text-[11px] leading-tight text-muted-foreground">
+                      {webHost(web.url)}
                     </span>
-                    {web.snippet ? (
-                      <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-                        {web.snippet}
-                      </span>
-                    ) : null}
                   </span>
                 </>
               );

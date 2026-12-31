@@ -233,19 +233,28 @@
   opacity: 1;
 }
 .citation-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  /* 24px minimum target (WCAG 2.2 AA target size). */
-  min-width: 1.5rem;
-  height: 1.5rem;
-  padding: 0 0.3rem;
+  /* Compact superscript bubble; clickable chips keep a larger
+     invisible hit area below so they stay easy to tap. */
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.22rem;
   border-radius: 999px;
   background: var(--primary);
   color: var(--primary-foreground);
-  font-size: 0.72rem;
+  font-size: 0.62rem;
   font-weight: 700;
+  line-height: 1;
   vertical-align: super;
+}
+button.citation-chip::after,
+a.citation-chip::after {
+  content: "";
+  position: absolute;
+  inset: -0.3rem;
 }
 .highlight-mark {
   background: var(--highlight-bg);
