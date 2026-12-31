@@ -105,6 +105,44 @@ func TestLocalNewLocalRequiresRoot(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestLocalExists(t *testing.T) {
+	store, _ := newTestStore(t)
+	ctx := context.Background()
+
+	exists, err := store.Exists(ctx, "missing.txt")
+	require.NoError(t, err)
+	assert.False(t, exists)
+
+	_, err = store.Put(ctx, "a/b.txt", bytes.NewReader([]byte("x")))
+	require.NoError(t, err)
+	exists, err = store.Exists(ctx, "a/b.txt")
+	require.NoError(t, err)
+	assert.True(t, exists)
+
+	for _, key := range []string{"", "/etc/passwd", "..", "."} {
+		_, err = store.Exists(ctx, key)
+		assert.ErrorIs(t, err, ErrInvalidKey, "Exists(%q)", key)
+	}
+}
+
+func TestLocalKeysSortedSkipsTmp(t *testing.T) {
+	store, root := newTestStore(t)
+	ctx := context.Background()
+
+	for _, key := range []string{"b.txt", "a/c.txt", "a/b.txt"} {
+		_, err := store.Put(ctx, key, bytes.NewReader([]byte("x")))
+		require.NoError(t, err)
+	}
+	// Temp files from an interrupted Put must be skipped.
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".tmp-123456"), []byte("junk"), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "a"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a", ".tmp-abcdef"), []byte("junk"), 0o600))
+
+	keys, err := store.Keys(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a/b.txt", "a/c.txt", "b.txt"}, keys)
+}
+
 func TestLocalCancelledContext(t *testing.T) {
 	store, _ := newTestStore(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -117,5 +155,11 @@ func TestLocalCancelledContext(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 
 	err = store.Delete(ctx, "a.txt")
+	require.ErrorIs(t, err, context.Canceled)
+
+	_, err = store.Exists(ctx, "a.txt")
+	require.ErrorIs(t, err, context.Canceled)
+
+	_, err = store.Keys(ctx)
 	require.ErrorIs(t, err, context.Canceled)
 }

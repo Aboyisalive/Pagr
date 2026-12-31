@@ -204,6 +204,10 @@ func (b *fakeBlobs) Delete(_ context.Context, key string) error {
 	delete(b.data, key)
 	return nil
 }
+func (b *fakeBlobs) Exists(_ context.Context, key string) (bool, error) {
+	_, ok := b.data[key]
+	return ok, nil
+}
 
 type fakeStore struct {
 	src        db.Source

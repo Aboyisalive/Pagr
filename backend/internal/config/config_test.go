@@ -37,6 +37,8 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, "http://sidecar:8000", cfg.SidecarURL)
 	assert.Equal(t, BlobDriverLocal, cfg.BlobDriver)
 	assert.Equal(t, "/data/blobs", cfg.BlobPath)
+	assert.Equal(t, "pagr-blobs", cfg.SupabaseBucket)
+	assert.Contains(t, cfg.String(), "supabase_service_key=unset")
 	assert.Equal(t, 25, cfg.MaxPDFMB)
 	assert.Equal(t, int64(25*1024*1024), cfg.MaxPDFBytes())
 	assert.Equal(t, 0.02, cfg.RetrievalMinScore)
@@ -167,6 +169,42 @@ func TestLoadTrustedProxies(t *testing.T) {
 	assert.Contains(t, err.Error(), `"10.0.0.0/33"`, "error should name the bad entry: %v", err)
 }
 
+func TestLoadSupabaseDriver(t *testing.T) {
+	cfg, err := LoadFrom(lookupEnv(map[string]string{
+		"PAGR_BLOB_DRIVER":          BlobDriverSupabase,
+		"PAGR_SUPABASE_URL":         "https://proj.supabase.co/",
+		"PAGR_SUPABASE_SERVICE_KEY": "super-secret-service-key",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, BlobDriverSupabase, cfg.BlobDriver)
+	assert.Equal(t, "https://proj.supabase.co", cfg.SupabaseURL, "trailing slash trimmed")
+	assert.Equal(t, "pagr-blobs", cfg.SupabaseBucket, "bucket defaults to pagr-blobs")
+	assert.Equal(t, "super-secret-service-key", cfg.SupabaseServiceKey)
+	assert.NotContains(t, cfg.String(), "super-secret-service-key")
+	assert.Contains(t, cfg.String(), "supabase_bucket=pagr-blobs")
+	assert.Contains(t, cfg.String(), "supabase_service_key=set")
+
+	// An explicit bucket wins over the default.
+	cfg, err = LoadFrom(lookupEnv(map[string]string{
+		"PAGR_BLOB_DRIVER":          BlobDriverSupabase,
+		"PAGR_SUPABASE_URL":         "https://proj.supabase.co",
+		"PAGR_SUPABASE_SERVICE_KEY": "k",
+		"PAGR_SUPABASE_BUCKET":      "my-blobs",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "my-blobs", cfg.SupabaseBucket)
+
+	// Supabase vars set while the driver is still local (migrate-blobs
+	// cutover) must pass validation.
+	cfg, err = LoadFrom(lookupEnv(map[string]string{
+		"PAGR_BLOB_DRIVER":          BlobDriverLocal,
+		"PAGR_SUPABASE_URL":         "https://proj.supabase.co",
+		"PAGR_SUPABASE_SERVICE_KEY": "k",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, BlobDriverLocal, cfg.BlobDriver)
+}
+
 func TestLoadInvalid(t *testing.T) {
 	cases := []struct {
 		name string
@@ -192,6 +230,25 @@ func TestLoadInvalid(t *testing.T) {
 			"PAGR_S3_ACCESS_KEY": "ak",
 			"PAGR_S3_SECRET_KEY": "sk",
 		}, "PAGR_S3_BUCKET"},
+		{"supabase missing url", map[string]string{
+			"PAGR_BLOB_DRIVER":          BlobDriverSupabase,
+			"PAGR_SUPABASE_SERVICE_KEY": "k",
+		}, "PAGR_SUPABASE_URL"},
+		{"supabase missing key", map[string]string{
+			"PAGR_BLOB_DRIVER":  BlobDriverSupabase,
+			"PAGR_SUPABASE_URL": "https://proj.supabase.co",
+		}, "PAGR_SUPABASE_SERVICE_KEY"},
+		{"supabase bad url", map[string]string{
+			"PAGR_BLOB_DRIVER":          BlobDriverSupabase,
+			"PAGR_SUPABASE_URL":         "ftp://x",
+			"PAGR_SUPABASE_SERVICE_KEY": "k",
+		}, "PAGR_SUPABASE_URL"},
+		{"supabase bucket slash", map[string]string{
+			"PAGR_BLOB_DRIVER":          BlobDriverSupabase,
+			"PAGR_SUPABASE_URL":         "https://proj.supabase.co",
+			"PAGR_SUPABASE_SERVICE_KEY": "k",
+			"PAGR_SUPABASE_BUCKET":      "a/b",
+		}, "PAGR_SUPABASE_BUCKET"},
 		{"max pdf not int", map[string]string{"PAGR_MAX_PDF_MB": "big"}, "PAGR_MAX_PDF_MB"},
 		{"max pdf zero", map[string]string{"PAGR_MAX_PDF_MB": "0"}, "PAGR_MAX_PDF_MB"},
 		{"score negative", map[string]string{"PAGR_RETRIEVAL_MIN_SCORE": "-1"}, "PAGR_RETRIEVAL_MIN_SCORE"},

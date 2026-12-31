@@ -54,6 +54,9 @@ func (failingBlobstore) Get(context.Context, string) (io.ReadCloser, error) {
 	return nil, io.ErrClosedPipe
 }
 func (failingBlobstore) Delete(context.Context, string) error { return nil }
+func (failingBlobstore) Exists(context.Context, string) (bool, error) {
+	return false, io.ErrClosedPipe
+}
 func (f *fakeEnqueuer) EnqueueSummarize(_ context.Context, id, _ pgtype.UUID) error {
 	f.summarized = append(f.summarized, id.String())
 	return nil
