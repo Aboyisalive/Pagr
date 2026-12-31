@@ -1,13 +1,16 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Camera capture (post-MVP Phase 1B): decision and design
 
-Status: **Slice A (backend) implemented behind
-`PAGR_FEATURE_CAPTURE_ENABLED`, off by default everywhere including
-production.** Capture also requires `PAGR_FEATURE_OCR_ENABLED`
-(Phase 1A); both flags must be on or the capture endpoints answer
-403 and `camera_capture` is false. Slice B (the camera UI) is not
-part of this slice. Flip the flags only after the real-photo
-validation below passes.
+Status: **implemented behind `PAGR_FEATURE_CAPTURE_ENABLED`, off
+by default everywhere including production.** Capture also
+requires `PAGR_FEATURE_OCR_ENABLED` (Phase 1A); both flags must
+be on or the capture endpoints answer 403 and `camera_capture`
+is false. Slice A is the backend; slice B is the capture UI
+(`web/src/features/capture/`: camera/gallery/webcam/drag-and-drop,
+multi-page reorder/retake/delete, per-page editable OCR review
+with low-confidence words marked, save as note/source, IndexedDB
+offline queue replaying the idempotency `client_id`). Flip the
+flags only after the real-photo validation below passes.
 
 ## Decision
 
@@ -136,23 +139,26 @@ blobs (rows cascade).
    measure OCR quality and the per-page review burden.
 2. Confirm capture quota behaviour and blob growth on the
    production volume; set `PAGR_CAPTURE_QUOTA_BYTES` if needed.
-3. Slice B must ship first (camera UI is flag-gated by
-   `camera_capture`); verify camera prompt, deny path, retake.
+3. Verify on a real phone: camera prompt, deny path, retake,
+   reorder, offline queue replay.
 4. Set both `PAGR_FEATURE_CAPTURE_ENABLED=true` and
    `PAGR_FEATURE_OCR_ENABLED=true` in `deploy/.env.prod`,
    redeploy, capture a page end-to-end, confirm a cited answer
    lands on the right page. Rollback: set capture back to
    `false` (saved captures/sources/notes remain readable).
 
-## What Slice B (frontend) still needs
+## Frontend notes (Slice B)
 
-- Camera/gallery capture + file picker, multi-page session with
-  reorder/retake/delete, desktop webcam/drag-and-drop.
-- Per-page OCR review UI calling `POST .../captures/ocr`:
-  editable text, low-confidence words from `words[]`, retry on
-  503, convert-HEIC guidance on the HEIC 400.
-- Save flow posting `client_id` + `files[]`/`texts[]`/
-  `confidences[]` per above, with an offline queue that persists
-  images + client_id and replays idempotently; quota (413) and
-  empty-text (400) copy.
-- Page thumbnails via the page-file endpoint (view role).
+- Entry points (workspace header on desktop, bottom nav on
+  mobile) render only when `camera_capture` is true; the modal is
+  lazy-loaded, so flag-off users download none of it.
+- Low-confidence marking threshold is 60/100
+  (`LOW_CONFIDENCE` in `CaptureModal.tsx`); weak words are listed
+  under the editable text, never auto-corrected.
+- A 422 (no text) keeps the page and lets the user type the text
+  or retake; a network failure on save queues the whole capture
+  on-device (max 5) and replays it idempotently.
+- Saved-capture originals are readable via the page-file
+  endpoint, but source/note payloads do not yet link back to
+  their capture id, so the UI does not show originals after save;
+  that linkage is a follow-up.
