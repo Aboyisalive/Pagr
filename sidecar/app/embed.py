@@ -79,26 +79,27 @@ class EmbeddingService:
         call retries, so a transient download error does not wedge the
         process until restart.
         """
+        # Hold the lock across the load: releasing it first let a
+        # preload racing the first embed start parallel loads of a
+        # ~650 MiB model.
         with self._lock:
             if self._state == READY and self._model is not None:
                 return self._model
             self._state = LOADING
-        try:
-            model = self._loader(self.model_id, self.cache_dir)
-        except Exception as exc:  # download/network/model errors: retryable later
-            with self._lock:
+            try:
+                model = self._loader(self.model_id, self.cache_dir)
+            except Exception as exc:  # download/network/model errors: retryable later
                 self._state = FAILED
-            logger.warning(
-                "embedding model load failed (%s: %s); will retry on next request",
-                type(exc).__name__,
-                exc,
-            )
-            raise ApiError(
-                503,
-                "model_not_ready",
-                "embedding model is not available; try again later",
-            ) from exc
-        with self._lock:
+                logger.warning(
+                    "embedding model load failed (%s: %s); will retry on next request",
+                    type(exc).__name__,
+                    exc,
+                )
+                raise ApiError(
+                    503,
+                    "model_not_ready",
+                    "embedding model is not available; try again later",
+                ) from exc
             self._model = model
             self._state = READY
         logger.info("embedding model loaded: %s", self.model_id)

@@ -46,5 +46,5 @@ def convert(
     try:
         text = _extract_with_libreoffice(data, request.filename.rsplit(".",1)[-1].lower())
     except ApiError as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.code) from exc
+        raise HTTPException(status_code=exc.status_code, detail=exc.code) from exc
     return {"text": text}
