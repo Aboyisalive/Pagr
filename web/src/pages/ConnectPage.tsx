@@ -877,7 +877,7 @@ export function ConnectPage({ user }: { user: User }) {
   };
 
   return (
-    <AppShell hideHeader>
+    <AppShell wide hideHeader>
       <FloatingHeader user={user} />
       <main className="rise-in mx-auto w-full max-w-3xl flex-1 pt-5 sm:pt-8">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
