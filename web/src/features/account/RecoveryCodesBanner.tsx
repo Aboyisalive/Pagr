@@ -55,15 +55,15 @@ export function RecoveryCodesBanner() {
   return (
     <div
       role="status"
-      className="glass app-panel mb-5 flex flex-wrap items-center gap-3 p-4"
+      className="glass app-panel mb-5 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 p-4 sm:flex sm:items-center"
     >
-      <KeyRound aria-hidden="true" className="size-5 shrink-0" />
-      <p className="min-w-0 flex-1 text-sm leading-relaxed">
+      <KeyRound aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+      <p className="min-w-0 text-sm leading-relaxed sm:flex-1">
         {t("account.recoveryNone")}
       </p>
       <Link
         to="/app/account"
-        className="inline-flex min-h-11 items-center rounded-md bg-secondary px-3.5 text-sm font-semibold text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="col-span-full row-start-2 inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-md bg-secondary px-3.5 text-sm font-semibold text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:col-auto sm:row-auto sm:shrink-0"
       >
         {t("recovery.bannerAction")}
       </Link>
@@ -73,6 +73,7 @@ export function RecoveryCodesBanner() {
         size="icon"
         aria-label={t("recovery.bannerDismiss")}
         onClick={dismiss}
+        className="col-start-3 row-start-1 shrink-0 sm:col-auto sm:row-auto"
       >
         <X aria-hidden="true" />
       </Button>
