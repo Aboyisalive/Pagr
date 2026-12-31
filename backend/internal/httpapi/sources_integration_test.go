@@ -57,6 +57,10 @@ func (failingBlobstore) Delete(context.Context, string) error { return nil }
 func (failingBlobstore) Exists(context.Context, string) (bool, error) {
 	return false, io.ErrClosedPipe
 }
+func (f *fakeEnqueuer) EnqueueOCR(_ context.Context, id pgtype.UUID) error {
+	f.ingested = append(f.ingested, id.String())
+	return nil
+}
 func (f *fakeEnqueuer) EnqueueSummarize(_ context.Context, id, _ pgtype.UUID) error {
 	f.summarized = append(f.summarized, id.String())
 	return nil
@@ -73,6 +77,9 @@ func (fakeExtractor) ExtractPDF(context.Context, string, []byte) (ingest.Extract
 }
 func (fakeExtractor) ExtractDocument(context.Context, string, []byte) (ingest.Extracted, error) {
 	return ingest.Extracted{PageCount: 1, Pages: []ingest.Page{{Page: 1, Text: "Document text about cells."}}}, nil
+}
+func (fakeExtractor) OCR(context.Context, string, []byte) (ingest.Extracted, error) {
+	return ingest.Extracted{PageCount: 1, Pages: []ingest.Page{{Page: 1, Text: "OCR text about cells."}}}, nil
 }
 func (fakeExtractor) ExtractURL(context.Context, string) (ingest.Extracted, error) {
 	return ingest.Extracted{Title: "Web", PageCount: 1, Pages: []ingest.Page{{Page: 1, Text: "Web text."}}}, nil

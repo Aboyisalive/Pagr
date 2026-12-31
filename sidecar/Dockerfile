@@ -9,9 +9,11 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 # LibreOffice Writer (headless) converts legacy binary writer formats
 # (.doc/.wpd/.pages/...) inside a bubblewrap sandbox; see app/document.py.
+# Tesseract OCRs scanned PDFs/page images in-process (Phase 1A, eng
+# language data by default; see app/ocr.py and docs/OCR.md).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        bubblewrap fonts-liberation libreoffice-writer-nogui \
+        bubblewrap fonts-liberation libreoffice-writer-nogui tesseract-ocr \
     && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml ./
 # Dependencies first (stub package) so app-only changes do not

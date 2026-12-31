@@ -276,11 +276,12 @@ func worker(cfg *config.Config, logger *slog.Logger) error {
 	// and fails jobs honestly with no_connection.
 	gen := &outputs.Service{Store: queries, Connections: genConnections, Logger: logger}
 	svc := &ingest.Service{
-		Store:    queries,
-		Blobs:    blobs,
-		Sidecar:  ingest.NewSidecarClient(cfg.SidecarURL, cfg.SidecarSecret),
-		Resolver: resolver,
-		Logger:   logger,
+		Store:      queries,
+		Blobs:      blobs,
+		Sidecar:    ingest.NewSidecarClient(cfg.SidecarURL, cfg.SidecarSecret),
+		Resolver:   resolver,
+		OCREnabled: cfg.FeatureOCREnabled,
+		Logger:     logger,
 	}
 	logger.Info("worker starting", "sidecar", cfg.SidecarURL)
 	return ingest.RunWorkers(ctx, pool, svc, gen, logger)

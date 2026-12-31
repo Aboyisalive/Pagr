@@ -29,15 +29,22 @@ const MaxJobAttempts = 3
 // CPU-heavy job kind (extraction + ONNX embedding in the sidecar), so
 // it gets its own queue capped at 2 workers: at most two sources
 // extract/embed at once, and the sidecar additionally serialises the
-// embedding session itself (see sidecar/app/embed.py). Summarize and
-// output generation are provider-network-bound and stay on the default
-// queue, also capped at 2 so a burst of either kind cannot starve the
-// API process sharing the box. Jobs enqueued before this split sit on
-// the default queue and still run (workers are registered globally);
-// only their concurrency cap differs until the backlog drains.
+// embedding session itself (see sidecar/app/embed.py). OCR (Phase 1A)
+// is CPU-heavier still per page and already serialised in the sidecar
+// (one tesseract at a time, 2 threads), so it gets its own queue capped
+// at 1 worker: at most one scan OCRs at a time, and OCR jobs never
+// crowd out ordinary ingestion beyond that one slot's embedding tail.
+// Summarize and output generation are provider-network-bound and stay
+// on the default queue, also capped at 2 so a burst of either kind
+// cannot starve the API process sharing the box. Jobs enqueued before
+// this split sit on the default queue and still run (workers are
+// registered globally); only their concurrency cap differs until the
+// backlog drains.
 const (
 	IngestQueue       = "ingest"
 	IngestMaxWorkers  = 2
+	OCRQueue          = "ocr"
+	OCRMaxWorkers     = 1
 	DefaultMaxWorkers = 2
 )
 
@@ -51,6 +58,7 @@ func ingestInsertOpts() *river.InsertOpts {
 func workerQueues() map[string]river.QueueConfig {
 	return map[string]river.QueueConfig{
 		IngestQueue:        {MaxWorkers: IngestMaxWorkers},
+		OCRQueue:           {MaxWorkers: OCRMaxWorkers},
 		river.QueueDefault: {MaxWorkers: DefaultMaxWorkers},
 	}
 }
@@ -84,6 +92,14 @@ func (c *Client) EnqueueIngestTx(ctx context.Context, tx pgx.Tx, sourceID pgtype
 	return err
 }
 
+// EnqueueOCR queues a Phase 1A OCR job for a scanned PDF on the
+// single-worker ocr queue.
+func (c *Client) EnqueueOCR(ctx context.Context, sourceID pgtype.UUID) error {
+	_, err := c.river.Insert(ctx, OcrArgs{SourceID: sourceID.String()},
+		&river.InsertOpts{Queue: OCRQueue, MaxAttempts: MaxJobAttempts})
+	return err
+}
+
 func (c *Client) EnqueueSummarize(ctx context.Context, sourceID, userID pgtype.UUID) error {
 	_, err := c.river.Insert(ctx, SummarizeArgs{SourceID: sourceID.String(), UserID: userID.String()},
 		&river.InsertOpts{MaxAttempts: MaxJobAttempts})
@@ -105,6 +121,7 @@ func (c *Client) EnqueueGenerateOutput(ctx context.Context, args outputs.Args) e
 func RunWorkers(ctx context.Context, pool *pgxpool.Pool, svc *Service, gen *outputs.Service, logger *slog.Logger) error {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &IngestWorker{Svc: svc})
+	river.AddWorker(workers, &OcrWorker{Svc: svc})
 	river.AddWorker(workers, &SummarizeWorker{Svc: svc})
 	if gen != nil {
 		river.AddWorker(workers, &outputs.Worker{Svc: gen})
@@ -124,7 +141,8 @@ func RunWorkers(ctx context.Context, pool *pgxpool.Pool, svc *Service, gen *outp
 	if err != nil {
 		return fmt.Errorf("ingest: river worker client: %w", err)
 	}
-	// The service enqueues auto-summarize through the same client.
+	// The service enqueues auto-summarize and OCR reroutes through
+	// the same client.
 	svc.Enqueuer = &Client{river: client}
 	if err := client.Start(ctx); err != nil {
 		return fmt.Errorf("ingest: start workers: %w", err)

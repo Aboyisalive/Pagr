@@ -44,10 +44,12 @@ type ProviderResolver interface {
 	ResolveDefault(ctx context.Context, userID pgtype.UUID) (providers.Provider, string, error)
 }
 
-// Enqueuer enqueues follow-up jobs (auto-summarize). River client in
-// production; nil disables auto-summarize enqueueing.
+// Enqueuer enqueues follow-up jobs (auto-summarize, OCR). River client
+// in production; nil disables auto-summarize enqueueing and the OCR
+// reroute for scanned PDFs.
 type Enqueuer interface {
 	EnqueueSummarize(ctx context.Context, sourceID, userID pgtype.UUID) error
+	EnqueueOCR(ctx context.Context, sourceID pgtype.UUID) error
 }
 
 // Service runs ingestion and summarisation logic; River workers wrap it.
@@ -57,7 +59,10 @@ type Service struct {
 	Sidecar  Extractor
 	Resolver ProviderResolver
 	Enqueuer Enqueuer
-	Logger   *slog.Logger
+	// OCREnabled (PAGR_FEATURE_OCR_ENABLED) reroutes scanned PDFs to
+	// the OCR queue instead of failing them visibly. Default false.
+	OCREnabled bool
+	Logger     *slog.Logger
 }
 
 func (s *Service) log() *slog.Logger {
@@ -96,21 +101,80 @@ func parseUUID(s string) (pgtype.UUID, error) {
 // river.JobCancel so no retry happens. On the final attempt River
 // discards the job; MarkFailedOnDiscard is handled by the worker wrapper
 // checking job attempt.
-func (s *Service) Ingest(ctx context.Context, sourceID pgtype.UUID, finalAttempt bool) error {
-	src, err := s.Store.GetSource(ctx, sourceID)
+// beginIngest loads a source and marks it processing (clearing any
+// prior error). done is true when the source is already ready and the
+// caller must return nil without further work.
+func (s *Service) beginIngest(ctx context.Context, sourceID pgtype.UUID) (src db.Source, done bool, err error) {
+	src, err = s.Store.GetSource(ctx, sourceID)
 	if err != nil {
-		return river.JobCancel(fmt.Errorf("ingest: load source: %w", err))
+		return db.Source{}, false, river.JobCancel(fmt.Errorf("ingest: load source: %w", err))
 	}
 	if src.Status == "ready" {
-		return nil
+		return src, true, nil
 	}
 	if _, err := s.Store.UpdateSourceStatus(ctx, db.UpdateSourceStatusParams{
 		ID: src.ID, Status: "processing", Error: pgtype.Text{},
 	}); err != nil {
+		return db.Source{}, false, err
+	}
+	return src, false, nil
+}
+
+func (s *Service) Ingest(ctx context.Context, sourceID pgtype.UUID, finalAttempt bool) error {
+	src, done, err := s.beginIngest(ctx, sourceID)
+	if err != nil || done {
 		return err
 	}
 
 	extracted, err := s.extract(ctx, src)
+	if err == nil {
+		err = s.storeExtracted(ctx, src, extracted)
+	}
+	if err != nil {
+		// Phase 1A OCR reroute: a scanned (near-zero-text) PDF is
+		// queued for OCR instead of failing, when the flag is on and
+		// an enqueuer exists. The source stays processing; the OCR
+		// job owns its outcome from here. An enqueue failure returns
+		// the error so River retries this ingest attempt, which
+		// re-extracts and tries the reroute again. With the flag off
+		// this falls through to the visible failed path below.
+		var se *SidecarError
+		if errors.As(err, &se) && se.Code == "scanned_pdf_unsupported" &&
+			s.OCREnabled && s.Enqueuer != nil {
+			if enqueueErr := s.Enqueuer.EnqueueOCR(ctx, src.ID); enqueueErr != nil {
+				return enqueueErr
+			}
+			s.logEvent(ctx, src, "source_ocr_queued", map[string]any{})
+			return nil
+		}
+		return s.fail(ctx, src, err, finalAttempt)
+	}
+	return nil
+}
+
+// IngestOCR runs one scanned PDF through OCR -> chunk -> embed ->
+// ready. Only PDFs are OCR'd here: a non-PDF source is a wiring error,
+// cancelled without retries. All other failures go through fail(),
+// so retryable OCR errors (busy/unavailable/timeout) retry honours
+// finalAttempt and non-retryable ones (ocr_no_text, too_large) mark
+// the source failed visibly.
+func (s *Service) IngestOCR(ctx context.Context, sourceID pgtype.UUID, finalAttempt bool) error {
+	src, done, err := s.beginIngest(ctx, sourceID)
+	if err != nil || done {
+		return err
+	}
+	if src.Type != "pdf" {
+		return river.JobCancel(fmt.Errorf("ingest: OCR only supports pdf sources, got %q", src.Type))
+	}
+	data, err := s.readBlob(ctx, src.BlobKey.String, maxSourceBlobBytes)
+	if err != nil {
+		return s.fail(ctx, src, err, finalAttempt)
+	}
+	name := src.Title
+	if name == "" {
+		name = "source.pdf"
+	}
+	extracted, err := s.Sidecar.OCR(ctx, name, data)
 	if err == nil {
 		err = s.storeExtracted(ctx, src, extracted)
 	}
@@ -503,6 +567,37 @@ func (w *IngestWorker) Work(ctx context.Context, job *river.Job[IngestArgs]) err
 		return river.JobCancel(err)
 	}
 	return w.Svc.Ingest(ctx, id, job.Attempt >= job.MaxAttempts)
+}
+
+// OcrArgs is the River job payload for OCRSource (Phase 1A).
+type OcrArgs struct {
+	SourceID string `json:"source_id"`
+}
+
+func (OcrArgs) Kind() string { return "ocr_source" }
+
+type OcrWorker struct {
+	river.WorkerDefaults[OcrArgs]
+	Svc *Service
+}
+
+// OCRJobTimeout bounds one OCR attempt (sidecar OCR + chunk + embed).
+// It matches IngestTimeout so the global River JobTimeout/Rescue
+// budgets in RunWorkers cover both job kinds unchanged: the sidecar's
+// 540s OCR deadline nests inside the Go client's 600s OCR budget,
+// leaving the rest of the 15m for embedding the recognised text.
+const OCRJobTimeout = 15 * time.Minute
+
+func (w *OcrWorker) Timeout(job *river.Job[OcrArgs]) time.Duration {
+	return OCRJobTimeout
+}
+
+func (w *OcrWorker) Work(ctx context.Context, job *river.Job[OcrArgs]) error {
+	id, err := parseUUID(job.Args.SourceID)
+	if err != nil {
+		return river.JobCancel(err)
+	}
+	return w.Svc.IngestOCR(ctx, id, job.Attempt >= job.MaxAttempts)
 }
 
 type SummarizeWorker struct {
