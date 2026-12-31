@@ -3,9 +3,10 @@
 -- name: CreateOutput :one
 INSERT INTO outputs (
     notebook_id, created_by, kind, title, language, payload, source_ids,
-    model, version, status, focus, error, connection_id
+    model, version, status, focus, error, connection_id,
+    item_count, difficulty
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 RETURNING *;
 
 -- name: GetOutput :one

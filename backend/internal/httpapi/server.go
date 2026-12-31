@@ -136,6 +136,11 @@ type Options struct {
 	// GET /api/v1/config and the voice create endpoints. Playback of
 	// existing voice audio is not gated.
 	VoiceEnabled bool
+	// StudyEnabled gates Stage 2 study generation
+	// (PAGR_FEATURE_STUDY_ENABLED, default false): flashcards/quiz
+	// generation and the study item/attempt/review endpoints, via
+	// GET /api/v1/config for the UI.
+	StudyEnabled bool
 }
 
 // IngestEnqueuer queues ingestion jobs (ingest.Client in production).
@@ -168,6 +173,7 @@ type Server struct {
 	connSvc        connectionService
 	chatgptEnabled bool
 	voiceEnabled   bool
+	studyEnabled   bool
 	baseURL        string
 	blobs          blobstore.BlobStore
 	enqueuer       IngestEnqueuer
@@ -268,6 +274,7 @@ func NewServer(opts Options) *Server {
 		connSvc:        connSvc,
 		chatgptEnabled: opts.ChatGPTEnabled,
 		voiceEnabled:   opts.VoiceEnabled,
+		studyEnabled:   opts.StudyEnabled,
 		baseURL:        strings.TrimSuffix(opts.BaseURL, "/"),
 		blobs:          opts.Blobs,
 		enqueuer:       opts.Enqueuer,

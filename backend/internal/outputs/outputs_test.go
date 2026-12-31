@@ -80,7 +80,7 @@ func TestValidate(t *testing.T) {
 	briefing := "# Energy\n## Executive summary\nCells [1].\n## Key points\n- ATP [1].\n## Open questions\nWhy [2]?"
 	require.NoError(t, outputs.Validate("briefing", briefing))
 	assert.Error(t, outputs.Validate("briefing", "## Executive summary\nCells [1].\n## Key points\n- ATP [1].\n## Open questions\nWhy?"))
-	assert.Error(t, outputs.Validate("quiz", validSummary))
+	assert.Error(t, outputs.Validate("mindmap", validSummary))
 }
 
 func TestGenerateSmallNotebookOneCall(t *testing.T) {
@@ -132,6 +132,6 @@ func TestGenerateRejectsInvalid(t *testing.T) {
 		Sections: []outputs.Section{{N: 1, SourceTitle: "S", Text: "text"}},
 	})
 	assert.Error(t, err, "schema-invalid body is an error, not a saved output")
-	_, err = outputs.Generate(context.Background(), fake, "m", outputs.Request{Kind: "quiz"})
+	_, err = outputs.Generate(context.Background(), fake, "m", outputs.Request{Kind: "mindmap"})
 	assert.Error(t, err)
 }

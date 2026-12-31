@@ -230,6 +230,7 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 			ChatGPTEnabled:        cfg.ChatGPTSIWCEnabled,
 			ChatGPTHostID:         cfg.ChatGPTHostID,
 			VoiceEnabled:          cfg.FeatureVoiceEnabled,
+			StudyEnabled:          cfg.FeatureStudyEnabled,
 			Blobs:                 blobs,
 			Enqueuer:              enqueuer,
 			MaxPDFBytes:           cfg.MaxPDFBytes(),

@@ -33,8 +33,8 @@ import {
   outputsQueryKey,
   regenerateOutput,
   retryOutput,
+  type MarkdownOutputKind,
   type NotebookOutput,
-  type OutputKind,
 } from "@/lib/api/outputs";
 import { languageCode, languageName } from "@/lib/languages";
 import { cn } from "@/lib/utils";
@@ -50,7 +50,7 @@ import { cn } from "@/lib/utils";
  */
 
 const KINDS: {
-  kind: OutputKind;
+  kind: MarkdownOutputKind;
   icon: typeof FileText;
   labelKey: string;
   bodyKey: string;
@@ -225,7 +225,7 @@ export function OutputsPanel({
   const ids = useId();
   const [openId, setOpenId] = useState<string | undefined>();
   const [generatingKind, setGeneratingKind] = useState<
-    OutputKind | undefined
+    MarkdownOutputKind | undefined
   >();
   const [streamingText, setStreamingText] = useState("");
   const [actionError, setActionError] = useState<string | undefined>();
@@ -254,7 +254,7 @@ export function OutputsPanel({
       queryKey: outputsQueryKey(notebookId),
     });
 
-  async function generate(kind: OutputKind) {
+  async function generate(kind: MarkdownOutputKind) {
     if (!active || generatingKind) return;
     setActionError(undefined);
     setGeneratingKind(kind);

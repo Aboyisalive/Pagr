@@ -20,7 +20,7 @@ SET payload    = $2,
     error      = NULL,
     updated_at = now()
 WHERE id = $1
-RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id
+RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id, item_count, difficulty
 `
 
 type CompleteOutputParams struct {
@@ -57,6 +57,8 @@ func (q *Queries) CompleteOutput(ctx context.Context, arg CompleteOutputParams) 
 		&i.Focus,
 		&i.Error,
 		&i.ConnectionID,
+		&i.ItemCount,
+		&i.Difficulty,
 	)
 	return i, err
 }
@@ -65,10 +67,11 @@ const createOutput = `-- name: CreateOutput :one
 
 INSERT INTO outputs (
     notebook_id, created_by, kind, title, language, payload, source_ids,
-    model, version, status, focus, error, connection_id
+    model, version, status, focus, error, connection_id,
+    item_count, difficulty
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id, item_count, difficulty
 `
 
 type CreateOutputParams struct {
@@ -85,6 +88,8 @@ type CreateOutputParams struct {
 	Focus        string        `json:"focus"`
 	Error        pgtype.Text   `json:"error"`
 	ConnectionID pgtype.UUID   `json:"connection_id"`
+	ItemCount    int32         `json:"item_count"`
+	Difficulty   string        `json:"difficulty"`
 }
 
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -103,6 +108,8 @@ func (q *Queries) CreateOutput(ctx context.Context, arg CreateOutputParams) (Out
 		arg.Focus,
 		arg.Error,
 		arg.ConnectionID,
+		arg.ItemCount,
+		arg.Difficulty,
 	)
 	var i Output
 	err := row.Scan(
@@ -122,6 +129,8 @@ func (q *Queries) CreateOutput(ctx context.Context, arg CreateOutputParams) (Out
 		&i.Focus,
 		&i.Error,
 		&i.ConnectionID,
+		&i.ItemCount,
+		&i.Difficulty,
 	)
 	return i, err
 }
@@ -136,7 +145,7 @@ func (q *Queries) DeleteOutput(ctx context.Context, id pgtype.UUID) error {
 }
 
 const getOutput = `-- name: GetOutput :one
-SELECT id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id FROM outputs WHERE id = $1
+SELECT id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id, item_count, difficulty FROM outputs WHERE id = $1
 `
 
 func (q *Queries) GetOutput(ctx context.Context, id pgtype.UUID) (Output, error) {
@@ -159,12 +168,14 @@ func (q *Queries) GetOutput(ctx context.Context, id pgtype.UUID) (Output, error)
 		&i.Focus,
 		&i.Error,
 		&i.ConnectionID,
+		&i.ItemCount,
+		&i.Difficulty,
 	)
 	return i, err
 }
 
 const listOutputsByNotebook = `-- name: ListOutputsByNotebook :many
-SELECT id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id FROM outputs WHERE notebook_id = $1 ORDER BY created_at DESC, id DESC
+SELECT id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id, item_count, difficulty FROM outputs WHERE notebook_id = $1 ORDER BY created_at DESC, id DESC
 `
 
 func (q *Queries) ListOutputsByNotebook(ctx context.Context, notebookID pgtype.UUID) ([]Output, error) {
@@ -193,6 +204,8 @@ func (q *Queries) ListOutputsByNotebook(ctx context.Context, notebookID pgtype.U
 			&i.Focus,
 			&i.Error,
 			&i.ConnectionID,
+			&i.ItemCount,
+			&i.Difficulty,
 		); err != nil {
 			return nil, err
 		}
@@ -205,7 +218,7 @@ func (q *Queries) ListOutputsByNotebook(ctx context.Context, notebookID pgtype.U
 }
 
 const listOutputsByNotebookPage = `-- name: ListOutputsByNotebookPage :many
-SELECT id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id FROM outputs WHERE notebook_id = $1
+SELECT id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id, item_count, difficulty FROM outputs WHERE notebook_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT $2 OFFSET $3
 `
@@ -246,6 +259,8 @@ func (q *Queries) ListOutputsByNotebookPage(ctx context.Context, arg ListOutputs
 			&i.Focus,
 			&i.Error,
 			&i.ConnectionID,
+			&i.ItemCount,
+			&i.Difficulty,
 		); err != nil {
 			return nil, err
 		}
@@ -288,7 +303,7 @@ SET status        = 'queued',
     focus         = $5,
     updated_at    = now()
 WHERE id = $1
-RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id
+RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id, item_count, difficulty
 `
 
 type RequeueOutputParams struct {
@@ -328,6 +343,8 @@ func (q *Queries) RequeueOutput(ctx context.Context, arg RequeueOutputParams) (O
 		&i.Focus,
 		&i.Error,
 		&i.ConnectionID,
+		&i.ItemCount,
+		&i.Difficulty,
 	)
 	return i, err
 }
@@ -338,7 +355,7 @@ SET status     = $2,
     error      = $3,
     updated_at = now()
 WHERE id = $1
-RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id
+RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id, item_count, difficulty
 `
 
 type SetOutputStatusParams struct {
@@ -369,6 +386,8 @@ func (q *Queries) SetOutputStatus(ctx context.Context, arg SetOutputStatusParams
 		&i.Focus,
 		&i.Error,
 		&i.ConnectionID,
+		&i.ItemCount,
+		&i.Difficulty,
 	)
 	return i, err
 }
@@ -384,7 +403,7 @@ SET title      = $2,
     status     = $8,
     updated_at = now()
 WHERE id = $1
-RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id
+RETURNING id, notebook_id, created_by, kind, title, language, payload, source_ids, model, version, status, created_at, updated_at, focus, error, connection_id, item_count, difficulty
 `
 
 type UpdateOutputParams struct {
@@ -427,6 +446,8 @@ func (q *Queries) UpdateOutput(ctx context.Context, arg UpdateOutputParams) (Out
 		&i.Focus,
 		&i.Error,
 		&i.ConnectionID,
+		&i.ItemCount,
+		&i.Difficulty,
 	)
 	return i, err
 }

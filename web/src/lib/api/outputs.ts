@@ -20,7 +20,16 @@ import type { ProviderConnection } from "./connections";
  * generation still saves through outputs/client (clientGeneration).
  */
 
-export type OutputKind = "summary" | "study_guide" | "faq" | "briefing";
+export type OutputKind =
+  | "summary"
+  | "study_guide"
+  | "faq"
+  | "briefing"
+  | "flashcards"
+  | "quiz";
+
+/** Markdown kinds; flashcards/quiz are structured study items. */
+export type MarkdownOutputKind = Exclude<OutputKind, "flashcards" | "quiz">;
 
 export interface NotebookOutput {
   id: string;
@@ -29,6 +38,8 @@ export interface NotebookOutput {
   title: string;
   language: string;
   focus: string;
+  item_count: number;
+  difficulty: string;
   error?: string;
   payload: { body: string; citations: Citation[] };
   source_ids: string[];
@@ -51,6 +62,8 @@ type ServerOutput = {
   title: string;
   language: string;
   focus: string;
+  item_count?: number;
+  difficulty?: string;
   error?: string | null;
   payload: { body: string; citations?: Citation[] };
   source_ids: string[];
@@ -64,6 +77,8 @@ type ServerOutput = {
 export function toNotebookOutput(row: ServerOutput): NotebookOutput {
   return {
     ...row,
+    item_count: row.item_count ?? 0,
+    difficulty: row.difficulty ?? "",
     payload: { body: row.payload.body, citations: row.payload.citations ?? [] },
     model: row.model ?? undefined,
     error: row.error ?? undefined,

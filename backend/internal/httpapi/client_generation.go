@@ -16,6 +16,7 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/access"
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
 	"github.com/Aboyisalive/Pagr/backend/internal/events"
+	"github.com/Aboyisalive/Pagr/backend/internal/outputs"
 	"github.com/Aboyisalive/Pagr/backend/internal/retrieval"
 )
 
@@ -59,6 +60,7 @@ func (s *Server) GetAppConfig(w http.ResponseWriter, r *http.Request) {
 		OnDevice:          true,
 		AdvancedEndpoints: true,
 		VoiceCapture:      s.voiceEnabled,
+		StudyGeneration:   s.studyEnabled,
 	})
 }
 
@@ -202,6 +204,8 @@ func toAPIOutput(row db.Output) (NotebookOutput, error) {
 		Title:      row.Title,
 		Language:   row.Language,
 		Focus:      row.Focus,
+		ItemCount:  int(row.ItemCount),
+		Difficulty: row.Difficulty,
 		Payload:    payload,
 		SourceIds:  sourceIDs,
 		Version:    row.Version,
@@ -237,7 +241,21 @@ func (s *Server) SaveClientOutput(w http.ResponseWriter, r *http.Request, id Not
 		WriteBadRequest(w, r, "title must be 1-200 characters")
 		return
 	}
-	if body == "" || utf8.RuneCountInString(body) > 100000 {
+	// Study kinds carry validated items instead of a Markdown
+	// body (Stage 2A on-device path, smaller caps, flag-gated).
+	isStudy := outputs.IsStudyKind(string(req.Kind))
+	if isStudy && !s.requireStudyEnabled(w, r) {
+		return
+	}
+	if !isStudy && req.StudyItems != nil && len(*req.StudyItems) > 0 {
+		WriteBadRequest(w, r, "study_items are only for flashcards and quiz")
+		return
+	}
+	if isStudy && (req.StudyItems == nil || len(*req.StudyItems) == 0) {
+		WriteBadRequest(w, r, "study_items are required for flashcards and quiz")
+		return
+	}
+	if utf8.RuneCountInString(body) > 100000 || (body == "" && !isStudy) {
 		WriteBadRequest(w, r, "payload.body must be 1-100000 characters")
 		return
 	}
@@ -346,6 +364,48 @@ func (s *Server) SaveClientOutput(w http.ResponseWriter, r *http.Request, id Not
 		}
 		payload.Citations = &citations
 	}
+	var studyItems []outputs.StudyItem
+	if isStudy {
+		if len(*req.StudyItems) > outputs.OnDeviceItemCap(string(req.Kind)) {
+			WriteBadRequest(w, r, "on-device study generation is capped at fewer items")
+			return
+		}
+		citedNs := map[int]bool{}
+		if payload.Citations != nil {
+			for _, c := range *payload.Citations {
+				citedNs[int(c.N)] = true
+			}
+		}
+		raw := make([]outputs.StudyItem, 0, len(*req.StudyItems))
+		for _, in := range *req.StudyItems {
+			item := outputs.StudyItem{
+				Type:        string(in.Type),
+				Prompt:      in.Prompt,
+				Answer:      strOrEmpty(in.Answer),
+				Explanation: strOrEmpty(in.Explanation),
+				Citations:   in.CitationNs,
+			}
+			if in.Choices != nil {
+				item.Choices = *in.Choices
+			}
+			if in.CorrectIndex != nil {
+				item.CorrectIndex = in.CorrectIndex
+			}
+			for _, n := range item.Citations {
+				if !citedNs[n] {
+					WriteBadRequest(w, r, "study item citation_ns must reference payload.citations")
+					return
+				}
+			}
+			raw = append(raw, item)
+		}
+		validated, err := outputs.ValidateStudyItems(string(req.Kind), raw, len(raw), 0)
+		if err != nil {
+			WriteBadRequest(w, r, strings.TrimPrefix(err.Error(), "outputs: "))
+			return
+		}
+		studyItems = validated
+	}
 	payloadJSON, err := json.Marshal(payload)
 	if err != nil {
 		s.internalError(w, r, "encode output payload", err)
@@ -372,10 +432,57 @@ func (s *Server) SaveClientOutput(w http.ResponseWriter, r *http.Request, id Not
 		Version:    maxVersion + 1,
 		Status:     "ready",
 		Focus:      focus,
+		ItemCount:  int32(len(studyItems)),
 	})
 	if err != nil {
 		s.internalError(w, r, "save client output", err)
 		return
+	}
+	if isStudy {
+		byN := map[int32]Citation{}
+		if payload.Citations != nil {
+			for _, c := range *payload.Citations {
+				byN[c.N] = c
+			}
+		}
+		for i, item := range studyItems {
+			itemCitations := make([]Citation, 0, len(item.Citations))
+			for _, n := range item.Citations {
+				itemCitations = append(itemCitations, byN[int32(n)])
+			}
+			choices, err := json.Marshal(item.Choices)
+			if err != nil {
+				s.internalError(w, r, "encode study choices", err)
+				return
+			}
+			if item.Choices == nil {
+				choices = []byte("[]")
+			}
+			cites, err := json.Marshal(itemCitations)
+			if err != nil {
+				s.internalError(w, r, "encode study citations", err)
+				return
+			}
+			var correct pgtype.Int4
+			if item.CorrectIndex != nil {
+				correct = pgtype.Int4{Int32: int32(*item.CorrectIndex), Valid: true}
+			}
+			if _, err := s.queries.CreateStudyItem(r.Context(), db.CreateStudyItemParams{
+				OutputID:     row.ID,
+				NotebookID:   notebookID,
+				Position:     int32(i),
+				ItemType:     item.Type,
+				Prompt:       item.Prompt,
+				Answer:       item.Answer,
+				Choices:      choices,
+				CorrectIndex: correct,
+				Explanation:  item.Explanation,
+				Citations:    cites,
+			}); err != nil {
+				s.internalError(w, r, "save client study item", err)
+				return
+			}
+		}
 	}
 	eventPayload, _ := json.Marshal(map[string]any{
 		"output_id": row.ID.String(),
