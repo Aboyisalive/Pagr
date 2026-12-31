@@ -677,7 +677,7 @@ export function WorkspacePage() {
           ) : null}
           <nav
             aria-label={t("workspace.addSources")}
-            className="mt-3 flex shrink-0 items-center gap-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
+            className="mt-3 flex min-w-0 shrink-0 items-center gap-1 pt-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
           >
             {SHOW_CAPTURE_SOON_BUTTONS
               ? (
@@ -695,10 +695,10 @@ export function WorkspacePage() {
                         soonMessage === message ? undefined : message,
                       )
                     }
-                    className="relative flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[360px]:size-12"
                   >
                     <Icon aria-hidden="true" className="size-5" />
-                    <span className="absolute -right-0.5 -top-0.5 rounded-full bg-primary px-1.5 py-px text-[9px] font-bold uppercase text-primary-foreground">
+                    <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-1.5 py-px text-[9px] font-bold uppercase text-primary-foreground">
                       {t("notebooks.comingSoon")}
                     </span>
                   </button>
@@ -719,7 +719,7 @@ export function WorkspacePage() {
                 type="button"
                 aria-label={t("voice.open")}
                 onClick={() => setVoiceOpen(true)}
-                className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[360px]:size-12"
               >
                 <Mic aria-hidden="true" className="size-5" />
               </button>
@@ -730,16 +730,16 @@ export function WorkspacePage() {
               onMouseEnter={preloadNotesPanel}
               onFocus={preloadNotesPanel}
               onClick={() => void createNoteFromSources()}
-              className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[360px]:size-12"
             >
               <NotebookPen aria-hidden="true" className="size-5" />
             </button>
             <Button
               type="button"
-              className="min-h-12 flex-1 rounded-full"
+              className="min-h-12 min-w-0 flex-1 whitespace-nowrap rounded-full px-2 text-sm min-[360px]:px-4"
               onClick={() => setAddSourceOpen(true)}
             >
-              <Plus aria-hidden="true" />
+              <Plus aria-hidden="true" className="hidden shrink-0 min-[360px]:block" />
               {t("workspace.addSources")}
             </Button>
           </nav>

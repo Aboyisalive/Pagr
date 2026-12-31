@@ -511,7 +511,7 @@ export function NotebookListPage({ user }: { user: User }) {
         </div>
       </FloatingHeader>
 
-      <main className="rise-in mx-auto w-full max-w-6xl flex-1 pb-24 pt-5 sm:pb-0 sm:pt-8">
+      <main className="rise-in mx-auto w-full max-w-6xl flex-1 pb-28 pt-5 sm:pb-0 sm:pt-8">
         <RecoveryCodesBanner />
         {/* In-flow on /app only: never on landing/sign-in. */}
         <InstallPrompt />
@@ -777,14 +777,14 @@ export function NotebookListPage({ user }: { user: User }) {
         {soonMessage ? (
           <p
             role="status"
-            className="glass-strong app-panel fixed inset-x-3 bottom-24 z-40 px-4 py-3 text-sm font-medium sm:hidden"
+            className="glass-strong app-panel fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-40 px-4 py-3 text-sm font-medium sm:hidden"
           >
             {soonMessage}
           </p>
         ) : null}
         <nav
           aria-label={t("notebooks.newNotebook")}
-          className="glass pill-nav fixed inset-x-3 bottom-3 z-40 flex items-center gap-1.5 p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:hidden"
+          className="glass pill-nav fixed inset-x-3 bottom-3 z-40 flex max-w-full items-center gap-1 p-1.5 pt-2.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:hidden"
         >
           {SHOW_CAPTURE_SOON_BUTTONS
             ? (
@@ -802,10 +802,10 @@ export function NotebookListPage({ user }: { user: User }) {
                       soonMessage === message ? undefined : message,
                     )
                   }
-                  className="relative flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[360px]:size-12"
                 >
                   <Icon aria-hidden="true" className="size-5" />
-                  <span className="absolute -right-0.5 -top-0.5 rounded-full bg-primary px-1.5 py-px text-[9px] font-bold uppercase text-primary-foreground">
+                  <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-1.5 py-px text-[9px] font-bold uppercase text-primary-foreground">
                     {t("notebooks.comingSoon")}
                   </span>
                 </button>
@@ -817,7 +817,7 @@ export function NotebookListPage({ user }: { user: User }) {
             disabled={quickNoteMutation.isPending}
             aria-busy={quickNoteMutation.isPending}
             onClick={() => quickNoteMutation.mutate()}
-            className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 min-[360px]:size-12"
           >
             {quickNoteMutation.isPending ? (
               <Loader2 aria-hidden="true" className="size-5 animate-spin" />
@@ -827,7 +827,7 @@ export function NotebookListPage({ user }: { user: User }) {
           </button>
           <Button
             type="button"
-            className="min-h-12 flex-1 rounded-full"
+            className="min-h-12 min-w-0 flex-1 whitespace-nowrap rounded-full px-2 text-sm min-[360px]:px-4"
             onClick={() => {
               setTab("all");
               setCreating(true);
@@ -841,7 +841,7 @@ export function NotebookListPage({ user }: { user: User }) {
               requestAnimationFrame(() => newTitleRef.current?.focus());
             }}
           >
-            <Plus aria-hidden="true" />
+            <Plus aria-hidden="true" className="hidden shrink-0 min-[360px]:block" />
             {t("notebooks.newNotebook")}
           </Button>
         </nav>
