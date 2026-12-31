@@ -225,4 +225,23 @@ describe("notebook list (F2)", () => {
       screen.getByText("Nothing shared with you yet"),
     ).toBeInTheDocument();
   });
+
+  it("opens settings and account menus from the clean header", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ items: [notebook] })));
+    const actor = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText("Biology")).toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("menu", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Connect a model" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Theme/ })).toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.getByRole("menu", { name: "Account" })).toBeInTheDocument();
+    expect(screen.getByText("ada@example.com")).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Profile" })).toBeInTheDocument();
+    expect(screen.getByText("Premium soon")).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+  });
 });

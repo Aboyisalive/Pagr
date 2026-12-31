@@ -391,6 +391,18 @@ export const en = {
     offline: "You're offline",
     offlineBody:
       "PaGR needs the server to load and save. Reconnect to keep going.",
+    settings: "Settings",
+    account: "Account",
+    theme: "Theme",
+    themeDarkValue: "Dark",
+    themeLightValue: "Light",
+    accountData: "Your account data",
+    privacy: "Privacy",
+    terms: "Terms",
+    profile: "Profile",
+    plan: "Plan",
+    planFree: "Free",
+    premiumSoon: "Premium soon",
   },
   workspace: {
     sources: "Sources",

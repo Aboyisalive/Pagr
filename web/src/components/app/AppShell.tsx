@@ -21,11 +21,14 @@ export function AppShell({
   children,
   wide = false,
   fill = false,
+  hideHeader = false,
 }: {
   children: ReactNode;
   wide?: boolean;
   /** Lock to viewport height (workspace: panels scroll internally). */
   fill?: boolean;
+  /** Page renders its own header (notebooks home). */
+  hideHeader?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -63,6 +66,7 @@ export function AppShell({
           wide ? "max-w-[1600px]" : "max-w-5xl",
         )}
       >
+        {hideHeader ? null : (
         <header className="glass pill-nav sticky top-3 z-30 flex items-center gap-1 px-3 py-1.5 sm:gap-2 sm:px-4">
           <Link
             to="/app"
@@ -110,6 +114,7 @@ export function AppShell({
             </Button>
           </nav>
         </header>
+        )}
 
         {!online ? (
           <p
