@@ -38,6 +38,7 @@ import {
 import { AppShell } from "@/components/app/AppShell";
 import { FloatingHeader } from "@/components/app/FloatingHeader";
 import { Button } from "@/components/ui/button";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountSettings } from "@/features/account/AccountSettings";
@@ -486,9 +487,6 @@ function ApiKeyForm({
     });
   }
 
-  const selectClass =
-    "min-h-11 w-full rounded-xl border border-input bg-transparent px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
   return (
     <form onSubmit={submit} autoComplete="off" className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -496,22 +494,19 @@ function ApiKeyForm({
           <Label htmlFor={`${ids}-provider`}>
             {t("connect2.providerDropdownLabel")}
           </Label>
-          <select
+          <DropdownSelect
             id={`${ids}-provider`}
+            label={t("connect2.providerDropdownLabel")}
             value={provider}
-            onChange={(e) =>
-              onProviderChange(e.target.value as ProviderPresetId)
-            }
-            className={selectClass}
-          >
-            {providerPresets.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.id === "custom"
+            onChange={(value) => onProviderChange(value as ProviderPresetId)}
+            options={providerPresets.map((option) => ({
+              value: option.id,
+              label:
+                option.id === "custom"
                   ? t("connect2.providerCustomOption")
-                  : option.label}
-              </option>
-            ))}
-          </select>
+                  : option.label,
+            }))}
+          />
         </div>
         <div className="space-y-2">
           <Label htmlFor={`${ids}-key`}>
@@ -574,22 +569,26 @@ function ApiKeyForm({
             <Label htmlFor={`${ids}-adapter`}>
               {t("connect2.providerLabel")}
             </Label>
-            <select
+            <DropdownSelect
               id={`${ids}-adapter`}
+              label={t("connect2.providerLabel")}
               value={adapter}
-              onChange={(e) => setAdapter(e.target.value as ConnectionAdapter)}
-              className={selectClass}
-            >
-              <option value="openai_chat">
-                {t("connect2.providerOpenAiChat")}
-              </option>
-              <option value="openai_responses">
-                {t("connect2.providerOpenAiResponses")}
-              </option>
-              <option value="anthropic">
-                {t("connect2.providerAnthropic")}
-              </option>
-            </select>
+              onChange={(value) => setAdapter(value as ConnectionAdapter)}
+              options={[
+                {
+                  value: "openai_chat",
+                  label: t("connect2.providerOpenAiChat"),
+                },
+                {
+                  value: "openai_responses",
+                  label: t("connect2.providerOpenAiResponses"),
+                },
+                {
+                  value: "anthropic",
+                  label: t("connect2.providerAnthropic"),
+                },
+              ]}
+            />
           </div>
           <div className="space-y-2">
             <Label htmlFor={`${ids}-label`}>{t("connect2.labelLabel")}</Label>
@@ -1261,30 +1260,30 @@ export function ConnectPage({ user }: { user: User }) {
                       <Label htmlFor="connect-model-dropdown">
                         {t("connect2.modelDropdownLabel")}
                       </Label>
-                      <select
+                      <DropdownSelect
                         id="connect-model-dropdown"
+                        label={t("connect2.modelDropdownLabel")}
                         value={
                           visibleModels.some((m) => m.id === pickedModel)
                             ? pickedModel
                             : (visibleModels[0]?.id ?? "")
                         }
-                        onChange={(e) => setPickedModel(e.target.value)}
-                        className="min-h-11 w-full rounded-xl border border-input bg-transparent px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {visibleModels.map((model) => (
-                          <option key={model.id} value={model.id}>
-                            {model.name}
-                            {model.free ? ` · ${t("connect.free")}` : ""}
-                            {model.context_length > 0
+                        onChange={setPickedModel}
+                        options={visibleModels.map((model) => ({
+                          value: model.id,
+                          label: `${model.name}${
+                            model.free ? ` · ${t("connect.free")}` : ""
+                          }${
+                            model.context_length > 0
                               ? ` · ${t("connect.context", {
                                   count: Math.round(
                                     model.context_length / 1000,
                                   ),
                                 })}`
-                              : ""}
-                          </option>
-                        ))}
-                      </select>
+                              : ""
+                          }`,
+                        }))}
+                      />
                     </div>
                     <Button
                       type="button"

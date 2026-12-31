@@ -47,7 +47,10 @@ describe("notebook settings (Phase 11)", () => {
     const box = screen.getByLabelText("Notebook instructions");
     expect(box).toHaveAttribute("maxLength", "2000");
     await actor.type(box, "Explain like a tutor.");
-    await actor.selectOptions(screen.getByLabelText("Output language"), "fr");
+    await actor.click(
+      screen.getByRole("button", { name: /^Output language:/ }),
+    );
+    await actor.click(screen.getByRole("option", { name: "French" }));
     await actor.click(screen.getByRole("button", { name: "Save settings" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     expect(JSON.parse(bodies[0] ?? "{}")).toMatchObject({

@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Label } from "@/components/ui/label";
 import {
   notebookQueryKey,
@@ -87,21 +88,19 @@ export function NotebookSettingsPanel({ notebook }: { notebook: Notebook }) {
         <p className="text-sm text-muted-foreground">
           {t("workspace.notebookLanguageBody")}
         </p>
-        <select
+        <DropdownSelect
           id={`${ids}-language`}
+          label={t("workspace.notebookLanguage")}
           value={language}
-          onChange={(e) => {
-            setLanguage(e.target.value as LanguageCode);
+          onChange={(value) => {
+            setLanguage(value as LanguageCode);
             setSaved(false);
           }}
-          className="min-h-11 w-full rounded-xl border border-input bg-transparent px-3 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {LANGUAGES.map((lang) => (
-            <option key={lang.code} value={lang.code}>
-              {lang.name}
-            </option>
-          ))}
-        </select>
+          options={LANGUAGES.map((lang) => ({
+            value: lang.code,
+            label: lang.name,
+          }))}
+        />
       </div>
       {save.isError ? (
         <p role="alert" className="text-sm text-destructive-text">

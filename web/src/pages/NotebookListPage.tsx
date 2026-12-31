@@ -35,6 +35,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { AppShell } from "@/components/app/AppShell";
 import { FloatingHeader } from "@/components/app/FloatingHeader";
 import { Button } from "@/components/ui/button";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DEFAULT_LIST_LIMIT, type User } from "@/lib/api/client";
@@ -584,15 +585,18 @@ export function NotebookListPage({ user }: { user: User }) {
               <label className="sr-only" htmlFor={`${ids}-sort`}>
                 {t("notebooks.sortLabel")}
               </label>
-              <select
+              <DropdownSelect
                 id={`${ids}-sort`}
+                label={t("notebooks.sortLabel")}
                 value={sort}
-                onChange={(e) => setSort(e.target.value as SortMode)}
-                className="min-h-11 min-w-0 rounded-full border border-input bg-background px-3 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="recent">{t("notebooks.sortRecent")}</option>
-                <option value="title">{t("notebooks.sortTitle")}</option>
-              </select>
+                onChange={(value) => setSort(value as SortMode)}
+                align="right"
+                className="min-w-44 rounded-full bg-background"
+                options={[
+                  { value: "recent", label: t("notebooks.sortRecent") },
+                  { value: "title", label: t("notebooks.sortTitle") },
+                ]}
+              />
             </div>
 
             {creating ? (

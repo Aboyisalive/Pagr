@@ -158,10 +158,10 @@ describe("connect a model (F3)", () => {
     expect(
       screen.getByRole("button", { name: /Bring your own AI/ }),
     ).toHaveAttribute("aria-pressed", "true");
-    await actor.selectOptions(
-      await screen.findByLabelText("Provider"),
-      "openrouter",
+    await actor.click(
+      await screen.findByRole("button", { name: /^Provider:/ }),
     );
+    await actor.click(screen.getByRole("option", { name: "OpenRouter" }));
     await actor.type(
       screen.getByLabelText("OpenRouter API key"),
       "sk-or-test-key",
@@ -180,8 +180,10 @@ describe("connect a model (F3)", () => {
     // returned to the submit button behind the dialog.
     expect(submit).not.toHaveFocus();
 
-    const modelDropdown = await screen.findByLabelText("Model");
-    expect(modelDropdown).toHaveValue("free/model:free");
+    const modelDropdown = await screen.findByRole("button", {
+      name: /^Model:/,
+    });
+    expect(modelDropdown).toHaveTextContent(/Free/);
     await actor.click(screen.getByRole("button", { name: "Use this model" }));
     // First connection: straight to notebooks, no banner stop.
     expect(await screen.findByText("Notebooks home")).toBeInTheDocument();
@@ -251,8 +253,10 @@ describe("launch paths (F8)", () => {
     const actor = userEvent.setup();
 
     // Provider dropdown lists the supported providers + custom.
-    const provider = await screen.findByLabelText("Provider");
-    expect(provider).toHaveValue("nvidia");
+    const provider = await screen.findByRole("button", {
+      name: "Provider: NVIDIA",
+    });
+    await actor.click(provider);
     for (const name of [
       "NVIDIA",
       "Google",
@@ -368,7 +372,10 @@ describe("launch paths (F8)", () => {
       );
     });
     const actor = userEvent.setup();
-    await actor.selectOptions(await screen.findByLabelText("Provider"), "meta");
+    await actor.click(
+      await screen.findByRole("button", { name: /^Provider:/ }),
+    );
+    await actor.click(screen.getByRole("option", { name: "Meta" }));
     expect(screen.getByText("Preview")).toBeInTheDocument();
     await actor.type(screen.getByLabelText("Meta API key"), "meta-key-1");
     await actor.click(screen.getByRole("button", { name: "Test and connect" }));
@@ -376,7 +383,9 @@ describe("launch paths (F8)", () => {
       await screen.findByRole("dialog", { name: /Before you connect Meta/ }),
     ).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByLabelText("Model")).toHaveValue("muse-spark-1.1");
+    expect(
+      await screen.findByRole("button", { name: /^Model:/ }),
+    ).toHaveTextContent("Muse Spark");
     expect(bodies[0]).toMatchObject({
       kind: "meta",
       provider: "meta",
@@ -581,10 +590,10 @@ describe("launch paths (F8)", () => {
         );
       });
       const actor = userEvent.setup();
-      await actor.selectOptions(
-        await screen.findByLabelText("Provider"),
-        provider,
+      await actor.click(
+        await screen.findByRole("button", { name: /^Provider:/ }),
       );
+      await actor.click(screen.getByRole("option", { name: label }));
       await actor.type(screen.getByLabelText(`${label} API key`), key);
       await actor.click(
         screen.getByRole("button", { name: "Test and connect" }),
@@ -598,7 +607,9 @@ describe("launch paths (F8)", () => {
         screen.getByText(new RegExp(`sent to ${label}`)),
       ).toBeInTheDocument();
       await actor.click(screen.getByRole("button", { name: "Continue" }));
-      expect(await screen.findByLabelText("Model")).toHaveValue(model);
+      expect(
+        await screen.findByRole("button", { name: /^Model:/ }),
+      ).toHaveTextContent(model);
       await actor.click(screen.getByRole("button", { name: "Use this model" }));
       expect(await screen.findByText("Notebooks home")).toBeInTheDocument();
       expect(bodies[0]).toMatchObject({
@@ -660,7 +671,9 @@ describe("launch paths (F8)", () => {
     );
     await actor.click(screen.getByRole("button", { name: "Test and connect" }));
     await actor.click(await screen.findByRole("button", { name: "Continue" }));
-    expect(await screen.findByLabelText("Model")).toHaveValue("nv-model");
+    expect(
+      await screen.findByRole("button", { name: /^Model:/ }),
+    ).toHaveTextContent("nv-model");
     await actor.click(screen.getByRole("button", { name: "Use this model" }));
     expect(await screen.findByText(/nv-model is ready/)).toBeInTheDocument();
     expect(screen.queryByText("Notebooks home")).not.toBeInTheDocument();
