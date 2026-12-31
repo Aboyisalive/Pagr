@@ -4,6 +4,7 @@ package config
 
 import (
 	"encoding/base64"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -128,6 +129,42 @@ func TestLoadOverrides(t *testing.T) {
 	assert.NotContains(t, summary, validMasterKey())
 	assert.Contains(t, summary, "master_key=set")
 	assert.Contains(t, summary, "database_url=postgres://u:redacted@db:5432/pagr?sslmode=require")
+}
+
+func TestLoadTrustedProxies(t *testing.T) {
+	// Unset and explicitly empty both trust nobody.
+	for _, env := range []map[string]string{nil, {"PAGR_TRUSTED_PROXIES": ""}} {
+		cfg, err := LoadFrom(lookupEnv(env))
+		require.NoError(t, err)
+		assert.Empty(t, cfg.TrustedProxies)
+		assert.Contains(t, cfg.String(), "trusted_proxies=unset")
+	}
+
+	// CIDRs, a bare IPv4 (/32), a bare IPv6 (/128) and an IPv6 CIDR.
+	cfg, err := LoadFrom(lookupEnv(map[string]string{
+		"PAGR_TRUSTED_PROXIES": "10.0.0.0/8, 192.168.1.1, 2001:db8::1, fc00::/7",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/8"),
+		netip.MustParsePrefix("192.168.1.1/32"),
+		netip.MustParsePrefix("2001:db8::1/128"),
+		netip.MustParsePrefix("fc00::/7"),
+	}, cfg.TrustedProxies)
+	assert.Contains(t, cfg.String(), "trusted_proxies=10.0.0.0/8,192.168.1.1/32,2001:db8::1/128,fc00::/7")
+
+	// Invalid entries fail fast and name the bad entry.
+	for _, raw := range []string{"10.0.0.0/8,bogus", "10.0.0.0/33", "999.1.1.1"} {
+		_, err := LoadFrom(lookupEnv(map[string]string{"PAGR_TRUSTED_PROXIES": raw}))
+		require.Error(t, err, "value %q", raw)
+		assert.Contains(t, err.Error(), "PAGR_TRUSTED_PROXIES")
+	}
+	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_TRUSTED_PROXIES": "10.0.0.0/8,bogus"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"bogus"`, "error should name the bad entry: %v", err)
+	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_TRUSTED_PROXIES": "10.0.0.0/33"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"10.0.0.0/33"`, "error should name the bad entry: %v", err)
 }
 
 func TestLoadInvalid(t *testing.T) {

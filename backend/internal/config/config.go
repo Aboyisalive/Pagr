@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -95,6 +96,11 @@ type Config struct {
 	Argon2Iterations  uint32
 	Argon2Parallelism uint32
 	SessionTTL        time.Duration
+	// TrustedProxies (PAGR_TRUSTED_PROXIES) lists CIDRs (or bare IPs,
+	// treated as /32 or /128) whose X-Forwarded-For header the server
+	// trusts when keying rate limits by client IP. Empty/unset trusts
+	// nobody: the peer IP (RemoteAddr) is always the client.
+	TrustedProxies []netip.Prefix
 }
 
 // IsDev reports whether the environment is dev.
@@ -135,13 +141,13 @@ func (c *Config) CORSOrigin() string {
 // database password are never included.
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s blob_driver=%s blob_path=%s s3_bucket=%s max_pdf_mb=%d openrouter_callback_url=%s chatgpt_siwc_enabled=%t chatgpt_callback_url=%s chatgpt_host_id=%s meta_base_url=%s retrieval_min_score=%g web_cross_reference=%t log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s",
+		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s blob_driver=%s blob_path=%s s3_bucket=%s max_pdf_mb=%d openrouter_callback_url=%s chatgpt_siwc_enabled=%t chatgpt_callback_url=%s chatgpt_host_id=%s meta_base_url=%s retrieval_min_score=%g web_cross_reference=%t log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s trusted_proxies=%s",
 		c.Env, c.HTTPAddr, c.BaseURL, redactURL(c.DatabaseURL), keyStatus(c.MasterKey),
 		c.SessionCookieName, c.SidecarURL, secretStatus(c.SidecarSecret),
 		c.BlobDriver, c.BlobPath, c.S3Bucket, c.MaxPDFMB, c.OpenRouterCallbackURL,
 		c.ChatGPTSIWCEnabled, c.ChatGPTCallbackURL, secretStatus(c.ChatGPTHostID), c.MetaBaseURL,
 		c.RetrievalMinScore, c.WebCrossReference, c.LogLevel, c.Argon2MemoryKiB, c.Argon2Iterations,
-		c.Argon2Parallelism, c.SessionTTL,
+		c.Argon2Parallelism, c.SessionTTL, trustedProxiesStatus(c.TrustedProxies),
 	)
 }
 
@@ -157,6 +163,56 @@ func secretStatus(secret string) string {
 		return "unset"
 	}
 	return "set"
+}
+
+func trustedProxiesStatus(prefixes []netip.Prefix) string {
+	if len(prefixes) == 0 {
+		return "unset"
+	}
+	parts := make([]string, len(prefixes))
+	for i, p := range prefixes {
+		parts[i] = p.String()
+	}
+	return strings.Join(parts, ",")
+}
+
+// parseTrustedProxies parses PAGR_TRUSTED_PROXIES: a comma-separated
+// list of CIDRs or bare IPs (bare IPs become /32 or /128). An empty
+// value trusts nobody (nil). Any invalid entry is an error naming the
+// entry, so a typo fails fast instead of silently mistrusting (or
+// trusting) the wrong peers.
+func parseTrustedProxies(raw string) ([]netip.Prefix, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var prefixes []netip.Prefix
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			return nil, fmt.Errorf("PAGR_TRUSTED_PROXIES: invalid entry %q: empty entry", entry)
+		}
+		if strings.Contains(entry, "/") {
+			prefix, err := netip.ParsePrefix(entry)
+			if err != nil {
+				return nil, fmt.Errorf("PAGR_TRUSTED_PROXIES: invalid entry %q: %w", entry, err)
+			}
+			if prefix.Addr().Zone() != "" {
+				return nil, fmt.Errorf("PAGR_TRUSTED_PROXIES: invalid entry %q: zones are not supported", entry)
+			}
+			prefixes = append(prefixes, prefix.Masked())
+			continue
+		}
+		addr, err := netip.ParseAddr(entry)
+		if err != nil {
+			return nil, fmt.Errorf("PAGR_TRUSTED_PROXIES: invalid entry %q: %w", entry, err)
+		}
+		if addr.Zone() != "" {
+			return nil, fmt.Errorf("PAGR_TRUSTED_PROXIES: invalid entry %q: zones are not supported", entry)
+		}
+		addr = addr.Unmap()
+		prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return prefixes, nil
 }
 
 func redactURL(raw string) string {
@@ -288,6 +344,12 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 		return nil, fmt.Errorf("PAGR_SESSION_TTL: %q is not a duration (e.g. 720h): %w", rawTTL, err)
 	}
 	cfg.SessionTTL = ttl
+
+	trustedProxies, err := parseTrustedProxies(getRaw("PAGR_TRUSTED_PROXIES"))
+	if err != nil {
+		return nil, err
+	}
+	cfg.TrustedProxies = trustedProxies
 
 	if err := cfg.validate(databaseURLSet); err != nil {
 		return nil, err
