@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Dev image for the Vite frontend. package-lock.json is committed, so
 # this uses `npm ci` for a reproducible install.
-FROM node:22-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 COPY package.json package-lock.json ./
