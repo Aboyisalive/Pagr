@@ -142,6 +142,15 @@ describe("connect a model (F3)", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Account" })).toBeInTheDocument();
     expect(document.querySelector(".pill-nav")).toBeNull();
+    await actor.click(screen.getByRole("button", { name: "Settings" }));
+    expect(
+      screen.queryByRole("menuitem", { name: "Connect a model" }),
+    ).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("menuitem", { name: /Theme/ }));
+    expect(
+      screen.getByRole("menuitemradio", { name: /Follow device/ }),
+    ).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Settings" }));
     // First choice is bring-your-own, then API key, then provider.
     expect(
       screen.getByRole("button", { name: /On this device/ }),

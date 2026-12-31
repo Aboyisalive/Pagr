@@ -5,6 +5,7 @@ import {
   Loader2,
   LogOut,
   Check,
+  ChevronRight,
   Monitor,
   Moon,
   PlugZap,
@@ -14,9 +15,9 @@ import {
   Sun,
   UserRound,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { meQueryKey, signOut } from "@/lib/api/auth";
 import type { User } from "@/lib/api/client";
@@ -39,14 +40,19 @@ export function FloatingHeader({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const onConnectPage = pathname === "/app/connect";
   const queryClient = useQueryClient();
   const [openMenu, setOpenMenu] = useState<
     "settings" | "account" | undefined
   >();
+  const [themeOpen, setThemeOpen] = useState(false);
+  const themeHoverOpened = useRef(false);
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
 
   useEffect(() => {
+    if (openMenu !== "settings") setThemeOpen(false);
     if (!openMenu) return;
     const onPointer = (e: PointerEvent) => {
       if (!(e.target as HTMLElement).closest("[data-header-menu]")) {
@@ -133,46 +139,116 @@ export function FloatingHeader({
               aria-label={t("shell2.settings")}
               className={panelClass}
             >
-              <Link
-                to="/app/connect"
-                role="menuitem"
-                onClick={() => setOpenMenu(undefined)}
-                className={menuItemClass}
-              >
-                <PlugZap
-                  aria-hidden="true"
-                  className="size-5 shrink-0 text-muted-foreground"
-                />
-                {t("shell2.connectModel")}
-              </Link>
-              <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {t("shell2.theme")}
-              </p>
-              {(
-                [
-                  ["dark", Moon, t("shell2.themeDarkValue")],
-                  ["light", Sun, t("shell2.themeLightValue")],
-                  ["system", Monitor, t("shell2.themeSystemValue")],
-                ] as const
-              ).map(([value, Icon, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={theme === value}
-                  onClick={() => setTheme(value)}
+              {onConnectPage ? null : (
+                <Link
+                  to="/app/connect"
+                  role="menuitem"
+                  onClick={() => setOpenMenu(undefined)}
                   className={menuItemClass}
                 >
-                  <Icon
+                  <PlugZap
                     aria-hidden="true"
                     className="size-5 shrink-0 text-muted-foreground"
                   />
-                  <span className="flex-1">{label}</span>
-                  {theme === value ? (
-                    <Check aria-hidden="true" className="size-4 shrink-0" />
-                  ) : null}
+                  {t("shell2.connectModel")}
+                </Link>
+              )}
+              <div
+                className="relative"
+                onMouseEnter={() => {
+                  if (!themeOpen) themeHoverOpened.current = true;
+                  setThemeOpen(true);
+                }}
+                onMouseLeave={() => {
+                  themeHoverOpened.current = false;
+                  setThemeOpen(false);
+                }}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  aria-expanded={themeOpen}
+                  onClick={() => {
+                    // Hover already opened it: first click pins it
+                    // instead of toggling it shut under the pointer.
+                    if (themeOpen && themeHoverOpened.current) {
+                      themeHoverOpened.current = false;
+                      return;
+                    }
+                    setThemeOpen((open) => !open);
+                  }}
+                  className={menuItemClass}
+                >
+                  {theme === "light" ? (
+                    <Sun
+                      aria-hidden="true"
+                      className="size-5 shrink-0 text-muted-foreground"
+                    />
+                  ) : theme === "system" ? (
+                    <Monitor
+                      aria-hidden="true"
+                      className="size-5 shrink-0 text-muted-foreground"
+                    />
+                  ) : (
+                    <Moon
+                      aria-hidden="true"
+                      className="size-5 shrink-0 text-muted-foreground"
+                    />
+                  )}
+                  <span className="flex-1">{t("shell2.theme")}</span>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {theme === "light"
+                      ? t("shell2.themeLightValue")
+                      : theme === "system"
+                        ? t("shell2.themeSystemValue")
+                        : t("shell2.themeDarkValue")}
+                  </span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={cn(
+                      "size-4 shrink-0 text-muted-foreground transition-transform",
+                      themeOpen && "rotate-90 sm:rotate-0",
+                    )}
+                  />
                 </button>
-              ))}
+                {themeOpen ? (
+                  <div
+                    role="menu"
+                    aria-label={t("shell2.theme")}
+                    className="z-50 mt-1 ml-3 rounded-xl border border-border bg-background p-1.5 shadow-xl sm:absolute sm:right-[calc(100%+0.25rem)] sm:top-0 sm:mt-0 sm:ml-0 sm:w-60 sm:after:absolute sm:after:left-full sm:after:top-0 sm:after:h-full sm:after:w-2 sm:after:content-['']"
+                  >
+                    {(
+                      [
+                        ["dark", Moon, t("shell2.themeDarkValue")],
+                        ["light", Sun, t("shell2.themeLightValue")],
+                        ["system", Monitor, t("shell2.themeSystemValue")],
+                      ] as const
+                    ).map(([value, Icon, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={theme === value}
+                        onClick={() => setTheme(value)}
+                        className={menuItemClass}
+                      >
+                        <Icon
+                          aria-hidden="true"
+                          className="size-5 shrink-0 text-muted-foreground"
+                        />
+                        <span className="flex-1">{label}</span>
+                        {theme === value ? (
+                          <Check
+                            aria-hidden="true"
+                            className="size-4 shrink-0"
+                          />
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
               <div
                 className="mx-3 my-1.5 border-t border-border"
                 aria-hidden="true"

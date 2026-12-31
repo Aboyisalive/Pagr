@@ -254,7 +254,10 @@ describe("notebook list (F2)", () => {
     expect(
       screen.getByRole("menuitem", { name: "Connect a model" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Theme")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitemradio", { name: /Dark/ }),
+    ).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("menuitem", { name: /Theme/ }));
     expect(
       screen.getByRole("menuitemradio", { name: /Dark/ }),
     ).toBeInTheDocument();
