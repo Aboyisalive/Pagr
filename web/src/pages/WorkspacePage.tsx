@@ -45,6 +45,7 @@ import {
 import { DEFAULT_LIST_LIMIT } from "@/lib/api/client";
 import type { Highlight } from "@/lib/api/highlights";
 import { listSources, sourcesQueryKey } from "@/lib/api/sources";
+import { appConfigQueryKey, fetchAppConfig } from "@/lib/api/config";
 import { SHOW_CAPTURE_SOON_BUTTONS } from "@/lib/featureFlags";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
@@ -59,6 +60,14 @@ const loadNotesPanel = () =>
     default: m.NotesPanel,
   }));
 const NotesPanel = lazy(loadNotesPanel);
+
+// Voice capture (Phase 1C) is flag-gated and lazy: flag-off users
+// download none of the recorder/Whisper code.
+const VoiceCaptureModal = lazy(() =>
+  import("@/features/voice/VoiceCaptureModal").then((m) => ({
+    default: m.VoiceCaptureModal,
+  })),
+);
 
 function preloadNotesPanel() {
   // Fire-and-forget warm-up. A failed preload is swallowed here; the
@@ -104,6 +113,7 @@ export function WorkspacePage() {
     initialTab === "notes" ? "notes" : "studio",
   );
   const [addSourceOpen, setAddSourceOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [soonMessage, setSoonMessage] = useState<string | undefined>();
   const [collapsed, setCollapsed] = useState(initialPanels);
 
@@ -162,6 +172,43 @@ export function WorkspacePage() {
     queryKey: connectionsQueryKey,
     queryFn: () => listConnections(),
   });
+  const appConfig = useQuery({
+    queryKey: appConfigQueryKey,
+    queryFn: fetchAppConfig,
+  });
+  const voiceEnabled = appConfig.data?.voice_capture === true;
+
+  // Offline voice queue: flush on mount and on reconnect (Phase 1C).
+  // Dynamic import keeps the queue code in the lazy voice chunk.
+  useEffect(() => {
+    if (!voiceEnabled || !id) return;
+    let cancelled = false;
+    const flush = () => {
+      void import("@/features/voice/queue")
+        .then(async (queue) => {
+          const result = await queue.flushQueue(
+            queue.indexedDbQueueStore,
+            undefined,
+            id,
+          );
+          if (!cancelled && result.uploaded > 0) {
+            await queryClient.invalidateQueries({
+              queryKey: notesQueryKey(id),
+            });
+            await queryClient.invalidateQueries({
+              queryKey: sourcesQueryKey(id),
+            });
+          }
+        })
+        .catch(() => undefined);
+    };
+    flush();
+    window.addEventListener("online", flush);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("online", flush);
+    };
+  }, [voiceEnabled, id, queryClient]);
 
   const usable = usableConnection(connections.data, {
     connectionId: notebookChoice?.connectionId ?? selectedConnectionId,
@@ -283,9 +330,20 @@ export function WorkspacePage() {
             <ArrowLeft aria-hidden="true" />
           </Link>
         </Button>
-        <h1 className="min-w-0 truncate text-lg font-bold tracking-tight sm:text-xl">
+        <h1 className="min-w-0 flex-1 truncate text-lg font-bold tracking-tight sm:text-xl">
           {notebook.data?.title ?? t("shell.loading")}
         </h1>
+        {voiceEnabled ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="hidden shrink-0 rounded-full lg:inline-flex"
+            onClick={() => setVoiceOpen(true)}
+          >
+            <Mic aria-hidden="true" />
+            {t("voice.open")}
+          </Button>
+        ) : null}
       </div>
 
       <div
@@ -594,6 +652,16 @@ export function WorkspacePage() {
                   </button>
                 ))
               : null}
+            {voiceEnabled ? (
+              <button
+                type="button"
+                aria-label={t("voice.open")}
+                onClick={() => setVoiceOpen(true)}
+                className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Mic aria-hidden="true" className="size-5" />
+              </button>
+            ) : null}
             <button
               type="button"
               aria-label={t("workspace.createNote")}
@@ -615,6 +683,15 @@ export function WorkspacePage() {
           </nav>
         </>
       )}
+
+      {voiceOpen ? (
+        <Suspense fallback={null}>
+          <VoiceCaptureModal
+            notebookId={id}
+            onClose={() => setVoiceOpen(false)}
+          />
+        </Suspense>
+      ) : null}
 
       {addSourceOpen ? (
         <AddSourceModal

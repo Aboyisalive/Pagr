@@ -70,6 +70,12 @@ export default defineConfig({
           "**/transformers*.js",
           "**/worker-*.js",
           "**/wasmWorker-*.js",
+          // Voice capture (Phase 1C): flag-gated and lazy; the
+          // modal, its queue and the Whisper worker load only when
+          // the mic is opened on a voice-enabled deployment.
+          "**/VoiceCaptureModal-*.js",
+          "**/whisperWorker-*.js",
+          "**/queue-*.js",
           "**/ort-wasm-*.mjs",
           "**/*.wasm",
         ],
