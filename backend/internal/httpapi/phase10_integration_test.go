@@ -175,11 +175,13 @@ func TestIntegrationPhase10(t *testing.T) {
 			fmt.Sprintf(`{"email":%q,"password":"not-a-real-password-test-fixture"}`, email))
 		require.Equal(t, http.StatusCreated, code, string(body))
 		var u struct {
-			ID string `json:"id"`
+			User struct {
+				ID string `json:"id"`
+			} `json:"user"`
 		}
 		require.NoError(t, json.Unmarshal(body, &u))
 		id := pgtype.UUID{Valid: true}
-		require.NoError(t, id.Scan(u.ID))
+		require.NoError(t, id.Scan(u.User.ID))
 		return id
 	}
 	aliceID := signup(alice, "alice10@example.com")

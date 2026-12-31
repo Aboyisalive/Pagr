@@ -76,10 +76,12 @@ func TestIntegrationPhase9Highlighting(t *testing.T) {
 			fmt.Sprintf(`{"email":%q,"password":"not-a-real-password-test-fixture"}`, email))
 		require.Equal(t, http.StatusCreated, code, string(body))
 		var u struct {
-			ID string `json:"id"`
+			User struct {
+				ID string `json:"id"`
+			} `json:"user"`
 		}
 		require.NoError(t, json.Unmarshal(body, &u))
-		return u.ID
+		return u.User.ID
 	}
 	aliceID := signup(alice, "alice9@example.com")
 	bobID := signup(bob, "bob9@example.com")

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download, Loader2, Trash2, X } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download, KeyRound, Loader2, Trash2, X } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
@@ -12,12 +12,17 @@ import { Label } from "@/components/ui/label";
 import {
   deleteAccount,
   exportAccountData,
+  fetchRecoveryCodeStatus,
+  generateRecoveryCodes,
+  recoveryCodeStatusQueryKey,
   type AccountExport,
 } from "@/lib/api/auth";
+import { RecoveryCodesPanel } from "@/features/auth/RecoveryCodesPanel";
 import { ApiProblemError } from "@/lib/api/client";
 import { useModalDialog } from "@/lib/useModalDialog";
 
 type DeleteErrorKind = "required" | "wrong" | "failed" | undefined;
+type RecoveryErrorKind = "required" | "wrong" | "failed" | undefined;
 
 /** Download the export JSON as pagr-export.json in the browser. */
 function downloadExport(data: AccountExport) {
@@ -35,7 +40,8 @@ function downloadExport(data: AccountExport) {
 }
 
 /**
- * Account data settings (Phase 12): export and deletion, hosted on
+ * Account data settings (Phase 12; recovery codes Stage 0.4): export
+ * and deletion, hosted on
  * the Connect page beside the other account-level setting
  * (auto-summarize). Deletion asks for the current password plus an
  * explicit confirmation checkbox before anything is sent; a wrong
@@ -58,6 +64,10 @@ export function AccountSettings() {
   const [deleteError, setDeleteError] = useState<DeleteErrorKind>(undefined);
   const [exportDone, setExportDone] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
+  const [recoveryPassword, setRecoveryPassword] = useState("");
+  const [recoveryError, setRecoveryError] =
+    useState<RecoveryErrorKind>(undefined);
+  const [generatedCodes, setGeneratedCodes] = useState<string[] | null>(null);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -74,6 +84,8 @@ export function AccountSettings() {
   const passwordId = `${ids}-password`;
   const confirmId = `${ids}-confirm`;
   const errorId = `${ids}-error`;
+  const recoveryPasswordId = `${ids}-recovery-password`;
+  const recoveryErrorId = `${ids}-recovery-error`;
 
   const exportMutation = useMutation({
     mutationFn: exportAccountData,
@@ -88,6 +100,58 @@ export function AccountSettings() {
     },
     onError: () => setExportFailed(true),
   });
+
+  // Stage 0.4: remaining unused recovery codes. A status failure is
+  // shown in the section only; it must never block export/delete.
+  const recoveryStatus = useQuery({
+    queryKey: recoveryCodeStatusQueryKey,
+    queryFn: fetchRecoveryCodeStatus,
+    retry: false,
+  });
+  const remaining =
+    typeof recoveryStatus.data?.remaining === "number"
+      ? recoveryStatus.data.remaining
+      : undefined;
+
+  const generateMutation = useMutation({
+    mutationFn: (currentPassword: string) =>
+      generateRecoveryCodes(currentPassword),
+    onSuccess: ({ recoveryCodes }) => {
+      setGeneratedCodes(recoveryCodes);
+      setRecoveryPassword("");
+      setRecoveryError(undefined);
+      void queryClient.invalidateQueries({
+        queryKey: recoveryCodeStatusQueryKey,
+      });
+    },
+    onError: (error) => {
+      setRecoveryError(
+        error instanceof ApiProblemError && error.status === 401
+          ? "wrong"
+          : "failed",
+      );
+    },
+  });
+
+  function onGenerate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (generateMutation.isPending) return;
+    if (!recoveryPassword) {
+      setRecoveryError("required");
+      return;
+    }
+    setRecoveryError(undefined);
+    generateMutation.mutate(recoveryPassword);
+  }
+
+  const recoveryErrorText =
+    recoveryError === "required"
+      ? t("account.recoveryPasswordRequired")
+      : recoveryError === "wrong"
+        ? t("account.recoveryWrongPassword")
+        : recoveryError === "failed"
+          ? t("account.recoveryGenerateFailed")
+          : undefined;
 
   const deleteMutation = useMutation({
     mutationFn: (currentPassword: string) => deleteAccount(currentPassword),
@@ -153,6 +217,91 @@ export function AccountSettings() {
       <h2 className="font-semibold">{t("account.title")}</h2>
 
       <div className="mt-5">
+        <h3 className="text-sm font-semibold">{t("account.recoveryTitle")}</h3>
+        <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">
+          {t("account.recoveryBody")}
+        </p>
+        {recoveryStatus.isPending ? (
+          <p role="status" className="mt-2 text-sm text-muted-foreground">
+            {t("account.recoveryLoading")}
+          </p>
+        ) : remaining === undefined ? (
+          <p role="alert" className="mt-2 text-sm text-destructive-text">
+            {t("account.recoveryLoadFailed")}
+          </p>
+        ) : remaining === 0 ? (
+          <p role="status" className="mt-2 text-sm font-medium">
+            {t("account.recoveryNone")}
+          </p>
+        ) : (
+          <p role="status" className="mt-2 text-sm">
+            {t("recovery.remaining", { count: remaining })}
+          </p>
+        )}
+        {remaining !== undefined && remaining > 0 ? (
+          <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">
+            {t("account.recoveryWarnReplace")}
+          </p>
+        ) : null}
+        <form onSubmit={onGenerate} className="mt-3 space-y-3" noValidate>
+          <div className="space-y-2">
+            <Label htmlFor={recoveryPasswordId}>
+              {t("account.recoveryPasswordLabel")}
+            </Label>
+            <Input
+              id={recoveryPasswordId}
+              type="password"
+              autoComplete="current-password"
+              value={recoveryPassword}
+              onChange={(event) => {
+                setRecoveryPassword(event.target.value);
+                if (recoveryError === "required") {
+                  setRecoveryError(undefined);
+                }
+              }}
+              aria-invalid={recoveryError ? true : undefined}
+              aria-describedby={recoveryError ? recoveryErrorId : undefined}
+              className="max-w-sm"
+            />
+          </div>
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={generateMutation.isPending}
+            aria-busy={generateMutation.isPending}
+          >
+            {generateMutation.isPending ? (
+              <Loader2 aria-hidden="true" className="animate-spin" />
+            ) : (
+              <KeyRound aria-hidden="true" />
+            )}
+            {generateMutation.isPending
+              ? t("account.recoveryGenerating")
+              : remaining !== undefined && remaining > 0
+                ? t("account.recoveryRegenerate")
+                : t("account.recoveryGenerate")}
+          </Button>
+          {recoveryErrorText ? (
+            <p
+              id={recoveryErrorId}
+              role="alert"
+              className="text-sm text-destructive-text"
+            >
+              {recoveryErrorText}
+            </p>
+          ) : null}
+        </form>
+        {generatedCodes ? (
+          <>
+            <p role="status" className="mt-3 text-sm font-medium">
+              {t("account.recoveryGenerated")}
+            </p>
+            <RecoveryCodesPanel codes={generatedCodes} />
+          </>
+        ) : null}
+      </div>
+
+      <div className="mt-6 border-t border-[var(--glass-border)] pt-5">
         <h3 className="text-sm font-semibold">{t("account.exportTitle")}</h3>
         <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">
           {t("account.exportBody")}
@@ -226,7 +375,10 @@ export function AccountSettings() {
                 className="glass-strong app-panel w-full max-w-md p-5"
               >
                 <div className="flex items-start gap-2">
-                  <h2 id={titleId} className="min-w-0 flex-1 text-lg font-semibold">
+                  <h2
+                    id={titleId}
+                    className="min-w-0 flex-1 text-lg font-semibold"
+                  >
                     {t("account.dialogTitle")}
                   </h2>
                   <Button
@@ -276,7 +428,10 @@ export function AccountSettings() {
                       disabled={deleteMutation.isPending}
                       className="mt-0.5 size-5 shrink-0 accent-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
-                    <Label htmlFor={confirmId} className="text-sm font-normal leading-relaxed">
+                    <Label
+                      htmlFor={confirmId}
+                      className="text-sm font-normal leading-relaxed"
+                    >
                       {t("account.confirmLabel")}
                     </Label>
                   </div>

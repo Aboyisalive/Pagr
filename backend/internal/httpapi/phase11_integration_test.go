@@ -59,11 +59,16 @@ func TestIntegrationPhase11(t *testing.T) {
 	code, body := alice.do(http.MethodPost, "/api/v1/auth/signup",
 		`{"email":"alice11@example.com","password":"not-a-real-password-test-fixture"}`)
 	require.Equal(t, http.StatusCreated, code, string(body))
+	var signupResp struct {
+		User struct {
+			AutoSummarize bool `json:"auto_summarize"`
+		} `json:"user"`
+	}
+	require.NoError(t, json.Unmarshal(body, &signupResp))
+	assert.False(t, signupResp.User.AutoSummarize, "auto_summarize defaults off")
 	var me struct {
 		AutoSummarize bool `json:"auto_summarize"`
 	}
-	require.NoError(t, json.Unmarshal(body, &me))
-	assert.False(t, me.AutoSummarize, "auto_summarize defaults off")
 
 	code, body = alice.do(http.MethodPatch, "/api/v1/me", `{"auto_summarize":true}`)
 	require.Equal(t, http.StatusOK, code, string(body))

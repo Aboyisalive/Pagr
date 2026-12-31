@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pgvector/pgvector-go"
@@ -178,7 +179,7 @@ func TestIntegrationMigrationsAndQueries(t *testing.T) {
 	require.NoError(t, migrations.Up(ctx, sqlDB))
 	version, err := migrations.Version(ctx, sqlDB)
 	require.NoError(t, err)
-	assert.Equal(t, int64(12), version)
+	assert.Equal(t, int64(14), version)
 
 	pool := newPool(t, dsn)
 	require.NoError(t, migrations.UpRiver(ctx, pool))
@@ -189,6 +190,7 @@ func TestIntegrationMigrationsAndQueries(t *testing.T) {
 		"notebook_access", "sources", "chunks", "chunk_embeddings",
 		"notes", "highlights",
 		"chats", "messages", "outputs", "provider_connections", "events",
+		"recovery_codes",
 		"river_job", "river_migration",
 	} {
 		assert.Contains(t, tables, want, "table %s should exist after migrations", want)
@@ -207,7 +209,7 @@ func TestIntegrationMigrationsAndQueries(t *testing.T) {
 		assert.NotContains(t, []string{
 			"users", "sessions", "groups", "group_members", "notebooks",
 			"notebook_access", "sources", "chunks", "chunk_embeddings",
-			"notes", "highlights",
+			"notes", "highlights", "recovery_codes",
 			"chats", "messages", "outputs", "provider_connections", "events",
 			"river_job",
 		}, name, "table %s should be gone after rollback", name)
@@ -586,6 +588,35 @@ func insertAndReadEveryTable(t *testing.T, ctx context.Context, q *db.Queries) {
 	}
 	assert.Contains(t, types, "note_created")
 	assert.Contains(t, types, "chat_message_sent")
+
+	// recovery_codes (0014): insert, count unused, list metadata, burn
+	// atomically once (a second burn matches no unused row).
+	recoveryRow, err := q.InsertRecoveryCode(ctx, db.InsertRecoveryCodeParams{
+		UserID: alice.ID, CodeHash: "recovery-code-hash-1",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, alice.ID, recoveryRow.UserID)
+	assert.False(t, recoveryRow.UsedAt.Valid)
+	remaining, err := q.CountUnusedRecoveryCodesByUser(ctx, alice.ID)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), remaining)
+	codeMeta, err := q.ListRecoveryCodesByUser(ctx, alice.ID)
+	require.NoError(t, err)
+	require.Len(t, codeMeta, 1)
+	assert.True(t, codeMeta[0].CreatedAt.Valid)
+	assert.False(t, codeMeta[0].UsedAt.Valid)
+	burnedID, err := q.BurnRecoveryCode(ctx, db.BurnRecoveryCodeParams{
+		UserID: alice.ID, CodeHash: "recovery-code-hash-1",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, recoveryRow.ID, burnedID)
+	_, err = q.BurnRecoveryCode(ctx, db.BurnRecoveryCodeParams{
+		UserID: alice.ID, CodeHash: "recovery-code-hash-1",
+	})
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
+	remaining, err = q.CountUnusedRecoveryCodesByUser(ctx, alice.ID)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), remaining)
 
 	// Cascade: deleting a chunk removes only its child embeddings;
 	// deleting the source removes every chunk and child.

@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
-import { Suspense, lazy, useEffect, useId, useState, type FormEvent } from "react";
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useId,
+  useState,
+  type FormEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -11,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { meQueryKey, signIn, signUp } from "@/lib/api/auth";
+import { RecoveryCodesPanel } from "./RecoveryCodesPanel";
 import { ApiProblemError, type User } from "@/lib/api/client";
 
 export type AuthMode = "sign-in" | "sign-up";
@@ -37,6 +45,8 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function AuthForm({ mode }: { mode: AuthMode }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const passwordReset = searchParams.get("password-reset") === "1";
   const queryClient = useQueryClient();
   const ids = useId();
 
@@ -45,6 +55,11 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [displayName, setDisplayName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  // Stage 0.4: after signup the plain recovery codes are shown once
+  // in this card; navigation to /app waits until the user confirms
+  // they saved them.
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [codesSaved, setCodesSaved] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
@@ -57,20 +72,28 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 
   const isSignUp = mode === "sign-up";
 
-  const mutation = useMutation<User, Error>({
-    mutationFn: () =>
-      isSignUp
-        ? signUp({
+  const mutation = useMutation<{ user: User; recoveryCodes?: string[] }, Error>(
+    {
+      mutationFn: async () => {
+        if (isSignUp) {
+          return signUp({
             email: email.trim(),
             password,
             displayName: displayName.trim() || undefined,
-          })
-        : signIn(email.trim(), password),
-    onSuccess: (user) => {
-      queryClient.setQueryData(meQueryKey, user);
-      navigate("/app", { replace: true });
+          });
+        }
+        return { user: await signIn(email.trim(), password) };
+      },
+      onSuccess: ({ user, recoveryCodes: codes }) => {
+        queryClient.setQueryData(meQueryKey, user);
+        if (isSignUp && codes && codes.length > 0) {
+          setRecoveryCodes(codes);
+          return;
+        }
+        navigate("/app", { replace: true });
+      },
     },
-  });
+  );
 
   function validate(): boolean {
     const errors: FieldErrors = {};
@@ -189,162 +212,222 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           </div>
 
           <div className="glass-strong mt-8 rounded-3xl p-6 sm:p-8 lg:mx-auto lg:mt-6 lg:w-full lg:max-w-md">
-            <h2 className="text-2xl font-semibold tracking-tight">
-              {isSignUp ? t("auth.signUpTitle") : t("auth.signInTitle")}
-            </h2>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              {isSignUp ? t("auth.signUpSubtitle") : t("auth.signInSubtitle")}
-            </p>
-            <form onSubmit={onSubmit} noValidate className="mt-6 space-y-5">
-              {formError ? (
-                <div
-                  role="alert"
-                  aria-live="polite"
-                  className="flex items-start gap-2.5 rounded-md bg-destructive px-3.5 py-3 text-sm font-medium text-destructive-foreground"
-                >
-                  <AlertCircle
-                    aria-hidden="true"
-                    className="mt-0.5 size-4 shrink-0"
+            {recoveryCodes ? (
+              <>
+                <h2 className="text-2xl font-semibold tracking-tight">
+                  {t("recovery.title")}
+                </h2>
+                <p className="mt-1.5 text-sm text-muted-foreground">
+                  {t("recovery.body")}
+                </p>
+                <RecoveryCodesPanel codes={recoveryCodes} />
+                <div className="mt-5 flex items-start gap-2.5">
+                  <input
+                    id={`${ids}-codes-saved`}
+                    type="checkbox"
+                    checked={codesSaved}
+                    onChange={(event) => setCodesSaved(event.target.checked)}
+                    className="mt-0.5 size-5 shrink-0 accent-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
-                  <span>{formError}</span>
-                </div>
-              ) : null}
-
-              {isSignUp ? (
-                <div className="space-y-2">
-                  <Label htmlFor={nameId}>
-                    {t("auth.displayNameOptional")}
+                  <Label
+                    htmlFor={`${ids}-codes-saved`}
+                    className="text-sm font-normal leading-relaxed"
+                  >
+                    {t("recovery.savedLabel")}
                   </Label>
-                  <Input
-                    id={nameId}
-                    name="displayName"
-                    type="text"
-                    autoComplete="name"
-                    placeholder={t("auth.displayNamePlaceholder")}
-                    value={displayName}
-                    onChange={(event) => setDisplayName(event.target.value)}
-                  />
                 </div>
-              ) : null}
-
-              <div className="space-y-2">
-                <Label htmlFor={emailId}>{t("auth.email")}</Label>
-                <Input
-                  id={emailId}
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  inputMode="email"
-                  placeholder={t("auth.emailPlaceholder")}
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  aria-invalid={fieldErrors.email ? true : undefined}
-                  aria-describedby={
-                    fieldErrors.email ? emailErrorId : undefined
-                  }
-                />
-                {fieldErrors.email ? (
+                <Button
+                  type="button"
+                  size="lg"
+                  className="mt-5 w-full"
+                  disabled={!codesSaved}
+                  onClick={() => navigate("/app", { replace: true })}
+                >
+                  {t("recovery.savedConfirm")}
+                </Button>
+              </>
+            ) : (
+              <>
+                <h2 className="text-2xl font-semibold tracking-tight">
+                  {isSignUp ? t("auth.signUpTitle") : t("auth.signInTitle")}
+                </h2>
+                <p className="mt-1.5 text-sm text-muted-foreground">
+                  {isSignUp
+                    ? t("auth.signUpSubtitle")
+                    : t("auth.signInSubtitle")}
+                </p>
+                {!isSignUp && passwordReset ? (
                   <p
-                    id={emailErrorId}
-                    className="text-sm text-destructive-text"
+                    role="status"
+                    className="mt-4 rounded-md bg-muted px-3.5 py-3 text-sm font-medium"
                   >
-                    {fieldErrors.email}
+                    {t("auth.passwordResetSuccess")}
                   </p>
                 ) : null}
-              </div>
+                <form onSubmit={onSubmit} noValidate className="mt-6 space-y-5">
+                  {formError ? (
+                    <div
+                      role="alert"
+                      aria-live="polite"
+                      className="flex items-start gap-2.5 rounded-md bg-destructive px-3.5 py-3 text-sm font-medium text-destructive-foreground"
+                    >
+                      <AlertCircle
+                        aria-hidden="true"
+                        className="mt-0.5 size-4 shrink-0"
+                      />
+                      <span>{formError}</span>
+                    </div>
+                  ) : null}
 
-              <div className="space-y-2">
-                <Label htmlFor={passwordId}>{t("auth.password")}</Label>
-                <div className="relative">
-                  <Input
-                    id={passwordId}
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete={
-                      isSignUp ? "new-password" : "current-password"
-                    }
-                    placeholder={t("auth.passwordPlaceholder")}
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    aria-invalid={fieldErrors.password ? true : undefined}
-                    aria-describedby={
-                      [
-                        fieldErrors.password ? passwordErrorId : undefined,
-                        isSignUp ? passwordHintId : undefined,
-                      ]
-                        .filter(Boolean)
-                        .join(" ") || undefined
-                    }
-                    className="pr-12"
-                  />
+                  {isSignUp ? (
+                    <div className="space-y-2">
+                      <Label htmlFor={nameId}>
+                        {t("auth.displayNameOptional")}
+                      </Label>
+                      <Input
+                        id={nameId}
+                        name="displayName"
+                        type="text"
+                        autoComplete="name"
+                        placeholder={t("auth.displayNamePlaceholder")}
+                        value={displayName}
+                        onChange={(event) => setDisplayName(event.target.value)}
+                      />
+                    </div>
+                  ) : null}
+
+                  <div className="space-y-2">
+                    <Label htmlFor={emailId}>{t("auth.email")}</Label>
+                    <Input
+                      id={emailId}
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      inputMode="email"
+                      placeholder={t("auth.emailPlaceholder")}
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      aria-invalid={fieldErrors.email ? true : undefined}
+                      aria-describedby={
+                        fieldErrors.email ? emailErrorId : undefined
+                      }
+                    />
+                    {fieldErrors.email ? (
+                      <p
+                        id={emailErrorId}
+                        className="text-sm text-destructive-text"
+                      >
+                        {fieldErrors.email}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor={passwordId}>{t("auth.password")}</Label>
+                    <div className="relative">
+                      <Input
+                        id={passwordId}
+                        name="password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete={
+                          isSignUp ? "new-password" : "current-password"
+                        }
+                        placeholder={t("auth.passwordPlaceholder")}
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        aria-invalid={fieldErrors.password ? true : undefined}
+                        aria-describedby={
+                          [
+                            fieldErrors.password ? passwordErrorId : undefined,
+                            isSignUp ? passwordHintId : undefined,
+                          ]
+                            .filter(Boolean)
+                            .join(" ") || undefined
+                        }
+                        className="pr-12"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="absolute right-0.5 top-1/2 -translate-y-1/2"
+                        onClick={() => setShowPassword((value) => !value)}
+                        aria-label={
+                          showPassword
+                            ? t("auth.hidePassword")
+                            : t("auth.showPassword")
+                        }
+                        aria-pressed={showPassword}
+                      >
+                        {showPassword ? (
+                          <EyeOff aria-hidden="true" />
+                        ) : (
+                          <Eye aria-hidden="true" />
+                        )}
+                      </Button>
+                    </div>
+                    {isSignUp ? (
+                      <p
+                        id={passwordHintId}
+                        className="text-sm text-muted-foreground"
+                      >
+                        {t("auth.passwordHint")}
+                      </p>
+                    ) : null}
+                    {fieldErrors.password ? (
+                      <p
+                        id={passwordErrorId}
+                        className="text-sm text-destructive-text"
+                      >
+                        {fieldErrors.password}
+                      </p>
+                    ) : null}
+                  </div>
+
                   <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-0.5 top-1/2 -translate-y-1/2"
-                    onClick={() => setShowPassword((value) => !value)}
-                    aria-label={
-                      showPassword
-                        ? t("auth.hidePassword")
-                        : t("auth.showPassword")
-                    }
-                    aria-pressed={showPassword}
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={mutation.isPending}
+                    aria-busy={mutation.isPending}
                   >
-                    {showPassword ? (
-                      <EyeOff aria-hidden="true" />
-                    ) : (
-                      <Eye aria-hidden="true" />
-                    )}
+                    {mutation.isPending ? (
+                      <Loader2 aria-hidden="true" className="animate-spin" />
+                    ) : null}
+                    {mutation.isPending
+                      ? isSignUp
+                        ? t("auth.signingUp")
+                        : t("auth.signingIn")
+                      : isSignUp
+                        ? t("auth.signUp")
+                        : t("auth.signIn")}
                   </Button>
-                </div>
-                {isSignUp ? (
-                  <p
-                    id={passwordHintId}
-                    className="text-sm text-muted-foreground"
-                  >
-                    {t("auth.passwordHint")}
+                </form>
+                {!isSignUp ? (
+                  <p className="mt-4 text-sm">
+                    <Link
+                      to="/reset-password"
+                      className="inline-flex min-h-11 items-center font-semibold text-foreground underline-offset-4 hover:underline"
+                    >
+                      {t("auth.forgotPassword")}
+                    </Link>
                   </p>
                 ) : null}
-                {fieldErrors.password ? (
-                  <p
-                    id={passwordErrorId}
-                    className="text-sm text-destructive-text"
-                  >
-                    {fieldErrors.password}
-                  </p>
-                ) : null}
-              </div>
-
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full"
-                disabled={mutation.isPending}
-                aria-busy={mutation.isPending}
-              >
-                {mutation.isPending ? (
-                  <Loader2 aria-hidden="true" className="animate-spin" />
-                ) : null}
-                {mutation.isPending
-                  ? isSignUp
-                    ? t("auth.signingUp")
-                    : t("auth.signingIn")
-                  : isSignUp
-                    ? t("auth.signUp")
-                    : t("auth.signIn")}
-              </Button>
-            </form>
+              </>
+            )}
           </div>
 
-          <p className="mt-6 text-center text-sm text-muted-foreground lg:mx-auto lg:w-full lg:max-w-md lg:text-left">
-          {isSignUp ? t("auth.haveAccount") : t("auth.noAccount")}{" "}
-          <Link
-            to={isSignUp ? "/sign-in" : "/sign-up"}
-            className="inline-flex min-h-11 items-center font-semibold text-foreground underline-offset-4 hover:underline"
-          >
-            {isSignUp ? t("auth.signIn") : t("auth.createAccount")}
-          </Link>
-          </p>
+          {recoveryCodes ? null : (
+            <p className="mt-6 text-center text-sm text-muted-foreground lg:mx-auto lg:w-full lg:max-w-md lg:text-left">
+              {isSignUp ? t("auth.haveAccount") : t("auth.noAccount")}{" "}
+              <Link
+                to={isSignUp ? "/sign-in" : "/sign-up"}
+                className="inline-flex min-h-11 items-center font-semibold text-foreground underline-offset-4 hover:underline"
+              >
+                {isSignUp ? t("auth.signIn") : t("auth.createAccount")}
+              </Link>
+            </p>
+          )}
         </main>
       </div>
     </div>

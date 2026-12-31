@@ -41,10 +41,7 @@ function renderSettings() {
       <MemoryRouter initialEntries={["/app/connect"]}>
         <Routes>
           <Route path="/app/connect" element={<AccountSettings />} />
-          <Route
-            path="/sign-in"
-            element={<p>Signed out — please sign in</p>}
-          />
+          <Route path="/sign-in" element={<p>Signed out — please sign in</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -79,19 +76,19 @@ describe("account export (Phase 12)", () => {
       configurable: true,
     });
     let downloadName: string | undefined;
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
-      function (this: HTMLAnchorElement) {
-        downloadName = this.download;
-      },
-    );
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloadName = this.download;
+    });
 
     const actor = userEvent.setup();
     renderSettings();
-    await actor.click(
-      screen.getByRole("button", { name: "Export my data" }),
-    );
+    await actor.click(screen.getByRole("button", { name: "Export my data" }));
 
-    expect(await screen.findByText("Your export has downloaded.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Your export has downloaded."),
+    ).toBeInTheDocument();
     expect(urls.some((u) => u.includes("/api/v1/me/export"))).toBe(true);
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     const blob = createObjectURL.mock.calls[0]?.[0];
@@ -127,9 +124,7 @@ describe("account export (Phase 12)", () => {
 
     const actor = userEvent.setup();
     renderSettings();
-    await actor.click(
-      screen.getByRole("button", { name: "Export my data" }),
-    );
+    await actor.click(screen.getByRole("button", { name: "Export my data" }));
 
     expect(
       await screen.findByText(/couldn't prepare your export/),
@@ -152,7 +147,9 @@ describe("delete account (Phase 12)", () => {
     expect(describedBy).toBeTruthy();
     const body = document.getElementById(describedBy as string);
     expect(body?.textContent).toMatch(/permanently deletes/);
-    expect(body?.textContent).toMatch(/notebooks, sources, notes, highlights, outputs and connections/);
+    expect(body?.textContent).toMatch(
+      /notebooks, sources, notes, highlights, outputs and connections/,
+    );
 
     // Two "Delete account" buttons exist (trigger + dialog); the
     // scary one inside the dialog starts disabled.
@@ -161,7 +158,10 @@ describe("delete account (Phase 12)", () => {
     });
     expect(confirmButton).toBeDisabled();
 
-    await actor.type(screen.getByLabelText("Current password"), "test-password-1");
+    await actor.type(
+      screen.getByLabelText("Current password"),
+      "test-password-1",
+    );
     expect(confirmButton).toBeDisabled();
     await actor.click(
       screen.getByLabelText(/I understand this permanently deletes/),
@@ -214,7 +214,9 @@ describe("delete account (Phase 12)", () => {
     expect(
       await screen.findByText(/password isn't correct\. Nothing was deleted/),
     ).toBeInTheDocument();
-    expect(methods).toEqual(["DELETE"]);
+    // Stage 0.4 adds a recovery-status GET on mount; the delete
+    // itself must still be exactly one DELETE.
+    expect(methods.filter((m) => m === "DELETE")).toEqual(["DELETE"]);
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(
       screen.queryByText("Signed out — please sign in"),
@@ -222,8 +224,12 @@ describe("delete account (Phase 12)", () => {
   });
 
   it("deletes with the confirmed password, sends the CSRF header, and routes to sign-in", async () => {
-    const seen: { method: string; url: string; body: string; csrf: string | null }[] =
-      [];
+    const seen: {
+      method: string;
+      url: string;
+      body: string;
+      csrf: string | null;
+    }[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (request: Request) => {
@@ -255,12 +261,100 @@ describe("delete account (Phase 12)", () => {
     expect(
       await screen.findByText("Signed out — please sign in"),
     ).toBeInTheDocument();
-    expect(seen).toHaveLength(1);
-    expect(seen[0]?.method).toBe("DELETE");
-    expect(seen[0]?.url).toContain("/api/v1/me");
-    expect(seen[0]?.csrf).toBeTruthy();
-    expect(JSON.parse(seen[0]?.body ?? "{}")).toEqual({
+    const deletes = seen.filter((r) => r.method === "DELETE");
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0]?.url).toContain("/api/v1/me");
+    expect(deletes[0]?.csrf).toBeTruthy();
+    expect(JSON.parse(deletes[0]?.body ?? "{}")).toEqual({
       password: "correct-test-password",
     });
+  });
+});
+
+describe("recovery codes (Stage 0.4)", () => {
+  const codes = [
+    "AAAA-BBBB-CCCC",
+    "DDDD-EEEE-FFFF",
+    "GGGG-HHHH-JJJJ",
+    "KKKK-MMMM-NNNN",
+    "PPPP-QQQQ-RRRR",
+    "SSSS-TTTT-VVVV",
+    "WWWW-XXXX-YYYY",
+    "ZZZZ-2222-3333",
+    "4444-5555-6666",
+    "7777-8888-9999",
+  ];
+
+  it("prompts a user with no codes, rejects a wrong password, then shows the new set once", async () => {
+    let remaining = 0;
+    let generateAttempts = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        const path = new URL(request.url).pathname;
+        if (path === "/api/v1/me/recovery-codes" && request.method === "GET") {
+          return json({ remaining });
+        }
+        if (path === "/api/v1/me/recovery-codes" && request.method === "POST") {
+          generateAttempts += 1;
+          const body = (await request.clone().json()) as {
+            password: string;
+          };
+          if (body.password !== "correct-test-password") {
+            return json(
+              {
+                type: "about:blank",
+                title: "Unauthorized",
+                status: 401,
+                detail: "current password is incorrect",
+              },
+              401,
+            );
+          }
+          remaining = 10;
+          return json({ recovery_codes: codes, remaining: 10 }, 201);
+        }
+        return json({}, 404);
+      }),
+    );
+
+    const actor = userEvent.setup();
+    renderSettings();
+
+    // Existing alpha user with no codes is prompted plainly.
+    expect(
+      await screen.findByText(/You have no recovery codes yet/),
+    ).toBeInTheDocument();
+
+    const passwordInput = screen.getByLabelText(
+      "Current password to generate codes",
+    );
+    await actor.type(passwordInput, "wrong-test-password");
+    await actor.click(
+      screen.getByRole("button", { name: "Generate recovery codes" }),
+    );
+    expect(
+      await screen.findByText(/existing codes still work/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(codes[0] as string)).not.toBeInTheDocument();
+
+    await actor.clear(passwordInput);
+    await actor.type(passwordInput, "correct-test-password");
+    await actor.click(
+      screen.getByRole("button", { name: "Generate recovery codes" }),
+    );
+
+    expect(await screen.findByText(codes[0] as string)).toBeInTheDocument();
+    for (const code of codes) {
+      expect(screen.getByText(code)).toBeInTheDocument();
+    }
+    expect(
+      screen.getByRole("button", { name: "Copy all codes" }),
+    ).toBeInTheDocument();
+    expect(generateAttempts).toBe(2);
+    // Status refetch after generation shows the new remaining count.
+    expect(
+      await screen.findByText("10 unused recovery codes"),
+    ).toBeInTheDocument();
   });
 });

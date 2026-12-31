@@ -67,13 +67,33 @@ func (s *Server) ExportMe(w http.ResponseWriter, r *http.Request) {
 		}
 		notebooks = append(notebooks, entry)
 	}
+	// Recovery-code metadata only (Stage 0.4): timestamps and the
+	// unused count, from the selective query that never selects
+	// code_hash — plain codes and hashes can never appear here.
+	codeRows, err := s.queries.ListRecoveryCodesByUser(r.Context(), user.ID)
+	if err != nil {
+		s.internalError(w, r, "list recovery codes for export", err)
+		return
+	}
+	recoveryCodes := RecoveryCodesExport{Codes: make([]RecoveryCodeExportItem, 0, len(codeRows))}
+	for _, row := range codeRows {
+		item := RecoveryCodeExportItem{CreatedAt: row.CreatedAt.Time}
+		if row.UsedAt.Valid {
+			usedAt := row.UsedAt.Time
+			item.UsedAt = &usedAt
+		} else {
+			recoveryCodes.Remaining++
+		}
+		recoveryCodes.Codes = append(recoveryCodes.Codes, item)
+	}
 	w.Header().Set("Content-Disposition",
 		mime.FormatMediaType("attachment", map[string]string{"filename": "pagr-export.json"}))
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, AccountExport{
-		ExportedAt: time.Now().UTC(),
-		User:       toAPIUser(user),
-		Notebooks:  notebooks,
+		ExportedAt:    time.Now().UTC(),
+		User:          toAPIUser(user),
+		Notebooks:     notebooks,
+		RecoveryCodes: recoveryCodes,
 	})
 }
 
@@ -207,7 +227,7 @@ func (s *Server) exportNotebook(r *http.Request, user db.User, nb db.Notebook) (
 // must verify before anything is touched; a wrong password is a 401
 // and deletes nothing. On success the user row is deleted inside a
 // transaction and the schema cascades do the rest (verified against
-// the migrations): sessions, provider connections and OAuth states,
+// the migrations): sessions, recovery codes (0014), provider connections and OAuth states,
 // owned notebooks with their sources/chunks/embeddings/access rows,
 // the caller's chats/messages, notes, highlights, outputs, events,
 // groups and memberships, and other members' access rows on owned
