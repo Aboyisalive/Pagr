@@ -35,6 +35,9 @@ x-backend-environment: &backend-environment
   PAGR_MASTER_KEY: "${PAGR_MASTER_KEY:?set PAGR_MASTER_KEY (openssl rand -base64 32)}"
   PAGR_SIDECAR_URL: "http://sidecar:8000"
   PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:?set PAGR_SIDECAR_SECRET (openssl rand -hex 32)}"
+  # The api probes the converter's /healthz in /readyz (the sidecar
+  # also uses this for conversion); harmless for migrate/worker.
+  PAGR_CONVERTER_URL: http://converter:8001
   PAGR_BLOB_DRIVER: "${PAGR_BLOB_DRIVER:-local}"
   PAGR_BLOB_PATH: /data/blobs
   PAGR_SUPABASE_URL: "${PAGR_SUPABASE_URL:-}"

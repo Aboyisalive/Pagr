@@ -117,6 +117,16 @@ type Options struct {
 	// Sidecar, when set, is probed by /readyz (Phase 12). Nil means
 	// the sidecar check reports not_configured.
 	Sidecar Pinger
+	// Converter, when set, is probed by /readyz like the sidecar:
+	// a failed ping makes the instance not-ready. Nil means the
+	// converter check reports not_configured (the sidecar then falls
+	// back to a local LibreOffice install).
+	Converter Pinger
+	// WorkerBacklog, when set, reports the age of the oldest waiting
+	// River job for /readyz. It never affects readiness: a long age
+	// or a query error only degrades the worker check. Nil means
+	// the worker check reports not_configured.
+	WorkerBacklog func(ctx context.Context) (oldestSeconds float64, hasBacklog bool, err error)
 	// TrustedProxies lists CIDRs whose X-Forwarded-For header is
 	// trusted when resolving the client IP for rate limiting (see
 	// Server.clientIP). Empty/nil trusts nobody: the peer IP only.
@@ -161,6 +171,8 @@ type Server struct {
 	webCrossRef    bool
 	webSearcher    websearch.Searcher
 	sidecar        Pinger
+	converter      Pinger
+	workerBacklog  func(ctx context.Context) (oldestSeconds float64, hasBacklog bool, err error)
 	clientLimiter  *clientLimiter
 	trustedProxies []netip.Prefix
 	// userResolver, when set, replaces requireUser for the OAuth
@@ -258,6 +270,8 @@ func NewServer(opts Options) *Server {
 		webCrossRef:    opts.WebCrossReference,
 		webSearcher:    webSearcher,
 		sidecar:        opts.Sidecar,
+		converter:      opts.Converter,
+		workerBacklog:  opts.WorkerBacklog,
 		clientLimiter:  newClientLimiter(opts.RateLimits),
 		trustedProxies: opts.TrustedProxies,
 	}

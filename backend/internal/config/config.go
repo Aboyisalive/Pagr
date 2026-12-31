@@ -25,10 +25,11 @@ const (
 	EnvProd = "prod"
 )
 
-// Blob driver names accepted for PAGR_BLOB_DRIVER.
+// Blob driver names accepted for PAGR_BLOB_DRIVER. There is no S3
+// driver (removed stub): anything else fails validation fast instead
+// of silently storing nothing.
 const (
 	BlobDriverLocal    = "local"
-	BlobDriverS3       = "s3"
 	BlobDriverSupabase = "supabase"
 )
 
@@ -58,20 +59,21 @@ const (
 
 // Config is the validated runtime configuration.
 type Config struct {
-	Env                   string
-	HTTPAddr              string
-	BaseURL               string
-	DatabaseURL           string
-	MasterKey             []byte
-	SessionCookieName     string
-	SidecarURL            string
-	SidecarSecret         string
+	Env               string
+	HTTPAddr          string
+	BaseURL           string
+	DatabaseURL       string
+	MasterKey         []byte
+	SessionCookieName string
+	SidecarURL        string
+	SidecarSecret     string
+	// ConverterURL (PAGR_CONVERTER_URL) is the isolated document
+	// converter service. Empty means not configured: the Python
+	// sidecar falls back to a local LibreOffice install and /readyz
+	// reports the converter check as not_configured.
+	ConverterURL          string
 	BlobDriver            string
 	BlobPath              string
-	S3Endpoint            string
-	S3Bucket              string
-	S3AccessKey           string
-	S3SecretKey           string
 	SupabaseURL           string
 	SupabaseServiceKey    string
 	SupabaseBucket        string
@@ -153,10 +155,10 @@ func (c *Config) CORSOrigin() string {
 // database password are never included.
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s blob_driver=%s blob_path=%s s3_bucket=%s supabase_bucket=%s supabase_service_key=%s max_pdf_mb=%d openrouter_callback_url=%s chatgpt_siwc_enabled=%t chatgpt_callback_url=%s chatgpt_host_id=%s meta_base_url=%s retrieval_min_score=%g web_cross_reference=%t feature_ocr_enabled=%t log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s trusted_proxies=%s",
+		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s converter_url=%s blob_driver=%s blob_path=%s supabase_bucket=%s supabase_service_key=%s max_pdf_mb=%d openrouter_callback_url=%s chatgpt_siwc_enabled=%t chatgpt_callback_url=%s chatgpt_host_id=%s meta_base_url=%s retrieval_min_score=%g web_cross_reference=%t feature_ocr_enabled=%t log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s trusted_proxies=%s",
 		c.Env, c.HTTPAddr, c.BaseURL, redactURL(c.DatabaseURL), keyStatus(c.MasterKey),
-		c.SessionCookieName, c.SidecarURL, secretStatus(c.SidecarSecret),
-		c.BlobDriver, c.BlobPath, c.S3Bucket, c.SupabaseBucket, secretStatus(c.SupabaseServiceKey), c.MaxPDFMB, c.OpenRouterCallbackURL,
+		c.SessionCookieName, c.SidecarURL, secretStatus(c.SidecarSecret), c.ConverterURL,
+		c.BlobDriver, c.BlobPath, c.SupabaseBucket, secretStatus(c.SupabaseServiceKey), c.MaxPDFMB, c.OpenRouterCallbackURL,
 		c.ChatGPTSIWCEnabled, c.ChatGPTCallbackURL, secretStatus(c.ChatGPTHostID), c.MetaBaseURL,
 		c.RetrievalMinScore, c.WebCrossReference, c.FeatureOCREnabled, c.LogLevel, c.Argon2MemoryKiB, c.Argon2Iterations,
 		c.Argon2Parallelism, c.SessionTTL, trustedProxiesStatus(c.TrustedProxies),
@@ -265,19 +267,18 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 	_, databaseURLSet := lookup("PAGR_DATABASE_URL")
 
 	cfg := &Config{
-		Env:                get("PAGR_ENV", defaultEnv),
-		HTTPAddr:           get("PAGR_HTTP_ADDR", defaultHTTPAddr),
-		BaseURL:            strings.TrimSuffix(get("PAGR_BASE_URL", defaultBaseURL), "/"),
-		DatabaseURL:        get("PAGR_DATABASE_URL", defaultDatabaseURL),
-		SessionCookieName:  get("PAGR_SESSION_COOKIE_NAME", defaultSessionCookie),
-		SidecarURL:         strings.TrimSuffix(get("PAGR_SIDECAR_URL", defaultSidecarURL), "/"),
-		SidecarSecret:      getRaw("PAGR_SIDECAR_SECRET"),
+		Env:               get("PAGR_ENV", defaultEnv),
+		HTTPAddr:          get("PAGR_HTTP_ADDR", defaultHTTPAddr),
+		BaseURL:           strings.TrimSuffix(get("PAGR_BASE_URL", defaultBaseURL), "/"),
+		DatabaseURL:       get("PAGR_DATABASE_URL", defaultDatabaseURL),
+		SessionCookieName: get("PAGR_SESSION_COOKIE_NAME", defaultSessionCookie),
+		SidecarURL:        strings.TrimSuffix(get("PAGR_SIDECAR_URL", defaultSidecarURL), "/"),
+		SidecarSecret:     getRaw("PAGR_SIDECAR_SECRET"),
+		// Empty by default (unlike the sidecar, which has an in-stack
+		// default): a converter is optional and local dev may not run one.
+		ConverterURL:       strings.TrimSuffix(strings.TrimSpace(getRaw("PAGR_CONVERTER_URL")), "/"),
 		BlobDriver:         get("PAGR_BLOB_DRIVER", defaultBlobDriver),
 		BlobPath:           get("PAGR_BLOB_PATH", defaultBlobPath),
-		S3Endpoint:         getRaw("PAGR_S3_ENDPOINT"),
-		S3Bucket:           getRaw("PAGR_S3_BUCKET"),
-		S3AccessKey:        getRaw("PAGR_S3_ACCESS_KEY"),
-		S3SecretKey:        getRaw("PAGR_S3_SECRET_KEY"),
 		SupabaseURL:        strings.TrimSuffix(getRaw("PAGR_SUPABASE_URL"), "/"),
 		SupabaseServiceKey: getRaw("PAGR_SUPABASE_SERVICE_KEY"),
 		SupabaseBucket:     get("PAGR_SUPABASE_BUCKET", defaultSupabaseBucket),
@@ -405,6 +406,11 @@ func (c *Config) validate(databaseURLSet bool) error {
 	if err := validateURL("PAGR_SIDECAR_URL", c.SidecarURL); err != nil {
 		return err
 	}
+	if c.ConverterURL != "" {
+		if err := validateURL("PAGR_CONVERTER_URL", c.ConverterURL); err != nil {
+			return err
+		}
+	}
 	if c.OpenRouterCallbackURL != "" {
 		if err := validateURL("PAGR_OPENROUTER_CALLBACK_URL", c.OpenRouterCallbackURL); err != nil {
 			return err
@@ -449,17 +455,6 @@ func (c *Config) validate(databaseURLSet bool) error {
 		if c.BlobPath == "" {
 			return fmt.Errorf("PAGR_BLOB_PATH: required when PAGR_BLOB_DRIVER=local")
 		}
-	case BlobDriverS3:
-		for _, field := range []struct{ name, value string }{
-			{"PAGR_S3_ENDPOINT", c.S3Endpoint},
-			{"PAGR_S3_BUCKET", c.S3Bucket},
-			{"PAGR_S3_ACCESS_KEY", c.S3AccessKey},
-			{"PAGR_S3_SECRET_KEY", c.S3SecretKey},
-		} {
-			if field.value == "" {
-				return fmt.Errorf("%s: required when PAGR_BLOB_DRIVER=s3", field.name)
-			}
-		}
 	case BlobDriverSupabase:
 		for _, field := range []struct{ name, value string }{
 			{"PAGR_SUPABASE_URL", c.SupabaseURL},
@@ -479,7 +474,9 @@ func (c *Config) validate(databaseURLSet bool) error {
 			return fmt.Errorf("PAGR_SUPABASE_BUCKET: %q must not contain \"/\" or whitespace", c.SupabaseBucket)
 		}
 	default:
-		return fmt.Errorf("PAGR_BLOB_DRIVER: want %q, %q or %q, got %q", BlobDriverLocal, BlobDriverS3, BlobDriverSupabase, c.BlobDriver)
+		// Name the supported drivers explicitly so PAGR_BLOB_DRIVER=s3
+		// (removed stub) fails with a clear reason.
+		return fmt.Errorf("PAGR_BLOB_DRIVER: want %q or %q, got %q", BlobDriverLocal, BlobDriverSupabase, c.BlobDriver)
 	}
 
 	// A Supabase URL/bucket supplied while another driver is active

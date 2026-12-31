@@ -218,15 +218,42 @@ func (e GenerateOutputRequestKind) Valid() bool {
 	}
 }
 
+// Defines values for HealthResponseChecks.
+const (
+	HealthResponseChecksDegraded      HealthResponseChecks = "degraded"
+	HealthResponseChecksFailed        HealthResponseChecks = "failed"
+	HealthResponseChecksNotConfigured HealthResponseChecks = "not_configured"
+	HealthResponseChecksOk            HealthResponseChecks = "ok"
+)
+
+// Valid indicates whether the value is a known member of the HealthResponseChecks enum.
+func (e HealthResponseChecks) Valid() bool {
+	switch e {
+	case HealthResponseChecksDegraded:
+		return true
+	case HealthResponseChecksFailed:
+		return true
+	case HealthResponseChecksNotConfigured:
+		return true
+	case HealthResponseChecksOk:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthResponseStatus.
 const (
-	Ok HealthResponseStatus = "ok"
+	HealthResponseStatusNotReady HealthResponseStatus = "not_ready"
+	HealthResponseStatusOk       HealthResponseStatus = "ok"
 )
 
 // Valid indicates whether the value is a known member of the HealthResponseStatus enum.
 func (e HealthResponseStatus) Valid() bool {
 	switch e {
-	case Ok:
+	case HealthResponseStatusNotReady:
+		return true
+	case HealthResponseStatusOk:
 		return true
 	default:
 		return false
@@ -753,8 +780,16 @@ type GenerationSection struct {
 
 // HealthResponse defines model for HealthResponse.
 type HealthResponse struct {
-	Status HealthResponseStatus `json:"status"`
+	// Checks Readiness-only per-dependency results (database, sidecar, converter, blobs, worker). "degraded" is worker-only: a long River backlog or failed backlog query, which never fails readiness.
+	Checks *map[string]HealthResponseChecks `json:"checks,omitempty"`
+	Status HealthResponseStatus             `json:"status"`
+
+	// WorkerBacklogOldestSeconds Age in seconds of the oldest waiting River job. Present only when a backlog exists and the worker probe is configured.
+	WorkerBacklogOldestSeconds *int64 `json:"worker_backlog_oldest_seconds,omitempty"`
 }
+
+// HealthResponseChecks defines model for HealthResponse.Checks.
+type HealthResponseChecks string
 
 // HealthResponseStatus defines model for HealthResponse.Status.
 type HealthResponseStatus string
@@ -1910,7 +1945,7 @@ type ServerInterface interface {
 	// GetHealthz Liveness probe
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
-	// GetReadyz Readiness probe (checks the database)
+	// GetReadyz Readiness probe (checks the database, sidecar, converter, blobs; reports worker backlog)
 	// (GET /readyz)
 	GetReadyz(w http.ResponseWriter, r *http.Request)
 }
@@ -2284,7 +2319,7 @@ func (_ Unimplemented) GetHealthz(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// GetReadyz Readiness probe (checks the database)
+// GetReadyz Readiness probe (checks the database, sidecar, converter, blobs; reports worker backlog)
 // (GET /readyz)
 func (_ Unimplemented) GetReadyz(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)

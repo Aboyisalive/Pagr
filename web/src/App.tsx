@@ -42,6 +42,9 @@ const OAuthReturnPage = lazy(() =>
 const LegalPage = lazy(() =>
   import("@/pages/LegalPage").then((m) => ({ default: m.LegalPage })),
 );
+const NotFoundPage = lazy(() =>
+  import("@/pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })),
+);
 
 function RouteFallback() {
   const { t } = useTranslation();
@@ -141,7 +144,7 @@ export default function App() {
       <Route path="/sign-in" element={<AuthForm mode="sign-in" />} />
       <Route path="/sign-up" element={<AuthForm mode="sign-up" />} />
       <Route path="/reset-password" element={<ResetPasswordForm />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
     </Suspense>
   );

@@ -1022,4 +1022,17 @@ export const en = {
     themeLight: "Switch to light theme",
     themeDark: "Switch to dark theme",
   },
+  notFound: {
+    title: "Page not found",
+    body: "That page doesn't exist here. It may have moved, or the link may be wrong.",
+    home: "Go to the home page",
+    notebooks: "Your notebooks",
+  },
+  install: {
+    title: "Install PaGR",
+    body: "Add PaGR to your home screen for a full-screen notebook space.",
+    iosBody: "Tap Share, then Add to Home Screen to install PaGR.",
+    install: "Install",
+    dismiss: "Dismiss install prompt",
+  },
 } as const;

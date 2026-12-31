@@ -42,16 +42,6 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, p ProblemDetails) {
 	_ = json.NewEncoder(w).Encode(p)
 }
 
-// WriteNotImplemented writes a 501 problem. Phase 1 stub handlers use it;
-// Phase 2 replaces them with real implementations.
-func WriteNotImplemented(w http.ResponseWriter, r *http.Request, detail string) {
-	WriteProblem(w, r, ProblemDetails{
-		Status: http.StatusNotImplemented,
-		Title:  "Not Implemented",
-		Detail: detail,
-	})
-}
-
 // WriteInternalError writes a generic 500 problem without leaking internals.
 func WriteInternalError(w http.ResponseWriter, r *http.Request) {
 	WriteProblem(w, r, ProblemDetails{

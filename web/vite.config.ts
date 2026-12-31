@@ -18,7 +18,9 @@ export default defineConfig({
         short_name: "PaGR",
         description: "Your study and research notebook",
         lang: "en",
-        start_url: "/",
+        // Installed PWA launches straight into the notebooks home,
+        // not the marketing landing page.
+        start_url: "/app",
         scope: "/",
         display: "standalone",
         // Brand tokens (src/styles/tokens.css): dark background.

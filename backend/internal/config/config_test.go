@@ -35,6 +35,7 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Empty(t, cfg.MasterKey)
 	assert.Equal(t, "pagr_session", cfg.SessionCookieName)
 	assert.Equal(t, "http://sidecar:8000", cfg.SidecarURL)
+	assert.Empty(t, cfg.ConverterURL, "converter is not configured by default (no in-stack default)")
 	assert.Equal(t, BlobDriverLocal, cfg.BlobDriver)
 	assert.Equal(t, "/data/blobs", cfg.BlobPath)
 	assert.Equal(t, "pagr-blobs", cfg.SupabaseBucket)
@@ -108,11 +109,8 @@ func TestLoadOverrides(t *testing.T) {
 		"PAGR_DATABASE_URL":        "postgres://u:p@db:5432/pagr?sslmode=require",
 		"PAGR_MASTER_KEY":          validMasterKey(),
 		"PAGR_SIDECAR_SECRET":      "s3cret",
-		"PAGR_BLOB_DRIVER":         BlobDriverS3,
-		"PAGR_S3_ENDPOINT":         "https://s3.example.com",
-		"PAGR_S3_BUCKET":           "blobs",
-		"PAGR_S3_ACCESS_KEY":       "ak",
-		"PAGR_S3_SECRET_KEY":       "sk",
+		"PAGR_CONVERTER_URL":       "http://converter:8001/",
+		"PAGR_BLOB_DRIVER":         BlobDriverLocal,
 		"PAGR_MAX_PDF_MB":          "10",
 		"PAGR_LOG_LEVEL":           "debug",
 		"PAGR_RETRIEVAL_MIN_SCORE": "0.5",
@@ -124,6 +122,8 @@ func TestLoadOverrides(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "https://example.com", cfg.BaseURL)
+	assert.Equal(t, "http://converter:8001", cfg.ConverterURL, "trailing slash trimmed like other URL settings")
+	assert.Contains(t, cfg.String(), "converter_url=http://converter:8001")
 	assert.Len(t, cfg.MasterKey, 32)
 	assert.Equal(t, 10, cfg.MaxPDFMB)
 	assert.Equal(t, 0.5, cfg.RetrievalMinScore)
@@ -234,12 +234,12 @@ func TestLoadInvalid(t *testing.T) {
 		{"bad cookie name", map[string]string{"PAGR_SESSION_COOKIE_NAME": "a b"}, "PAGR_SESSION_COOKIE_NAME"},
 		{"bad log level", map[string]string{"PAGR_LOG_LEVEL": "verbose"}, "PAGR_LOG_LEVEL"},
 		{"bad blob driver", map[string]string{"PAGR_BLOB_DRIVER": "memory"}, "PAGR_BLOB_DRIVER"},
-		{"s3 missing bucket", map[string]string{
-			"PAGR_BLOB_DRIVER":   BlobDriverS3,
-			"PAGR_S3_ENDPOINT":   "https://s3.example.com",
-			"PAGR_S3_ACCESS_KEY": "ak",
-			"PAGR_S3_SECRET_KEY": "sk",
-		}, "PAGR_S3_BUCKET"},
+		{"bad converter url", map[string]string{"PAGR_CONVERTER_URL": "ftp://x"}, "PAGR_CONVERTER_URL"},
+		// The s3 blob stub was removed: s3 must fail fast with the
+		// supported drivers named, not be accepted then do nothing.
+		{"s3 unsupported", map[string]string{
+			"PAGR_BLOB_DRIVER": "s3",
+		}, `want "local" or "supabase", got "s3"`},
 		{"supabase missing url", map[string]string{
 			"PAGR_BLOB_DRIVER":          BlobDriverSupabase,
 			"PAGR_SUPABASE_SERVICE_KEY": "k",

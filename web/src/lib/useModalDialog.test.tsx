@@ -250,4 +250,123 @@ describe("useModalDialog", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(document.body.style.overflow).toBe("");
   });
+
+  it("inerts the background while open and releases it before returning focus", async () => {
+    const actor = userEvent.setup();
+    render(<Harness />);
+    const trigger = screen.getByRole("button", { name: "Open dialog" });
+    const behind = screen.getByText("Behind the modal");
+    expect(behind).not.toHaveAttribute("inert");
+
+    await actor.click(trigger);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    // Background siblings of the dialog (by DOM, not role: inert
+    // content leaves the accessibility tree) are inert while open.
+    expect(behind).toHaveAttribute("inert");
+    expect(trigger).toHaveAttribute("inert");
+
+    await actor.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(behind).not.toHaveAttribute("inert");
+    expect(trigger).not.toHaveAttribute("inert");
+    // Focus returned to the trigger, which is only possible once
+    // its inert was released.
+    expect(trigger).toHaveFocus();
+  });
+
+  it("keeps the background inert until every stacked dialog closes", async () => {
+    function Stacked() {
+      const [outer, setOuter] = useState(false);
+      const [inner, setInner] = useState(false);
+      const outerDialog = useModalDialog({
+        open: outer,
+        onEscape: () => setOuter(false),
+      });
+      const innerDialog = useModalDialog({
+        open: inner,
+        onEscape: () => setInner(false),
+      });
+      return (
+        <div>
+          <button type="button" onClick={() => setOuter(true)}>
+            Open outer
+          </button>
+          {outer ? (
+            <div
+              ref={outerDialog.dialogRef}
+              role="dialog"
+              aria-label="Outer"
+              tabIndex={-1}
+            >
+              <button type="button" onClick={() => setInner(true)}>
+                Open inner
+              </button>
+              <button type="button" onClick={() => setOuter(false)}>
+                Close outer
+              </button>
+            </div>
+          ) : null}
+          {inner ? (
+            <div
+              ref={innerDialog.dialogRef}
+              role="dialog"
+              aria-label="Inner"
+              tabIndex={-1}
+            >
+              <button type="button">Inner first</button>
+              <button type="button" onClick={() => setInner(false)}>
+                Close inner
+              </button>
+            </div>
+          ) : null}
+        </div>
+      );
+    }
+
+    const actor = userEvent.setup();
+    render(<Stacked />);
+    const openOuter = screen.getByRole("button", { name: "Open outer" });
+    await actor.click(openOuter);
+    // Hold element references: once inert, role queries may no
+    // longer find these elements (they have left the a11y tree).
+    const outerDialog = screen.getByRole("dialog", { name: "Outer" });
+    const openInner = screen.getByRole("button", { name: "Open inner" });
+    expect(openOuter).toHaveAttribute("inert");
+    expect(outerDialog).not.toHaveAttribute("inert");
+
+    await actor.click(openInner);
+    expect(screen.getByRole("dialog", { name: "Inner" })).toBeInTheDocument();
+    expect(openOuter).toHaveAttribute("inert");
+    expect(outerDialog).toHaveAttribute("inert");
+
+    // Closing the inner dialog releases only its own holds: the
+    // outer dialog becomes usable again, the background stays inert.
+    await actor.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: "Inner" }),
+    ).not.toBeInTheDocument();
+    expect(outerDialog).not.toHaveAttribute("inert");
+    expect(openOuter).toHaveAttribute("inert");
+    expect(openInner).toHaveFocus();
+
+    await actor.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(openOuter).not.toHaveAttribute("inert");
+    expect(outerDialog).not.toHaveAttribute("inert");
+  });
+
+  it("leaves an element that was already inert inert after close", async () => {
+    const actor = userEvent.setup();
+    render(<Harness />);
+    const behind = screen.getByText("Behind the modal");
+    behind.setAttribute("inert", "");
+
+    await actor.click(screen.getByRole("button", { name: "Open dialog" }));
+    expect(behind).toHaveAttribute("inert");
+
+    await actor.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // Pre-existing inert state is not ours to remove.
+    expect(behind).toHaveAttribute("inert");
+  });
 });
