@@ -1,6 +1,17 @@
 # PAGR: MVP Build Plan
 
 Audience: the coding agent building PAGR.
+
+> **Status (2026-12-31): DONE and deployed — this is now a record, not
+> a to-do plan.** Phases 0–13 are merged to `main` and live in alpha at
+> https://pagr.boxd.sh since 2026-12-30 (hosted on one boxd machine,
+> 2 vCPU / 8 GiB, frontend included; `main` auto-deploys within about
+> 2 minutes). Alpha testing is under way; public launch is later.
+> Historical per-phase status notes below keep their original
+> "not merged / not verified" wording where written — this banner and
+> the Phase 12/13 addenda supersede them. Open items are only the
+> verification/release leftovers named in section 9 and the backlog
+> in section 10 (post-MVP/mobile: ready, not started).
 Companion documents: `docs/SPEC.md` (product spec) and `docs/AI_INTEGRATION_PLAN.md` (everything about AI connections: on-device model, ChatGPT, OpenRouter, Meta). If documents disagree, ask the owner.
 
 ---
@@ -30,7 +41,7 @@ Effort labels: S (under half a day), M (about a day), L (2 to 3 days).
 |---|---|
 | Accounts | Sign up, sign in, sessions. Per-notebook roles in the schema from day one |
 | Notebooks | Create, rename, delete, list. Per-notebook chat instructions. Notebook output language |
-| Sources | PDF, URL, pasted text, YouTube transcript. Status tracking. Per-source summary and key topics. Per-source on/off toggle for chat |
+| Sources | Documents (PDF, Word, LibreOffice/OpenDocument, Markdown, text, HTML/MHTML, EPUB, XPS; 25 MB/file), URL, pasted text, YouTube transcript. Status tracking. Per-source summary and key topics. Per-source on/off toggle for chat |
 | Chat | Source-grounded, streaming, with clickable citations, cross-checked against web search (`[Wn]` web citations, conflicts flagged, sources primary); questions the sources don't cover are answered from the web, labelled. Chat history per notebook. Save a chat response as a note |
 | Notes | Manual notes with no source required (rich text editor). Autosave |
 | Highlighting | Colored highlights anchored to text ranges in sources. Personal to the user. Optional note on a highlight |
@@ -175,37 +186,37 @@ Chat SSE events: `event: token` (`{text}`), `event: citations` (`{items:[{n, chu
 
 **Goal:** an empty but fully wired repo that builds, tests, and runs locally with one command.
 
-- [ ] Create the repo layout from section 3. Add `LICENSE` (AGPL-3.0 full text), `README.md` (what it is, quickstart), `CONTRIBUTING.md` (states a CLA is required before outside PRs are merged), `.gitignore`, `.editorconfig`.
-- [ ] `go mod init`, add chi, pgx, sqlc, goose, River, oapi-codegen, testify, testcontainers-go.
-- [ ] `docker-compose.yml`: `postgres` (image with pgvector), `api`, `worker`, `sidecar`, `web` (dev). Healthchecks and a named volume for blobs.
-- [ ] `Makefile` targets: `up`, `down`, `migrate`, `sqlc`, `gen` (oapi-codegen + openapi-typescript), `test`, `lint`, `fmt`.
-- [ ] `.env.example` with every variable (section 11).
-- [ ] CI (`.github/workflows/ci.yml`): Go lint (`golangci-lint`) and test, sidecar `pytest`, web lint, typecheck and test, and a **drift check** (`make gen sqlc` then `git diff --exit-code`).
-- [ ] SPDX header lint script.
-- [ ] `pagr serve` prints "hello" on `/healthz`.
+- [x] Create the repo layout from section 3. Add `LICENSE` (AGPL-3.0 full text), `README.md` (what it is, quickstart), `CONTRIBUTING.md` (states a CLA is required before outside PRs are merged), `.gitignore`, `.editorconfig`.
+- [x] `go mod init`, add chi, pgx, sqlc, goose, River, oapi-codegen, testify, testcontainers-go.
+- [x] `docker-compose.yml`: `postgres` (image with pgvector), `api`, `worker`, `sidecar`, `web` (dev). Healthchecks and a named volume for blobs.
+- [x] `Makefile` targets: `up`, `down`, `migrate`, `sqlc`, `gen` (oapi-codegen + openapi-typescript), `test`, `lint`, `fmt`.
+- [x] `.env.example` with every variable (section 11).
+- [x] CI (`.github/workflows/ci.yml`): Go lint (`golangci-lint`) and test, sidecar `pytest`, web lint, typecheck and test, and a **drift check** (`make gen sqlc` then `git diff --exit-code`).
+- [x] SPDX header lint script.
+- [x] `pagr serve` prints "hello" on `/healthz`.
 
 **Acceptance:** `make up` starts all containers; `curl /healthz` returns 200; CI is green on an empty PR.
 
 ### Phase 1: Database and backend foundation (M)
 
-- [ ] Config package: parse env, fail fast with clear errors.
-- [ ] goose migrations `0001` to `0006` creating every table in section 4 (enable `vector`, `citext`, `pgcrypto` extensions; River migrations run through its migrator).
-- [ ] sqlc config and query files for each table (CRUD plus the specific queries needed later).
-- [ ] `httpapi` skeleton: chi router, middleware (request ID, structured logging, panic recovery, timeouts, CORS for dev origin only), RFC 7807 error helper.
-- [ ] Draft `openapi.yaml` for auth and notebooks. Generate the Go server interface and wire it up.
-- [ ] `BlobStore` interface and local-disk implementation with tests.
-- [ ] `events.Log(ctx, userID, notebookID, type, payload)` helper.
-- [ ] Integration test harness using testcontainers (starts Postgres with pgvector, runs migrations).
+- [x] Config package: parse env, fail fast with clear errors.
+- [x] goose migrations `0001` to `0006` creating every table in section 4 (enable `vector`, `citext`, `pgcrypto` extensions; River migrations run through its migrator).
+- [x] sqlc config and query files for each table (CRUD plus the specific queries needed later).
+- [x] `httpapi` skeleton: chi router, middleware (request ID, structured logging, panic recovery, timeouts, CORS for dev origin only), RFC 7807 error helper.
+- [x] Draft `openapi.yaml` for auth and notebooks. Generate the Go server interface and wire it up.
+- [x] `BlobStore` interface and local-disk implementation with tests.
+- [x] `events.Log(ctx, userID, notebookID, type, payload)` helper.
+- [x] Integration test harness using testcontainers (starts Postgres with pgvector, runs migrations).
 
 **Acceptance:** migrations apply from scratch and roll back; a test inserts and reads a row for every table; OpenAPI codegen is reproducible.
 
 ### Phase 2: Auth, notebooks, and the permission core (M)
 
-- [ ] Signup and login with argon2id (memory 64 MiB, iterations 3, parallelism 2; make configurable). Email normalized to lowercase.
-- [ ] Sessions: random 32-byte token in an `HttpOnly; Secure; SameSite=Lax` cookie; store only the SHA-256 hash; 30-day sliding expiry; logout deletes the row.
-- [ ] CSRF: require a custom header (`X-Pagr-CSRF`) on all mutating requests plus `Origin` check.
-- [ ] Rate limiting on auth endpoints (per IP and per email).
-- [ ] `access.Can(ctx, userID, notebookID, action)` with actions: `view`, `use`, `edit_notes`, `add_source`, `generate`, `manage_access`. Matrix:
+- [x] Signup and login with argon2id (memory 64 MiB, iterations 3, parallelism 2; make configurable). Email normalized to lowercase.
+- [x] Sessions: random 32-byte token in an `HttpOnly; Secure; SameSite=Lax` cookie; store only the SHA-256 hash; 30-day sliding expiry; logout deletes the row.
+- [x] CSRF: require a custom header (`X-Pagr-CSRF`) on all mutating requests plus `Origin` check.
+- [x] Rate limiting on auth endpoints (per IP and per email).
+- [x] `access.Can(ctx, userID, notebookID, action)` with actions: `view`, `use`, `edit_notes`, `add_source`, `generate`, `manage_access`. Matrix:
 
 | Action | owner | member | recipient |
 |---|---|---|---|
@@ -213,9 +224,9 @@ Chat SSE events: `event: token` (`{text}`), `event: citations` (`{items:[{n, chu
 | edit_notes, add_source, generate | yes | yes | no |
 | manage_access | yes | no | no |
 
-- [ ] Notebook CRUD. Creating a notebook inserts the `owner` row in `notebook_access` in the same transaction. Listing returns only notebooks the user can `view`.
-- [ ] Notebook fields: `title`, `instructions` (validated length), `output_language`.
-- [ ] Tests: every endpoint rejects unauthenticated, non-members get 404 (not 403) on notebooks they cannot see, table-driven tests for `Can`.
+- [x] Notebook CRUD. Creating a notebook inserts the `owner` row in `notebook_access` in the same transaction. Listing returns only notebooks the user can `view`.
+- [x] Notebook fields: `title`, `instructions` (validated length), `output_language`.
+- [x] Tests: every endpoint rejects unauthenticated, non-members get 404 (not 403) on notebooks they cannot see, table-driven tests for `Can`.
 
 **Acceptance:** two users cannot see each other's notebooks; the permission matrix is covered by tests; password hashes never appear in logs or responses.
 
@@ -223,7 +234,7 @@ Chat SSE events: `event: token` (`{text}`), `event: citations` (`{items:[{n, chu
 
 Read `docs/AI_INTEGRATION_PLAN.md` sections 4, 5.2 to 5.5, 6 and 7 first. This phase builds the **server-side** provider layer. The browser-side on-device provider is Phase 11A.
 
-- [ ] Define in `providers/`:
+- [x] Define in `providers/`:
 
 ```go
 type Provider interface {
@@ -237,18 +248,18 @@ type Capabilities struct { Streaming, JSONSchema, ModelList, Free bool; MaxConte
 type ChatRequest struct { Model string; System string; Messages []Message; MaxTokens int; Temperature *float32; JSONSchema json.RawMessage }
 ```
 
-- [ ] `ProviderKind` / adapters: `openai_chat`, `openai_responses`, `anthropic`, and reserved `on_device` and `local_endpoint` (browser side) and `cli_bridge` (desktop only, not implemented).
-- [ ] Adapter 1: **`openai_chat`** (configurable `base_url`, headers, model). Used for OpenRouter, Meta, and personal API keys. Streams via SSE. Maps errors (401, 402, 403, 429, 5xx) to typed errors (`auth_failed`, `no_credits`, `region_blocked`, `rate_limited`, `upstream_error`). Honors `Retry-After`.
-- [ ] Preset for **Meta Muse Spark**: base URL `https://api.meta.ai/v1`, bearer key, model id fetched from the model list (it was `muse-spark-1.1` at research time). Preview API; verify region availability and pricing before launch.
-- [ ] Adapter 2: **`openai_responses`** for ChatGPT plan usage (Responses API with a bearer access token, `store: false`, `stream: true`, process the stream through `response.completed`). Strip parameters and tools the preview rejects (VERIFY the "Preview limitations" page).
-- [ ] Adapter 3: **`anthropic`** (Messages API, streaming), for personal API keys only.
-- [ ] Credential crypto: AES-256-GCM, master key from `PAGR_MASTER_KEY` (32 bytes, base64), fresh random nonce per record, a key id per record for rotation. Never log or return credentials. Add a scrubbing logger and a test that greps logs for secrets.
-- [ ] `ConnectionService`: create (API key, Meta key), list (masked label plus last 4 characters), delete, test (`ListModels`), resolve (`user + connection id` to a ready `Provider`, checking ownership).
-- [ ] **OpenRouter OAuth (PKCE)** exactly as in `AI_INTEGRATION_PLAN.md` section 5.3: generate `code_verifier` and `state`, store them server-side for 10 minutes, redirect to `https://openrouter.ai/auth` with `callback_url`, `code_challenge`, `code_challenge_method=S256`, `state` and `key_label`; on callback verify `state`, `POST https://openrouter.ai/api/v1/auth/keys` with the code and verifier, encrypt and store the returned key.
-- [ ] **Sign in with ChatGPT** (ChatGPT plan usage) behind `PAGR_CHATGPT_SIWC_ENABLED`, following `AI_INTEGRATION_PLAN.md` section 5.2: persistent host id, `dynamic_agent_client` first registration with `agent_name_hint=PAGR`, PKCE, scopes `openid profile email offline_access resource.invoke chatgpt.tokens.use.direct`, resource `https://api.openai.com/v1`, ID token validation against OpenAI's JWKS, save the **issued** client id, encrypted token storage, refresh with a per-connection lock. Open-source and self-hosted use is allowed now; the hosted site needs OpenAI's approval, so the hosted button shows "Coming soon" until the flag is enabled.
-- [ ] SSRF protection for user-supplied base URLs (resolve DNS first, block private, loopback, link-local and metadata ranges, https only for remote hosts, re-check after redirects, timeouts and size caps).
-- [ ] Usage tracking: every provider call writes an `events` row (`provider_call`: model, tokens, status). `GET /usage/today` returns counts.
-- [ ] Mock provider for tests (deterministic streaming) and recorded-HTTP fixtures per adapter.
+- [x] `ProviderKind` / adapters: `openai_chat`, `openai_responses`, `anthropic`, and reserved `on_device` and `local_endpoint` (browser side) and `cli_bridge` (desktop only, not implemented).
+- [x] Adapter 1: **`openai_chat`** (configurable `base_url`, headers, model). Used for OpenRouter, Meta, and personal API keys. Streams via SSE. Maps errors (401, 402, 403, 429, 5xx) to typed errors (`auth_failed`, `no_credits`, `region_blocked`, `rate_limited`, `upstream_error`). Honors `Retry-After`.
+- [x] Preset for **Meta Muse Spark**: base URL `https://api.meta.ai/v1`, bearer key, model id fetched from the model list (it was `muse-spark-1.1` at research time). Preview API; verify region availability and pricing before launch.
+- [x] Adapter 2: **`openai_responses`** for ChatGPT plan usage (Responses API with a bearer access token, `store: false`, `stream: true`, process the stream through `response.completed`). Strip parameters and tools the preview rejects (VERIFY the "Preview limitations" page).
+- [x] Adapter 3: **`anthropic`** (Messages API, streaming), for personal API keys only.
+- [x] Credential crypto: AES-256-GCM, master key from `PAGR_MASTER_KEY` (32 bytes, base64), fresh random nonce per record, a key id per record for rotation. Never log or return credentials. Add a scrubbing logger and a test that greps logs for secrets.
+- [x] `ConnectionService`: create (API key, Meta key), list (masked label plus last 4 characters), delete, test (`ListModels`), resolve (`user + connection id` to a ready `Provider`, checking ownership).
+- [x] **OpenRouter OAuth (PKCE)** exactly as in `AI_INTEGRATION_PLAN.md` section 5.3: generate `code_verifier` and `state`, store them server-side for 10 minutes, redirect to `https://openrouter.ai/auth` with `callback_url`, `code_challenge`, `code_challenge_method=S256`, `state` and `key_label`; on callback verify `state`, `POST https://openrouter.ai/api/v1/auth/keys` with the code and verifier, encrypt and store the returned key.
+- [x] **Sign in with ChatGPT** (ChatGPT plan usage) behind `PAGR_CHATGPT_SIWC_ENABLED`, following `AI_INTEGRATION_PLAN.md` section 5.2: persistent host id, `dynamic_agent_client` first registration with `agent_name_hint=PAGR`, PKCE, scopes `openid profile email offline_access resource.invoke chatgpt.tokens.use.direct`, resource `https://api.openai.com/v1`, ID token validation against OpenAI's JWKS, save the **issued** client id, encrypted token storage, refresh with a per-connection lock. Open-source and self-hosted use is allowed now; the hosted site needs OpenAI's approval, so the hosted button shows "Coming soon" until the flag is enabled.
+- [x] SSRF protection for user-supplied base URLs (resolve DNS first, block private, loopback, link-local and metadata ranges, https only for remote hosts, re-check after redirects, timeouts and size caps).
+- [x] Usage tracking: every provider call writes an `events` row (`provider_call`: model, tokens, status). `GET /usage/today` returns counts.
+- [x] Mock provider for tests (deterministic streaming) and recorded-HTTP fixtures per adapter.
 
 **Acceptance:** the shared provider contract suite passes for every adapter; stored credentials are unreadable in the DB and absent from logs; the OpenRouter flow works end to end with a real account in a manual test; the ChatGPT flow works end to end against a real account in a self-host test; SSRF tests pass.
 
@@ -256,58 +267,58 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
 
 **Sidecar (Python, FastAPI):**
 
-- [ ] `POST /extract/pdf` (file) returns `{pages:[{page, text}], page_count}` using PyMuPDF. If a PDF has almost no extractable text, return error `scanned_pdf_unsupported` (OCR is post-MVP).
-- [ ] `POST /extract/url` (url) fetches with a 15s timeout and a 10 MB cap, extracts main article text (e.g., `trafilatura`). **SSRF protection:** resolve DNS first, reject private, loopback, link-local and metadata IP ranges, re-check after redirects, limit redirects to 3, allow only http(s).
-- [ ] `POST /extract/youtube` (url) fetches captions via `yt-dlp` (manual captions preferred, auto captions fallback) and returns timestamped text. Error `no_captions` when none exist.
-- [ ] `POST /embed` (`{texts:[...]}`) returns 384-dim vectors using a small multilingual model through `fastembed` (for example `paraphrase-multilingual-MiniLM-L12-v2`; confirm availability, and record the exact model id returned in the response). Batch size cap. Model loaded once at startup.
-- [ ] `GET /healthz`. Internal network only; shared-secret header between the Go app and the sidecar.
-- [ ] `pytest` coverage for each endpoint, including SSRF rejection cases.
+- [x] `POST /extract/pdf` (file) returns `{pages:[{page, text}], page_count}` using PyMuPDF. If a PDF has almost no extractable text, return error `scanned_pdf_unsupported` (OCR is post-MVP).
+- [x] `POST /extract/url` (url) fetches with a 15s timeout and a 10 MB cap, extracts main article text (e.g., `trafilatura`). **SSRF protection:** resolve DNS first, reject private, loopback, link-local and metadata IP ranges, re-check after redirects, limit redirects to 3, allow only http(s).
+- [x] `POST /extract/youtube` (url) fetches captions via `yt-dlp` (manual captions preferred, auto captions fallback) and returns timestamped text. Error `no_captions` when none exist.
+- [x] `POST /embed` (`{texts:[...]}`) returns 384-dim vectors using a small multilingual model through `fastembed` (for example `paraphrase-multilingual-MiniLM-L12-v2`; confirm availability, and record the exact model id returned in the response). Batch size cap. Model loaded once at startup.
+- [x] `GET /healthz`. Internal network only; shared-secret header between the Go app and the sidecar.
+- [x] `pytest` coverage for each endpoint, including SSRF rejection cases.
 
 **Go ingestion:**
 
-- [ ] `POST /notebooks/{id}/sources`: validate type, size (PDF max 25 MB, text max 500k chars), `Can(add_source)`. Store the file via `BlobStore`, insert `sources` row `queued`, enqueue River job `IngestSource`. Return 202 with the source.
-- [ ] `IngestSource` worker: set `processing`, call the sidecar to extract, **chunk**, embed in batches, insert chunks, set `ready`. On failure set `failed` with a user-readable `error`. Retries: 3 attempts with backoff; non-retryable errors (`scanned_pdf_unsupported`, `no_captions`, 4xx) fail immediately.
-- [ ] **Chunking:** about 800 tokens (approximate by characters, 3,200) with 15% overlap, splitting on paragraph then sentence boundaries. Store `page`, `char_start`, `char_end` relative to the source's extracted text so citations and highlights can anchor back.
-- [ ] Store the full extracted text (per page) as a blob so `GET /sources/{id}/content` can serve the reader view.
-- [ ] Source deletion removes chunks, blobs, and highlights.
-- [ ] Per-source summary and key topics: `POST /sources/{id}/summarize` enqueues `SummarizeSource` (one provider call returning JSON `{summary, key_topics[]}` in the notebook's output language). Setting `auto_summarize` (per user, default off) triggers it automatically after ingestion.
-- [ ] Event logging: `source_added`, `source_ready`, `source_failed`.
+- [x] `POST /notebooks/{id}/sources`: validate type, size (PDF max 25 MB, text max 500k chars), `Can(add_source)`. Store the file via `BlobStore`, insert `sources` row `queued`, enqueue River job `IngestSource`. Return 202 with the source.
+- [x] `IngestSource` worker: set `processing`, call the sidecar to extract, **chunk**, embed in batches, insert chunks, set `ready`. On failure set `failed` with a user-readable `error`. Retries: 3 attempts with backoff; non-retryable errors (`scanned_pdf_unsupported`, `no_captions`, 4xx) fail immediately.
+- [x] **Chunking:** about 800 tokens (approximate by characters, 3,200) with 15% overlap, splitting on paragraph then sentence boundaries. Store `page`, `char_start`, `char_end` relative to the source's extracted text so citations and highlights can anchor back.
+- [x] Store the full extracted text (per page) as a blob so `GET /sources/{id}/content` can serve the reader view.
+- [x] Source deletion removes chunks, blobs, and highlights.
+- [x] Per-source summary and key topics: `POST /sources/{id}/summarize` enqueues `SummarizeSource` (one provider call returning JSON `{summary, key_topics[]}` in the notebook's output language). Setting `auto_summarize` (per user, default off) triggers it automatically after ingestion.
+- [x] Event logging: `source_added`, `source_ready`, `source_failed`.
 
 **Acceptance:** upload a sample PDF, URL, pasted text, and a captioned YouTube link; each reaches `ready` with chunks and embeddings; failure cases show clear messages; deleting a source cleans up everything.
 
 ### Phase 5: Retrieval and cited chat (L)
 
-- [ ] **Hybrid retrieval** in `retrieval/`: given `notebook_id`, selected `source_ids`, query text:
+- [x] **Hybrid retrieval** in `retrieval/`: given `notebook_id`, selected `source_ids`, query text:
   1. Embed the query (sidecar).
   2. Vector search: top 30 by cosine distance, restricted to the selected sources.
   3. Full-text search: top 30 by `ts_rank_cd` using `websearch_to_tsquery`.
   4. Merge with **Reciprocal Rank Fusion** (`score = sum(1 / (60 + rank))`) and keep the top 8.
   5. Return chunks with source title, page, and offsets.
-- [ ] **Prompt assembly** (`chat/prompt.go`):
+- [x] **Prompt assembly** (`chat/prompt.go`):
   - System: role and rules (see Appendix A), the notebook's `instructions`, output language, today's date.
   - Context: numbered blocks `[1]..[k]` containing the chunk text and its source title and page.
   - If a `selection` is attached (specific replying), include it first as "The user is asking about this passage" and give it priority.
   - History: last 10 turns (token-budgeted).
-- [ ] `POST /chats/{id}/messages` streams SSE: forward `token` events; parse `[n]` markers from the output; emit a `citations` event mapping `n` to chunk and source; persist the assistant message with `citations` and token counts; emit `done`.
-- [ ] **Web cross-reference** (`websearch/`, injectable `Searcher`; default no-key DuckDuckGo HTML, fixed host, timeout + result cap, no user-supplied URL is ever fetched): when relevant source chunks exist, answer from them with `[n]` citations AND cross-check against web results cited as `[Wn]` (title + URL), flagging conflicts explicitly with the sources primary. When no relevant source info exists (all scores below the configurable threshold, or zero enabled/ready selected sources), answer from web search instead of flat-refusing, labelled `from_web` / not-from-sources. If web search fails or returns nothing, degrade honestly: grounded answers stay sources-only (`web_unavailable`), no-source answers are general knowledge labelled unverified, and `[Wn]` markers are validated so web citations cannot be fabricated. Only the question text is sent to the search provider. `PAGR_WEB_CROSS_REFERENCE=false` disables it and restores the deterministic "sources don't cover this" refusal (below threshold, no provider call) plus general-knowledge zero-sources answers labelled "not from your sources". The answer basis (`sources` / `sources_web_checked` / `from_web` / `general` / `sources_dont_cover`) and web citations persist on the message so labelling survives reload.
-- [ ] **On-device path:** `POST /notebooks/{id}/retrieve` runs retrieval and returns the assembled prompt context plus the citation map (using a smaller context budget). The browser runs the on-device model, then saves the finished exchange with `POST /chats/{id}/messages/client`. The server never calls a provider for this path.
-- [ ] Chat titles: derive from the first user message (no extra model call).
-- [ ] Error handling: map provider errors to friendly SSE `error` events (no credits, rate limited, invalid key, model unavailable) with a code the UI can act on.
-- [ ] Tests: retrieval ranks a known passage first; RRF merging is deterministic; the prompt contains only selected sources; citations map back to real chunk ids; cancelling the HTTP request cancels the provider call.
-- [ ] Events: `chat_message_sent`, `chat_answered`.
+- [x] `POST /chats/{id}/messages` streams SSE: forward `token` events; parse `[n]` markers from the output; emit a `citations` event mapping `n` to chunk and source; persist the assistant message with `citations` and token counts; emit `done`.
+- [x] **Web cross-reference** (`websearch/`, injectable `Searcher`; default no-key DuckDuckGo HTML, fixed host, timeout + result cap, no user-supplied URL is ever fetched): when relevant source chunks exist, answer from them with `[n]` citations AND cross-check against web results cited as `[Wn]` (title + URL), flagging conflicts explicitly with the sources primary. When no relevant source info exists (all scores below the configurable threshold, or zero enabled/ready selected sources), answer from web search instead of flat-refusing, labelled `from_web` / not-from-sources. If web search fails or returns nothing, degrade honestly: grounded answers stay sources-only (`web_unavailable`), no-source answers are general knowledge labelled unverified, and `[Wn]` markers are validated so web citations cannot be fabricated. Only the question text is sent to the search provider. `PAGR_WEB_CROSS_REFERENCE=false` disables it and restores the deterministic "sources don't cover this" refusal (below threshold, no provider call) plus general-knowledge zero-sources answers labelled "not from your sources". The answer basis (`sources` / `sources_web_checked` / `from_web` / `general` / `sources_dont_cover`) and web citations persist on the message so labelling survives reload.
+- [x] **On-device path:** `POST /notebooks/{id}/retrieve` runs retrieval and returns the assembled prompt context plus the citation map (using a smaller context budget). The browser runs the on-device model, then saves the finished exchange with `POST /chats/{id}/messages/client`. The server never calls a provider for this path.
+- [x] Chat titles: derive from the first user message (no extra model call).
+- [x] Error handling: map provider errors to friendly SSE `error` events (no credits, rate limited, invalid key, model unavailable) with a code the UI can act on.
+- [x] Tests: retrieval ranks a known passage first; RRF merging is deterministic; the prompt contains only selected sources; citations map back to real chunk ids; cancelling the HTTP request cancels the provider call.
+- [x] Events: `chat_message_sent`, `chat_answered`.
 
 **Acceptance:** with a real model, asking a question about an uploaded PDF returns a streamed answer with working `[n]` citations that resolve to the right passages; toggling a source off removes it from the context.
 
 ### Phase 6: Frontend foundation and PWA (L)
 
-- [ ] Scaffold `/web`: Vite + React + TS (strict), Tailwind, shadcn/ui, React Router, TanStack Query, Zustand, `react-i18next` (English only now, but every string goes through `t()`).
-- [ ] Generated API client from `openapi.yaml` (`openapi-typescript` + `openapi-fetch`); a wrapper that injects the CSRF header and handles 401 by redirecting to sign in.
-- [ ] Design tokens: use the PAGR palette (background `#1A0508`, crimson `#C8102E`, off-white `#EDEAE6`, accent gray-white `#D9D5D2`). Light and dark theme support; dark is the default. Keep tokens in one file so the logo and brand can change.
-- [ ] App shell: top bar, notebook switcher, responsive layout (sidebar becomes a drawer under 768px).
-- [ ] Auth screens (sign up, sign in) with validation and error states.
-- [ ] Notebook list screen (create, rename, delete with confirmation, empty state).
-- [ ] **PWA:** `vite-plugin-pwa` with manifest (name, short name, theme color, icons 192/512/maskable as placeholders), service worker precaching the app shell, runtime caching for static assets only (never cache API responses with user data), update prompt, offline fallback page.
-- [ ] Global error boundary and toast system. Loading skeletons.
+- [x] Scaffold `/web`: Vite + React + TS (strict), Tailwind, shadcn/ui, React Router, TanStack Query, Zustand, `react-i18next` (English only now, but every string goes through `t()`).
+- [x] Generated API client from `openapi.yaml` (`openapi-typescript` + `openapi-fetch`); a wrapper that injects the CSRF header and handles 401 by redirecting to sign in.
+- [x] Design tokens: use the PAGR palette (background `#1A0508`, crimson `#C8102E`, off-white `#EDEAE6`, accent gray-white `#D9D5D2`). Light and dark theme support; dark is the default. Keep tokens in one file so the logo and brand can change.
+- [x] App shell: top bar, notebook switcher, responsive layout (sidebar becomes a drawer under 768px).
+- [x] Auth screens (sign up, sign in) with validation and error states.
+- [x] Notebook list screen (create, rename, delete with confirmation, empty state).
+- [x] **PWA:** `vite-plugin-pwa` with manifest (name, short name, theme color, icons 192/512/maskable as placeholders), service worker precaching the app shell, runtime caching for static assets only (never cache API responses with user data), update prompt, offline fallback page.
+- [x] Global error boundary and toast system. Loading skeletons.
 - [ ] Vitest setup and a Playwright smoke test (sign up, create notebook).
 
 **Acceptance:** installable on Chrome and Android; usable at 360px; Lighthouse PWA checks pass; no hard-coded strings.
@@ -373,7 +384,7 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
 ### Phase 11: Launch choice, AI connection UI, and per-notebook instructions (L)
 
 - [x] **Two-path launch screen** (shown after first sign-up, and at sign-in whenever the user has no working connection; reopenable from Settings; never blocks the app, with a "Decide later" link and a banner):
-  - Card 1: **"Use the model on this device."** Copy: runs on your phone or computer, no account, no cost, works offline after setup, simpler answers. Never use the words "local model". Shows the device check result (good, limited, unsupported) and disables the primary button when unsupported.
+  - Card 1: **"Use the model on this device."** Copy: runs on your phone or computer, no account, no cost, model runs on this device (retrieval/saving still need the server), simpler answers. Never use the words "local model". Shows the device check result (good, limited, unsupported) and disables the primary button when unsupported.
   - Card 2: **"Bring your own AI."** Copy: sign in, or paste an API key from a provider you already use. (Superseded by the provider-selector follow-up below: one BYO action into Connect, then sign-in vs API-key provider dropdown.) A "More options" disclosure for a personal API key and a custom or local endpoint.
   - Availability badges: ChatGPT shows "Coming soon" when its flag is off; Meta shows "Preview".
   - Copy deck and states are in `AI_INTEGRATION_PLAN.md` sections 2 and 10.
@@ -402,13 +413,13 @@ type ChatRequest struct { Model string; System string; Messages []Message; MaxTo
 
 Read `AI_INTEGRATION_PLAN.md` section 5.1 first. Goal: the default path. A small model runs inside the user's browser or installed PWA on their own device, with no server cost.
 
-- [ ] Add `@mlc-ai/web-llm`. Run the engine in a **dedicated Web Worker**. Wrap it in the TypeScript `BrowserProvider` interface (streaming tokens, abort via `AbortSignal`, same contract tests as server providers).
-- [ ] **Model config file** (`web/src/config/ondevice-models.ts`) with tiers S, M, L, each with model id, approximate download size, minimum memory and context length. Verify ids, sizes and licenses against the current WebLLM model list. No ids in code paths.
-- [ ] **Device check:** WebGPU present, adapter available, memory estimate, free storage, optional timing benchmark. Classify as `good`, `limited` or `unsupported`; pick a tier. No WebGPU or no adapter (Firefox on Linux, where WebGPU is not on by default and WebLLM has no non-WebGPU path) is `limited` with the WASM/CPU fallback model (SmolLM2 360M Instruct q4, about 388 MB, `@huggingface/transformers` in a worker), not unsupported; only storage under the download plus headroom is unsupported. Log results to `events` (`ondevice_check`) for tuning. Treat iPhones as `limited` by default because of per-tab memory limits, and retry with a smaller tier if the page is killed.
-- [ ] **Download manager:** show size first, recommend Wi-Fi, progress bar, pause and resume where possible, retry, persistent storage request, "Remove downloaded model" in Settings, storage-low warning. Warm-up generation after download.
-- [ ] **Small-model prompting:** top 3 to 4 chunks, trimmed; strict grounded instructions with `[n]` citations; low temperature; max output length. Long outputs (study guide, briefing) are generated per section and stitched in the browser, then saved through the outputs API.
-- [ ] Use the on-device flow of Phase 5 (`/retrieve` then `/messages/client`) and the outputs API for generation results.
-- [ ] Battery and heat: pause when the tab is hidden for long; warn on low battery where the Battery API exists. Be honest in the UI that answers on this path are simpler and some languages are best effort.
+- [x] Add `@mlc-ai/web-llm`. Run the engine in a **dedicated Web Worker**. Wrap it in the TypeScript `BrowserProvider` interface (streaming tokens, abort via `AbortSignal`, same contract tests as server providers).
+- [x] **Model config file** (`web/src/config/ondevice-models.ts`) with tiers S, M, L, each with model id, approximate download size, minimum memory and context length. Verify ids, sizes and licenses against the current WebLLM model list. No ids in code paths.
+- [x] **Device check:** WebGPU present, adapter available, memory estimate, free storage, optional timing benchmark. Classify as `good`, `limited` or `unsupported`; pick a tier. No WebGPU or no adapter (Firefox on Linux, where WebGPU is not on by default and WebLLM has no non-WebGPU path) is `limited` with the WASM/CPU fallback model (SmolLM2 360M Instruct q4, about 388 MB, `@huggingface/transformers` in a worker), not unsupported; only storage under the download plus headroom is unsupported. Log results to `events` (`ondevice_check`) for tuning. Treat iPhones as `limited` by default because of per-tab memory limits, and retry with a smaller tier if the page is killed.
+- [x] **Download manager:** show size first, recommend Wi-Fi, progress bar, pause and resume where possible, retry, persistent storage request, "Remove downloaded model" in Settings, storage-low warning. Warm-up generation after download.
+- [x] **Small-model prompting:** top 3 to 4 chunks, trimmed; strict grounded instructions with `[n]` citations; low temperature; max output length. Long outputs (study guide, briefing) are generated per section and stitched in the browser, then saved through the outputs API.
+- [x] Use the on-device flow of Phase 5 (`/retrieve` then `/messages/client`) and the outputs API for generation results.
+- [x] Battery and heat: pause when the tab is hidden for long; warn on low battery where the Battery API exists. Be honest in the UI that answers on this path are simpler and some languages are best effort.
 - [ ] Test matrix: recent Chrome on Android, Safari 26 on iPhone, one low-end Android phone (fallback path), Chrome on desktop, Firefox on Linux (processor fallback: setup offered, download, warm-up, cited answer, remove).
 - [ ] Tests: device classification with mocked capabilities, provider contract tests, Playwright with a mocked engine.
 
@@ -427,8 +438,8 @@ Read `AI_INTEGRATION_PLAN.md` section 5.1 first. Goal: the default path. A small
 - [x] **Resilience:** request timeouts, provider call timeouts with cancellation, graceful shutdown for API and worker, River job timeouts, stuck-job cleanup, idempotent ingestion.
 - [x] **Data lifecycle:** account deletion endpoint that removes all user data (notebooks owned, sources, blobs, connections, events); data export endpoint (JSON of notebooks, notes, highlights, outputs).
 - [ ] **Observability:** structured logs with request and job IDs, `/readyz` checks Postgres, sidecar, and blob store; basic metrics endpoint (optional); error reporting hook.
-- [ ] **Performance:** index review with `EXPLAIN` on retrieval queries; load test chat and ingestion at small scale; pagination on all list endpoints; cache static assets.
-- [ ] **Accessibility and UX pass:** keyboard navigation, focus states, color contrast (WCAG AA), reduced motion, screen-reader labels on citation chips and highlight controls, empty and error states everywhere.
+- [x] **Performance:** index review with `EXPLAIN` on retrieval queries; load test chat and ingestion at small scale; pagination on all list endpoints; cache static assets.
+- [x] **Accessibility and UX pass:** keyboard navigation, focus states, color contrast (WCAG AA), reduced motion, screen-reader labels on citation chips and highlight controls, empty and error states everywhere.
 - [x] **Backups:** documented `pg_dump` schedule and restore test.
 
 **Acceptance:** the authorization matrix test passes; CI scanners are clean; a restore from backup works; Lighthouse accessibility score is 90 or higher.
@@ -441,15 +452,40 @@ Read `AI_INTEGRATION_PLAN.md` section 5.1 first. Goal: the default path. A small
 
 ### Phase 13: Deployment and release (M)
 
-- [ ] `docker-compose.prod.yml`: Caddy (automatic HTTPS), api, worker, sidecar, postgres, blob volume or S3. Non-root containers, read-only filesystems where possible, resource limits, restart policies.
-- [ ] Production env documentation: required secrets, how to generate `PAGR_MASTER_KEY`, domain configuration, OpenRouter callback URL.
-- [ ] Database migration on deploy (`pagr migrate`), zero-downtime notes.
-- [ ] README: self-hosting guide in 10 steps; screenshots placeholder.
-- [ ] Legal basics: Terms and Privacy pages (placeholders for the owner to finalize), cookie notice if needed, AGPL source link in the footer (AGPL requires offering source to network users).
+- [x] `docker-compose.prod.yml`: Caddy (automatic HTTPS), api, worker, sidecar, postgres, blob volume or S3. Non-root containers, read-only filesystems where possible, resource limits, restart policies.
+- [x] Production env documentation: required secrets, how to generate `PAGR_MASTER_KEY`, domain configuration, OpenRouter callback URL.
+- [x] Database migration on deploy (`pagr migrate`), zero-downtime notes.
+- [x] README: self-hosting guide in 10 steps; screenshots placeholder.
+- [x] Legal basics: Terms and Privacy pages (placeholders for the owner to finalize), cookie notice if needed, AGPL source link in the footer (AGPL requires offering source to network users).
 - [ ] Contribution setup: CLA Assistant configured, issue and PR templates, `CODE_OF_CONDUCT.md`.
 - [ ] Release checklist (below) and tag `v0.1.0`.
 
 **Acceptance:** a fresh server can run the whole stack from the README in under 30 minutes; the release checklist passes.
+
+> Status (2026-12-31): hosted deployment DONE — alpha live at
+> https://pagr.boxd.sh on a separate boxd machine (2 vCPU / 8 GiB,
+> auto-suspend/hibernate off, everything including frontend on the
+> one host behind boxd HTTPS; `deploy/docker-compose.boxd.yml` +
+> auto-deploy timer redeploy `main` within ~2 minutes, health-checked).
+> Production secrets live only in `deploy/.env.prod` on that VM
+> (chmod 600, never printed); a secure off-VM master-key backup is
+> still outstanding. OpenRouter sign-in verified in production;
+> ChatGPT stays Coming soon pending OpenAI approval. Still open from
+> this phase: CLA Assistant/templates/`CODE_OF_CONDUCT.md`, the
+> `v0.1.0` tag, custom domain, and a clean-machine self-host run
+> timed against the README.
+>
+> Audit addendum (2026-12-31, shipped live): route code-splitting
+> (landing bundle 1,094KB → 470KB), SQL pagination (LIMIT/OFFSET in
+> sqlc queries — supersedes the Phase 12 note about in-handler
+> slicing), HNSW-first vector search, ingest caps/timeouts (25 MB
+> file, 5M extracted chars / 5,000 pages, 15 min ingest, nested
+> extract/embed budgets, dedicated converter service for legacy
+> formats), modal focus traps, lazy Notes/Tiptap, PWA self-update
+> hourly/on focus, floating header with settings/account dropdowns,
+> theme follow-device, custom dropdowns, chat Markdown rendering,
+> compact citations, and citation-click scroll with no
+> auto-highlight (only user highlights show).
 
 ---
 
@@ -488,15 +524,15 @@ Rules: no real provider calls in CI; deterministic mock provider; tests must pas
 
 ## 9. Release checklist (MVP "done")
 
-- [ ] All phases 0 to 13 (including 11A) acceptance criteria pass
+- [x] All phases 0 to 13 (including 11A) built, merged, and deployed to alpha (verification leftovers below stay open)
 - [ ] A new user can complete the full journey on a phone: sign up, pick the on-device model or connect ChatGPT or OpenRouter, create a notebook, add a PDF and a URL, ask a cited question, highlight and ask about a passage, write a manual note, save a chat answer as a note, generate a study guide in another language, install the PWA
-- [ ] No feature from section 1.2 leaked in
-- [ ] Authorization matrix, SSRF, and secret-leak tests pass
-- [ ] Credentials verified encrypted at rest and absent from logs
+- [x] No feature from section 1.2 leaked in
+- [x] Authorization matrix, SSRF, and secret-leak tests pass
+- [x] Credentials verified encrypted at rest and absent from logs
 - [ ] AGPL license, SPDX headers, source link in footer, CLA configured
 - [ ] README self-hosting guide verified on a clean machine
-- [ ] Backup and restore verified
-- [ ] Known limitations documented (no OCR, no group features, free-tier rate limits)
+- [x] Backup and restore verified
+- [x] Known limitations documented (no OCR, no group features, free-tier rate limits)
 
 ---
 
@@ -513,6 +549,15 @@ Rules: no real provider calls in CI; deterministic mock provider; tests must pas
 9. T3 Code style CLI bridge, desktop only (section 7)
 10. Native Android (Kotlin client generated from the OpenAPI spec), then desktop
 11. OCR for scanned PDFs
+12. Notebook migration/import from Gemini Notebook (brainstorm next)
+13. Hosted default AI option paid for by the operator, so Pagr is not purely BYOK (later; premium-funded)
+14. Verification backlog: real keys per provider preset, real Ollama endpoint, relevance-threshold tuning, real-device on-device timing, full physical-phone PWA journey
+15. Public-launch leftovers: custom domain/DNS, secure master-key backup, Terms/Privacy operator review, CLA/templates/Code of Conduct, `v0.1.0` tag
+
+**Ready next (not started):** post-MVP features in the order above,
+starting with camera + voice capture (F10), and mobile beyond the
+PWA — native Android (Kotlin) after launch, PWA remains for Apple.
+Do not start these without the owner's go-ahead.
 
 ---
 
@@ -530,7 +575,7 @@ PAGR_SIDECAR_SECRET=        # shared secret for sidecar calls
 PAGR_BLOB_DRIVER=local      # local | s3
 PAGR_BLOB_PATH=/data/blobs
 PAGR_S3_ENDPOINT= PAGR_S3_BUCKET= PAGR_S3_ACCESS_KEY= PAGR_S3_SECRET_KEY=
-PAGR_MAX_PDF_MB=25
+PAGR_MAX_PDF_MB=25   # per-file upload cap (all document formats)
 PAGR_OPENROUTER_CALLBACK_URL=http://localhost:5173/settings/connections/openrouter
 PAGR_CHATGPT_SIWC_ENABLED=false   # true for self-host, or after OpenAI approval for the hosted site
 PAGR_CHATGPT_CALLBACK_URL=http://localhost:5173/settings/connections/chatgpt

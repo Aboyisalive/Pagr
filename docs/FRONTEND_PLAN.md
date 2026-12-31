@@ -1,6 +1,8 @@
 # PAGR: Frontend Plan
 
 Companion to `SPEC.md`, `MVP_BUILD_PLAN.md` (Phases 6 to 11A) and `AI_INTEGRATION_PLAN.md`.
+
+> **Status (2026-12-31): F1–F9 shipped in the live alpha** (https://pagr.boxd.sh). F10 camera/voice capture is post-MVP: entry points labelled "Soon", ready to build next, not started. This file is now the as-built record plus the F10 plan.
 Where this file differs from them on the items in sections 5 and 6, this file wins.
 
 ## 1. Stack
@@ -17,7 +19,7 @@ Where this file differs from them on the items in sections 5 and 6, this file wi
 ## 2. Rules
 
 - Mobile-first. Everything works at 360px.
-- Dark by default, light theme supported. No green.
+- Dark by default; light and follow-device themes supported. No green.
 - Never cache API responses that hold user data.
 - The interface never says "local model".
 - Highlights are personal.
@@ -34,7 +36,7 @@ Brand tokens, kept in one file:
 
 Contrast: crimson on the background is too faint for small text. Use crimson as a fill with off-white text, including citation chips. Status chips carry an icon and a label.
 
-The logo and "PaGR" wordmark stay as placeholders.
+Logo/wordmark assets live in `assets/` and `web/public/`; the floating header shows the coloured logo + PaGR name (icon only on mobile landing).
 
 ## 3. Screens and layout
 
@@ -44,12 +46,15 @@ The logo and "PaGR" wordmark stay as placeholders.
 4. Notebook workspace: Sources, Chat, Notes, Outputs
 5. Settings: connections, model defaults, language, summaries, notebook instructions
 
-- **Desktop:** Sources left, Chat center, Notes and Outputs right.
-- **Mobile:** bottom tab bar. The source viewer opens full screen, and Back returns to the same place in chat.
+- **Desktop:** Sources left, Chat center, Studio (Studio/Notes/Highlights) right; notebook Settings sits with Sources on the left.
+- **Mobile:** segmented tabs, genuinely different from desktop. The source viewer opens full screen, and Back returns to the same place in chat.
+- **Header:** no top bar — a clean floating header (logo/name left; search, view toggle, settings gear, account avatar right) on notebooks home and Connect, with solid settings/account dropdowns. Theme submenu: Dark / Light / Follow device. All dropdowns are custom components, not native selects.
+- **Chat:** answers render Markdown with compact citations; clicking a citation scrolls the source viewer to the passage and never auto-highlights it — only user-created highlights are marked. Markdown sources render formatted in the viewer.
+- **Performance/a11y as built:** route code-splitting, lazy Notes/Tiptap, modal focus traps, PWA self-update hourly and on tab focus.
 
 ## 4. Build order
 
-Before F1: `api/openapi.yaml` must exist. Where a backend endpoint is not ready, mock it.
+Before F1: `api/openapi.yaml` must exist. Where a backend endpoint is not ready, mock it. (Historical: F1–F9 now run against the real backend.)
 
 | Step | Build | Done when |
 |---|---|---|

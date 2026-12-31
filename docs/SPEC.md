@@ -1,10 +1,10 @@
 # Pagr — Product Specification
 
-Version 0.3 · Draft · Owner: Col
+Version 0.4 · Alpha live at https://pagr.boxd.sh since 2026-12-30 · Owner: Col
 
 ## 1. Overview
 
-Pagr is an open-source, AI-powered study and research notebook, positioned as a NotebookLM replacement. Users build notebooks from their own sources and notes, chat with an AI that answers from those sources with citations, and generate study material (quizzes, flashcards, mind maps, reports and more). The user chooses the AI: Pagr runs a small model on the user’s own device by default and also supports bring-your-own-AI (BYOAI). Groups can share notebooks and study together.
+Pagr is an open-source, AI-powered study and research notebook, positioned as a NotebookLM replacement. Users build notebooks from their own sources and notes, chat with an AI that answers from those sources with citations, and generate study material (quizzes, flashcards, mind maps, reports and more). The user chooses the AI: Pagr runs a small model on the user’s own device by default and also supports bring-your-own-AI (BYOAI). Groups can share notebooks and study together. The current alpha covers the MVP scope in §3.1; quizzes, flashcards, mind maps, reports, and group study are later phases (§3.2–§3.3).
 
 **One-line pitch:** an AI study notebook where you pick the model, take notes by hand or voice, and learn in a way that adapts to you.
 
@@ -42,17 +42,18 @@ Primary audience: students and self-learners who want control over their AI and 
 ### 3.1 MVP
 
 - Auth, users, notebooks. Schema includes owner and group ownership from day one.
-- Source ingestion: document upload (PDF, Word (.docx/.docm/.dotx/.dotm/.doc/.dot/.rtf), LibreOffice/OpenDocument (.odt/.ott/.fodt and legacy writer formats), Markdown, plain text, HTML/MHTML, EPUB and XPS), URL, pasted text, YouTube transcript.
-- Per-source summary and key topics generated on add.
+- Source ingestion: document upload (PDF, Word (.docx/.docm/.dotx/.dotm/.doc/.dot/.rtf), LibreOffice/OpenDocument (.odt/.ott/.fodt and legacy writer formats), Markdown, plain text, HTML/MHTML, EPUB and XPS, up to 25 MB per file), URL, pasted text, YouTube transcript.
+- Per-source summary generated on demand (**Generate summary**), not on add; optional auto-summarize setting.
 - Source selection: toggle sources on or off per chat.
 - Source-grounded chat with streaming and citations linking to the exact passage, cross-checked against web search; questions the sources don't cover are answered from the web, clearly labelled.
 - Per-notebook chat instructions (persona or goal for the assistant).
 - Manual notes: a notebook can exist with no sources.
-- Highlighting: colored overlays anchored to text ranges.
+- Highlighting: user-created colored overlays anchored to text ranges. Citations never auto-highlight; only highlights the user makes are shown.
 - Specific replying: select text, ask about it in chat.
 - Save a chat response as a note.
-- AI connection: a launch choice between the on-device model and bring your own AI; BYO then offers sign-in (ChatGPT, OpenRouter — limited providers) or an API key chosen from a provider dropdown (NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom OpenAI-compatible endpoint), followed by a model dropdown. A model picker per chat and a usage meter are included.
+- AI connection: a launch choice between the on-device model and bring your own AI; BYO then offers sign-in (OpenRouter, verified working in production; ChatGPT shown as coming soon, pending OpenAI approval for the hosted site — limited providers) or an API key chosen from a provider dropdown (NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom OpenAI-compatible endpoint), followed by a model dropdown. A model picker per chat and a usage meter are included.
 - Multi-language outputs.
+- Floating header with settings and account dropdowns (custom dropdowns, not native selects); theme dark, light, or follow device; an account page. Chat answers render Markdown with compact citations; clicking a citation scrolls to the cited passage without auto-highlighting it.
 - Basic generation: summaries, study guides, FAQs, briefing docs. Multiple saved outputs per notebook.
 - Events logging table (append-only) to feed adaptive study later.
 
@@ -89,23 +90,23 @@ Primary audience: students and self-learners who want control over their AI and 
 
 ### 4.1 Ingestion
 
-Upload or paste a source. A Go background worker sends the file to a small Python extraction service (PDF parsing and OCR), then chunks the text, embeds the chunks, and stores them in Postgres with pgvector. The embedding model id is stored on every chunk, and each notebook keeps one embedding model so retrieval stays consistent whichever chat model the user picks. It also generates a short summary and key topics. Status is visible in the UI (queued, processing, ready, failed).
+Upload or paste a source. A Go background worker sends the file to a small Python extraction service (PDF parsing and OCR), then chunks the text, embeds the chunks, and stores them in Postgres with pgvector. The embedding model id is stored on every chunk, and each notebook keeps one embedding model so retrieval stays consistent whichever chat model the user picks. Summaries are generated on demand per source, not on add. Status is visible in the UI (queued, processing, ready, failed).
 
 ### 4.2 Cited chat
 
-The user selects which sources are active. The backend retrieves the top chunks from those sources with hybrid search (pgvector similarity plus Postgres full-text search, merged by reciprocal rank fusion), builds the prompt (notebook instructions plus context plus question), and streams the answer over SSE. Every source claim carries a `[n]` citation that opens the source at the cited passage. Sources come first, but chat does not flat-refuse when they lack the answer: grounded answers are cross-checked against web search (distinct `[Wn]` citations with title and URL, linking out), conflicts between the web and the sources are flagged explicitly with the sources remaining primary for what the user's material says, and when no relevant source info exists the assistant answers from web search instead, clearly labelled not-from-sources/from-web. If web search fails or returns nothing, the answer degrades honestly — sources-only when grounded, general knowledge labelled unverified when not — and web citations are never fabricated. Only the question text is sent to the search provider (DuckDuckGo, no key, by default); operators can disable web cross-reference entirely (`PAGR_WEB_CROSS_REFERENCE=false`), which restores sources-only chat with a plain "your sources don't cover this" refusal. This is a single search per turn for verification, not Deep Research or source discovery (still Phase 2): no crawling, no research reports, and web results never become sources automatically.
+The user selects which sources are active. The backend retrieves the top chunks from those sources with hybrid search (pgvector similarity plus Postgres full-text search, merged by reciprocal rank fusion), builds the prompt (notebook instructions plus context plus question), and streams the answer over SSE. Every source claim carries a compact `[n]` citation in Markdown-rendered answers; clicking it scrolls the source viewer to the cited passage without auto-highlighting it — highlights are only the ones the user creates. Sources come first, but chat does not flat-refuse when they lack the answer: grounded answers are cross-checked against web search (distinct `[Wn]` citations with title and URL, linking out), conflicts between the web and the sources are flagged explicitly with the sources remaining primary for what the user's material says, and when no relevant source info exists the assistant answers from web search instead, clearly labelled not-from-sources/from-web. If web search fails or returns nothing, the answer degrades honestly — sources-only when grounded, general knowledge labelled unverified when not — and web citations are never fabricated. Only the question text is sent to the search provider (DuckDuckGo, no key, by default); operators can disable web cross-reference entirely (`PAGR_WEB_CROSS_REFERENCE=false`), which restores sources-only chat with a plain "your sources don't cover this" refusal. This is a single search per turn for verification, not Deep Research or source discovery (still Phase 2): no crawling, no research reports, and web results never become sources automatically.
 
 ### 4.3 Highlights and specific replying
 
-A highlight stores the source id, a text-quote anchor (exact text with surrounding context, plus offsets), a color, and an optional note, so it survives re-rendering. Selecting text and choosing Ask adds that range as priority context for the next message and as a citation target. Highlights are personal by default and can be shared with others on request.
+A highlight stores the source id, a text-quote anchor (exact text with surrounding context, plus offsets), a color, and an optional note, so it survives re-rendering. Selecting text and choosing Ask adds that range as priority context for the next message and as a citation target. Highlights are personal by default and can be shared with others on request. Citation navigation scrolls only and never creates a highlight.
 
 ### 4.4 BYOAI
 
 On first launch and at sign-in, the user chooses between two paths. The interface never uses the words “local model”.
 
-- **Use the model on this device (the default).** A small model runs on the user’s own phone or computer. No account, no cost, works offline after a one-time download. The app checks the device first and suggests bring-your-own when the device is too weak. Answers are simpler than with a stronger model.
+- **Use the model on this device (the default).** A small model runs on the user’s own phone or computer. No account, no cost. The model runs on the device after a one-time download; retrieval and saving still need the server, so Pagr is not an offline app. The app checks the device first and suggests bring-your-own when the device is too weak. Answers are simpler than with a stronger model.
 - **Bring your own AI.** Two ways in, chosen after the first choice:
-  - **Sign in** (limited providers): **Continue with ChatGPT** (the user's ChatGPT plan through OpenAI's Sign in with ChatGPT; open-source and self-hosted use is allowed now, the hosted site needs OpenAI's approval) and **Sign in with OpenRouter** (OAuth; the user's own OpenRouter credits, with free models available).
+  - **Sign in** (limited providers): **Sign in with OpenRouter** (OAuth; the user's own OpenRouter credits, with free models available — verified working in production, connected with a model selected) and **Continue with ChatGPT** (the user's ChatGPT plan through OpenAI's Sign in with ChatGPT; open-source and self-hosted use is allowed now, the hosted site needs OpenAI's approval, so it is shown as coming soon there).
   - **Use an API key:** a provider dropdown — **NVIDIA**, **Google**, **Meta** (Muse Spark; preview, region limits may apply, charges after free credits), **OpenAI**, **OpenRouter**, **Anthropic** (native Messages API), **DeepSeek**, and **Custom** (any other OpenAI-compatible endpoint) — then paste the key, then pick a model from a dropdown filled from the provider's model list (a typed model id is the fallback when the list is empty or incomplete). More providers can be added to the dropdown over time; the UI never advertises how many are supported. An endpoint on the user's own machine (such as Ollama) stays available under Advanced and is called from the user's browser.
 
 Rules: Pagr never pays for users’ model usage and aims for users to spend nothing. Credentials are encrypted at rest and never returned to the client. A chat or generation job always runs on the connection of the person who triggered it. Claude and Gemini consumer-subscription logins are not supported, because those providers prohibit third-party use. Chat history is never read through these connections; Pagr offers an MCP server and chat-export import instead (Phase 2). A hosted default model is deferred until premium revenue can fund it. A CLI-based login in the style of T3 Code (driving each provider’s official CLI) is desktop only. Full details are in docs/AI\_INTEGRATION\_PLAN.md.
@@ -145,19 +146,19 @@ Rule of thumb: generation is allowed only on notebooks the user owns or is a mem
 
 | Layer | Choice |
 | --- | --- |
-| Backend | Go: net/http with chi, pgx, sqlc, goose migrations. One binary with `serve` and `worker` modes |
+| Backend | Go: net/http with chi, pgx, sqlc, goose migrations. One binary with `serve`, `worker`, and `migrate` modes |
 | API contract | OpenAPI spec; oapi-codegen for Go, openapi-typescript for the frontend |
 | Database | Postgres with pgvector and full-text search |
 | Job queue | River (Postgres-backed) for ingestion and generation |
 | Extraction sidecar | Small Python service (PyMuPDF or Docling) for PDF parsing and OCR; yt-dlp for YouTube transcripts |
 | Realtime | SSE for chat; WebSockets (coder/websocket) for note sync; Yjs on the clients |
 | LLM providers | Go provider interface with adapters: OpenAI-compatible chat (server-pinned presets for NVIDIA, Google, Meta, OpenAI, OpenRouter, DeepSeek, plus custom endpoints), OpenAI Responses (ChatGPT plan usage), and Anthropic (native Messages preset) |
-| Auth | Cookie sessions with argon2id; OAuth later |
-| Storage | S3-compatible (Garage or MinIO locally) |
+| Auth | Cookie sessions with argon2id; OpenRouter OAuth sign-in live in production; ChatGPT sign-in pending OpenAI approval |
+| Storage | Local disk behind a `BlobStore` interface; S3-compatible later |
 | Frontend | Vite, React, TypeScript, installable PWA (vite-plugin-pwa), TanStack Query, Zustand, Tailwind and shadcn/ui |
 | Doc viewer and editor | PDF.js, TipTap |
 | Diagrams | D3; Three.js for curated 3D |
-| Proxy and packaging | Caddy, Docker and docker-compose |
+| Proxy and packaging | Caddy, Docker and docker-compose; hosted alpha on boxd (2 vCPU / 8 GiB) at https://pagr.boxd.sh, auto-deployed from `main` within about 2 minutes |
 | On-device model | WebLLM (WebGPU) in a Web Worker in the browser where WebGPU is available (preferred: faster, stronger tiers); browsers without WebGPU — Firefox on Linux today, where WebGPU is not enabled by default — get a WASM/CPU fallback (`@huggingface/transformers`, SmolLM2 360M Instruct q4, about 388 MB) in its own worker, slower with simpler answers. Matching TypeScript provider interface either way; device check before it is offered, and only storage too low for the download is unsupported |
 
 Go is the main backend language. Python is used for separate services where deep logic, heavy parsing or ML work calls for it, decided per component, and never for the core API. Repo layout: `/backend` (Go), `/web` (React), `/sidecar` (Python extractor), `/api` (OpenAPI spec).
@@ -189,7 +190,7 @@ Go is the main backend language. Python is used for separate services where deep
 
 ## 9. Licensing and ownership
 
-- Intended license: AGPL-3.0-only, with an SPDX header on source files.
+- License: AGPL-3.0-only, with an SPDX header on source files.
 - Premium features, if any, live in a separate directory under a commercial license (open core).
 - Maintain sole copyright: require a CLA before accepting outside contributions, get written assignment for any collaborator code or design, and check employer and university IP policies.
 
@@ -206,19 +207,21 @@ Go is the main backend language. Python is used for separate services where deep
 | Public notebooks | Open: recommend deferring until after launch |
 | Adaptive study scope: scheduling, content adaptation, or both | Decided: a user-selectable feature with two modes, scheduling and content adaptation. Open: whether both can be on at once |
 | Product name | Decided: PAGR |
-| Sign in with ChatGPT plan usage for the hosted product | Open: hosted apps need OpenAI approval (interest form); open-source and locally hosted use is allowed now |
+| Sign in with ChatGPT plan usage for the hosted product | Pending: hosted apps need OpenAI approval; open-source and locally hosted use is allowed now. Hosted UI shows ChatGPT sign-in as coming soon until approval lands. OpenRouter sign-in is live and verified in production |
 | Default AI at launch | Decided: the on-device model (no cost), with a two-path launch choice screen |
-| Bring-your-own options at launch | Decided: sign-in for ChatGPT and OpenRouter (limited); API-key provider dropdown (NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom OpenAI-compatible endpoint) -> paste key -> model dropdown. Advanced: endpoint on the user's own machine |
+| Bring-your-own options at launch | Decided: sign-in for OpenRouter (live, verified in production) and ChatGPT (coming soon, pending OpenAI approval); API-key provider dropdown (NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom OpenAI-compatible endpoint) -> paste key -> model dropdown. Advanced: endpoint on the user's own machine |
 | Hosted default model | Decided: deferred until premium revenue can fund it |
 | CLI-based provider login (T3 Code style) | Decided: desktop only, later |
 
 ## 11. Milestones
+
+Milestones 1–7 are deployed in the alpha (Phases 0–13, live at https://pagr.boxd.sh since 2026-12-30, `main` auto-deploying within about 2 minutes; 2026-12-31 audit optimisations shipped). Milestone 8 (Phase 2, then Phase 3) remains ahead — ready to start when the owner gives the go-ahead, not started yet.
 
 1. Repo, license, Docker setup, OpenAPI spec, schema and migrations, auth.
 2. Ingest a PDF and URL, embed, retrieve via plain endpoint.
 3. Cited streaming chat, source toggles, per-notebook instructions.
 4. UI: source sidebar, viewer, chat pane, notes editor.
 5. Highlighting, specific replying, save-to-note.
-6. Launch choice screen, AI connections (sign-in: ChatGPT, OpenRouter; API-key provider dropdown: NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom), on-device model, and model switching.
+6. Launch choice screen, AI connections (sign-in: OpenRouter live in production, ChatGPT coming soon pending OpenAI approval; API-key provider dropdown: NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, custom), on-device model, and model switching.
 7. Basic generation set, multi-language.
 8. Phase 2 features, then Phase 3.

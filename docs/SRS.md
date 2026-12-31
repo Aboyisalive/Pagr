@@ -1,9 +1,9 @@
 # Pagr — Software Requirements Specification (Alpha/Beta)
 
-Version 0.1 · 2026-12-29 · Owner: Col · Status: draft for alpha/beta
+Version 0.2 · 2026-12-31 · Owner: Col · Status: alpha live at https://pagr.boxd.sh since 2026-12-30
 
-Derived from `docs/SPEC.md` (v0.3) and `docs/MVP_BUILD_PLAN.md`
-(Phases 0–11). Where this SRS and those documents disagree on scope,
+Derived from `docs/SPEC.md` (v0.4) and `docs/MVP_BUILD_PLAN.md`
+(Phases 0–13, deployed; hosted on boxd, `main` auto-deploys in ~2 min). Where this SRS and those documents disagree on scope,
 SPEC.md wins for product intent and MVP_BUILD_PLAN.md wins for build
 status. AI connection details also follow `docs/AI_INTEGRATION_PLAN.md`
 and `docs/FRONTEND_PLAN.md` section 5.5.
@@ -20,7 +20,9 @@ AI account/key (bring your own AI, BYOAI).
 
 This SRS defines the alpha/beta release: the MVP loop end to end for
 a small group of real users, with honest labelling of anything not
-yet verified against real provider accounts.
+yet verified against real provider accounts. Alpha testing officially
+started 2026-12-30 on the hosted deployment; public launch is a
+later, separate event.
 
 ## 2. Users and roles
 
@@ -32,6 +34,9 @@ yet verified against real provider accounts.
   (link visitors become recipients). Members are added by the owner.
 - Primary audience: students and self-learners who want control over
   their AI and their data.
+- Alpha status: owner rows only in practice; member/recipient roles,
+  sharing, and collections are schema/groundwork with honest empty
+  states — group/sharing UI is post-MVP, not in the alpha.
 
 ## 3. Functional requirements
 
@@ -68,7 +73,9 @@ yet verified against real provider accounts.
 - FR-8: Streaming chat (SSE) grounded in active sources via hybrid
   retrieval (pgvector + full-text, reciprocal rank fusion). Every
   source claim carries a `[n]` citation opening the source at the
-  exact passage.
+  exact passage (scroll only — citations never auto-highlight;
+  only user-created highlights are shown). Answers render Markdown
+  with compact citations.
 - FR-9: Sources first, no flat refusal: grounded answers are
   cross-checked against web search (distinct `[Wn]` citations);
   conflicts are flagged with sources primary; questions the sources
@@ -146,8 +153,10 @@ yet verified against real provider accounts.
 
 - FR-23: Web first, installable PWA, mobile-first (works at 360px);
   desktop and mobile layouts genuinely differ (desktop
-  Sources | Chat | Studio, mobile segmented tabs). Dark by default,
-  light theme supported, crimson design language, no green.
+  Sources | Chat | Studio, mobile segmented tabs). Floating header
+  with settings/account dropdowns (custom dropdowns); theme dark,
+  light, or follow device (dark by default); account page; crimson
+  design language, no green. PWA self-updates hourly and on focus.
 - FR-24: Camera/voice capture entry points ship labelled "Soon"
   until the capture phase lands; capture itself is post-alpha
   (SPEC 4.8, important).
@@ -196,6 +205,13 @@ hosted default model, premium features.
 
 ## 7. Acceptance criteria (alpha/beta entry)
 
+Status at alpha start (2026-12-30) and since: criteria 1–5 are met
+for the OpenRouter and API-key paths as deployed (OpenRouter sign-in
+verified in production; ChatGPT remains Coming soon pending OpenAI
+approval, so that half of criterion 1 is explicitly deferred).
+Real-device on-device timing and the full physical-phone journey
+remain verification backlog, not blockers to alpha testing.
+
 1. A new user signs up, sees the two first choices, and can either
    set up on-device (supported device) or connect BYO by sign-in or
    by provider dropdown -> key -> model dropdown, then get a cited
@@ -210,13 +226,13 @@ hosted default model, premium features.
 5. No credential appears in API responses, logs, or the UI beyond
    the masked last 4.
 
-## 8. Known gaps and risks (honest status, 2026-12-29)
+## 8. Known gaps and risks (honest status, 2026-12-31)
 
-- Real provider keys (NVIDIA, Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek) and
-  real ChatGPT/OpenRouter OAuth end to end are **not yet verified**
-  with live accounts; flows are covered by unit/integration tests
-  and mocked UI states. Verify each preset with a real key before
-  inviting beta users who depend on it.
+- OpenRouter sign-in is verified in production (connected, model
+  selected, cited chat answered). Real API keys for the other
+  presets (NVIDIA, Google, Meta, OpenAI, Anthropic, DeepSeek,
+  custom) are not yet each verified with live accounts; verify each
+  preset with a real key before inviting beta users who depend on it.
 - On-device model setup/answers need real-device verification
   (Phase 11A). Browsers without WebGPU no longer report
   unsupported: they get the slower processor fallback (see FR-15),
@@ -226,11 +242,25 @@ hosted default model, premium features.
   stays Coming soon/Preview on hosted deployments.
 - Free-tier rate limits and Meta preview region limits will surface
   as provider errors; copy must stay honest about them.
-- Temporary guest Start-free bypass (straight into /app without
-  signing in) must be removed before alpha invites.
-- Phase 12 hardening (2026-12-30, `feat/phase-12`): the Privacy
+- Guest Start-free bypass: removed before alpha (Start free goes to
+  sign-up; /app is session-gated).
+- Phase 12 hardening (merged and deployed): the Privacy
   requirement above is now implemented — account data export and
   account deletion endpoints exist and are covered by integration
   tests. See the Phase 12 status note in `docs/MVP_BUILD_PLAN.md`
   for the measured evidence and remaining gaps (including the
   documented pip-audit pillow exception).
+
+- 2026-12-31 audit optimisations shipped live: route code-splitting,
+  SQL pagination, HNSW-first vector search, ingest caps/timeouts
+  (25 MB/file, 5M extracted chars, 15 min ingest budget), modal focus
+  handling, lazy Notes, PWA self-update. Remaining: metrics endpoint
+  and dedicated error reporting (structured logs only), real-provider
+  load testing, documented pip-audit pillow exception, landing
+  small-text contrast items.
+- Outstanding before public launch: ChatGPT hosted approval, custom
+  domain/DNS, secure off-VM backup of the production master key,
+  Terms/Privacy operator review, alpha tester feedback loop, and the
+  `v0.1.0` release tag. Post-MVP/mobile work (camera/voice capture,
+  flashcards/quizzes, Deep Research, groups/sharing, adaptive study,
+  native Android) is ready to plan next and has not started.

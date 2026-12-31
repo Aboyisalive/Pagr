@@ -2,7 +2,7 @@
 
 Audience: the coding agent building PAGR, and the owner.
 Companion documents: `docs/SPEC.md` (product spec), `docs/MVP_BUILD_PLAN.md` (build plan).
-Research date: December 2026. Provider terms and APIs change. Every item marked **VERIFY** must be checked against the provider's current docs before implementing.
+Research date: December 2026. **Status (2026-12-31): alpha live at https://pagr.boxd.sh** (deployment/alpha, not public launch). OpenRouter sign-in verified in production; hosted ChatGPT Coming soon pending OpenAI approval; on-device WebGPU tiers + Firefox WASM fallback shipped. Provider terms and APIs change. Every item marked **VERIFY** must be checked against the provider's current docs before implementing.
 
 ---
 
@@ -61,13 +61,15 @@ ready -> (provider error) -> error_banner with actions: retry | switch | disconn
 
 ---
 
+Provider and model pickers are custom dropdown components (not native `<select>`); the model list is searchable with a typed-id fallback.
+
 ## 3. Provider matrix
 
-| Option | Who pays | How the user connects | Where requests run | Availability at launch |
+| Option | Who pays | How the user connects | Where requests run | Availability in alpha |
 |---|---|---|---|---|
 | On-device model | Nobody | None (device check, then model download) | In the user's browser (WebGPU Web Worker preferred; WASM/CPU fallback worker without WebGPU, e.g. Firefox on Linux) | Yes; slower fallback where WebGPU is missing |
 | Continue with ChatGPT | The user's existing ChatGPT plan | Sign in with ChatGPT (OAuth + PKCE) with ChatGPT plan usage | PAGR server calls the Responses API with the user's token | Behind a flag. Open-source and locally hosted apps are supported now. Hosted/commercial apps need OpenAI's approval (interest form) |
-| Sign in with OpenRouter | The user's OpenRouter credits (free models available) | OAuth PKCE returns a user-controlled API key | PAGR server | Yes |
+| Sign in with OpenRouter | The user's OpenRouter credits (free models available) | OAuth PKCE returns a user-controlled API key | PAGR server | Live — sign-in verified in production 2026-12-30 (connected, model selected) |
 | Meta Muse Spark | The user's Meta Model API credits | API-key dropdown: Meta; paste a key from dev.meta.ai (not a login) | PAGR server | Yes, as Preview. Region limits may apply |
 | NVIDIA / Google / OpenAI / OpenRouter / Anthropic / DeepSeek API key | The user (free tiers where offered) | API-key dropdown: pick provider, paste key, pick model from dropdown | PAGR server | Yes |
 | Custom OpenAI-compatible endpoint | The user | API-key dropdown: Custom; adapter + base URL + key (Anthropic adapter also available) | PAGR server | Yes |
@@ -154,7 +156,7 @@ Shared shapes (`ChatRequest`, `StreamEvent`, error codes) are defined once in th
 
 ### 5.1 On-device model
 
-**What it is:** a small open model that runs on the user's own phone or computer inside the browser or installed PWA. WebGPU is preferred (faster, stronger tiers); browsers without WebGPU get a WASM/CPU fallback that is slower with simpler answers but actually runs there. No account, no server cost, works offline after the first download.
+**What it is:** a small open model that runs on the user's own phone or computer inside the browser or installed PWA. WebGPU is preferred (faster, stronger tiers); browsers without WebGPU get a WASM/CPU fallback that is slower with simpler answers but actually runs there. No account, no server cost, runs on this device (retrieval/saving still need the server) after the first download.
 
 **Facts (verified December 2026, re-check at implementation):**
 - WebLLM (`@mlc-ai/web-llm`, version 0.2.85 at the time) is WebGPU-only, offers an OpenAI-shaped `chat.completions.create()` API, and ships about 163 prebuilt model builds.
@@ -427,7 +429,7 @@ New events: `connection_added`, `connection_removed`, `provider_call`, `provider
 ## 10. Copy deck (starter text)
 
 - Launch title: "How do you want PAGR to think?"
-- Device card: "Use the model on this device. Runs on your phone or computer. No account, no cost. Works offline after setup. Answers are simpler."
+- Device card: "Use the model on this device. Runs on your phone or computer. No account, no cost. Model runs on this device; retrieval and saving still need the server. Answers are simpler."
 - BYO card: "Bring your own AI. Log in to get stronger answers."
 - Device unsupported: "This device can't run it. You can still bring your own AI."
 - Download: "This takes a one-time download of about {size}. Wi-Fi is recommended. You can remove it any time in Settings."
@@ -453,7 +455,7 @@ New events: `connection_added`, `connection_removed`, `provider_call`, `provider
 
 ## 12. Rollout plan and feature flags
 
-Flags: `FEATURE_ONDEVICE`, `FEATURE_CHATGPT_SIWC`, `FEATURE_META`, `FEATURE_ADVANCED_ENDPOINTS`.
+Flags: `FEATURE_ONDEVICE`, `PAGR_CHATGPT_SIWC_ENABLED`, `FEATURE_META`, `FEATURE_ADVANCED_ENDPOINTS`.
 
 1. **Step 1: abstraction and OpenRouter.** Provider interface, crypto, OpenRouter OAuth, API key entry, usage meter, error taxonomy. (Build plan Phase 3 and 11.)
 2. **Step 2: on-device.** Worker, device check, download manager, small-model prompts. (Build plan Phase 11A.)
@@ -471,7 +473,7 @@ Launch checklist for AI integration:
 
 ---
 
-## 13. Verify-before-build list
+## 13. Remaining verification list
 
 1. WebLLM model ids, sizes, licenses, and current Safari and Chrome WebGPU behavior on the target phones.
 2. OpenAI: authorize and token endpoints, scopes, token lifetimes, plan model catalog endpoint, rejected parameters and tools, the UI/UX guidelines, and the approval route for hosted apps.

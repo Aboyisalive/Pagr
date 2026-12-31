@@ -1,8 +1,25 @@
 # Deploying Pagr (production)
 
+## Current production (alpha)
+
+Live at https://pagr.boxd.sh since 2026-12-30 on one boxd machine
+(2 vCPU / 8 GiB, auto-suspend/hibernate off), everything including
+the frontend on that host. `main` auto-deploys within about
+2 minutes (timer on the VM: fast-forward, rebuild the prod Compose
+stack with `deploy/docker-compose.boxd.yml`, health-check).
+Production secrets exist only in `~/Pagr/deploy/.env.prod` on that
+VM (chmod 600, never printed); a secure off-VM backup of the master
+key is still outstanding — losing it makes stored provider keys
+undecryptable. boxd terminates HTTPS for the alpha hostname and its
+bot-protection is off so the public app/API/PWA work normally.
+OpenRouter sign-in is verified in production; ChatGPT sign-in stays
+Coming soon pending OpenAI approval.
+
+## Self-hosting (alternative)
+
 Single-host Docker Compose + Caddy (automatic HTTPS). Only Caddy
 publishes ports (80/443); Postgres, the Go API/worker, and the
-Python sidecar stay on the internal network. The web SPA is built
+Python sidecar and the isolated legacy-document converter stay on the internal network. The web SPA is built
 into the Caddy image and served same-origin, with `/api` proxied to
 the API (SSE chat streaming passes through unbuffered).
 
@@ -55,6 +72,10 @@ browsers warn about the certificate; everything else (cookies,
 CSRF origin checks, SSE) behaves as in production.
 
 ## Upgrades
+
+Hosted alpha: merging to `main` deploys automatically (~2 min).
+The manual path below is for self-hosting, recovery, or pinned
+deploys — back up first.
 
 ```sh
 git pull
@@ -144,8 +165,9 @@ does not test blob-file restore — that path is the tar in
   output-generation enqueue get 10 minutes (a long model answer is
   not killed at the default deadline, and a client disconnect
   still cancels immediately). River job attempts are bounded too:
-  ingestion 5 min, source summarise 3 min, output generation
-  5 min, 3 attempts with backoff. The sidecar web-search check in
+  ingestion 15 min (extract 210s / embed 180s nested budgets,
+  25 MB per file, 5M extracted-char cap), source summarise 3 min,
+  output generation 5 min, 3 attempts with backoff. The sidecar web-search check in
   chat times out after 8s and degrades instead of hanging.
 - Web cross-reference (`PAGR_WEB_CROSS_REFERENCE`, default on):
   grounded chat answers are cross-checked against DuckDuckGo web
@@ -172,7 +194,9 @@ does not test blob-file restore — that path is the tar in
 
 ## What is not verified here
 
-The compose file and Caddyfile are validated locally (config
-render + container build where the toolchain allows); a real
-public-domain deploy with ACME issuance, real provider keys, and
-OAuth end-to-end still needs the operator's domain and accounts.
+The hosted alpha deploy and OpenRouter OAuth end-to-end are verified
+in production. Still outstanding: hosted ChatGPT sign-in (pending
+OpenAI approval), a scratch-host restore from a real backup, a
+secure off-VM master-key backup, scheduled backups on the alpha VM,
+a custom domain with real ACME issuance, and Terms/Privacy operator
+review before public launch.

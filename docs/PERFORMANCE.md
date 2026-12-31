@@ -1,6 +1,6 @@
 # Pagr performance notes
 
-Operator-facing notes for the Phase 12 performance pass: what the
+Operator-facing notes for the Phase 12 performance pass plus the 2026-12-31 audit optimisations (shipped live; no production benchmarks claimed for the boxd alpha): what the
 retrieval queries look like, which indexes they should use, how
 list pagination behaves, how static assets are cached, and how to
 run a small load test. This document describes recipes and
@@ -167,14 +167,12 @@ List endpoints accept `limit`/`offset` (OpenAPI default 200).
 Handlers clamp: non-positive or omitted `limit` → 200, above 500
 → 500, negative `offset` → 0 (`backend/internal/httpapi/pagination.go`).
 
-Honest limitation: most sqlc list queries have no SQL `LIMIT`, so
-handlers fetch the full deterministically-ordered set and slice
-the requested window in memory (notebooks are role-filtered
-before paging for the same reason). Retrieval legs and generation
-context are the exceptions — they push `LIMIT` into SQL. At MVP
-scale this is fine; if a single notebook/user accumulates very
-large lists, this in-memory paging is the first thing to move
-into SQL.
+As built (2026-12-31 audit): list queries push `LIMIT`/`OFFSET`
+into SQL (sqlc `*Page` queries with stable id tiebreakers; notebook
+role filtering happens in SQL too), so handlers no longer fetch-all
+then slice. Connections decrypt only the returned page. The outputs
+payload is still returned whole per poll (Studio polls it; a summary
+endpoint is the future fix).
 
 ## Static assets and API caching
 
@@ -284,7 +282,9 @@ real provider was NOT run.
 ### EXPLAIN (throwaway DB, 5000 synthetic chunks/embeddings)
 
 - Vector search uses `chunk_embeddings_embedding_hnsw_idx` Index
-  Scan, 0.49ms execution.
+  Scan, 0.49ms execution. *(Superseded — see the 2026-12-31 recheck
+  below; this did not hold for the production query shape as then
+  written.)*
 - The FTS query matching all rows seq-scans (30ms; planner-correct
   at that scale).
 - `chunks_tsv_gin_idx` verified usable with `enable_seqscan=off`
@@ -324,3 +324,23 @@ disabled source and another notebook, and asserts the top 30
 parents return complete and in exact ground-truth order
 (recall@30 = 1 by construction), including with sequential/bitmap
 scans disabled.
+
+## Audit optimisations shipped 2026-12-31
+
+- Route code-splitting: landing bundle 1,094KB → 470KB raw
+  (gzip 336KB → 149KB); workspace/connect/notebooks load on
+  navigation. Vendor chunks (react/router/query/i18n) for cache
+  stability under the immutable-assets rule above.
+- Notes/Tiptap lazy-loads only with the Notes tab (workspace chunk
+  542kB → 110kB raw), preloaded on intent.
+- Ingest caps: 25 MB per file, 5M extracted chars / 5,000 pages,
+  15 min ingest budget with nested extract (210s) / embed (180s)
+  timeouts, dedicated ingest queue capped at 2 workers, legacy
+  formats converted in an isolated converter service.
+- PWA self-update check hourly and on tab focus; `/sw.js` no-cache
+  is what makes that effective. On-device workers/models and ONNX
+  WASM stay out of precache.
+- Production shape: single API + worker on the 2 vCPU / 8 GiB boxd
+  alpha host — dev numbers above do not transfer, and the in-process
+  rate limiter remains the first ceiling. Do not load-test production
+  casually.

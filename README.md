@@ -20,36 +20,43 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
   where available; Firefox and other browsers without WebGPU get a
   slower processor fallback, SmolLM2 360M, about a 388 MB one-time
   download). No AI account needed, no cost, simpler answers.
-- **Bring your own AI** — sign in with ChatGPT or OpenRouter, paste a Meta
-  API key, or point Pagr at your own key / local endpoint (e.g. Ollama).
-  Provider credentials are encrypted at rest (AES-256-GCM) and never
-  returned to clients.
+- **Bring your own AI** — sign in with OpenRouter (verified working
+  in production), use an API key from one of eight providers (NVIDIA,
+  Google, Meta, OpenAI, OpenRouter, Anthropic, DeepSeek, or a custom
+  OpenAI-compatible endpoint), or point Pagr at your own local endpoint
+  (e.g. Ollama). Sign in with ChatGPT is coming soon, pending OpenAI
+  approval for the hosted site. Provider credentials are encrypted at
+  rest (AES-256-GCM) and never returned to clients.
 
-> **Status: Phases 0–9 merged to `main`; Phase 10 (generation,
-> outputs, languages) on `feat/phase-10`.** Notes, highlights,
-> source-file download, and queued server-side output generation
-> are real backend endpoints (no localStorage mocks), the guest
-> entry is removed, and production deployment (Compose + Caddy
-> HTTPS, backup/restore) is in `deploy/` and `docs/DEPLOY.md`. Phase 12
-> hardening is on `feat/phase-12` (see the Phase 12 status note in
-> `docs/MVP_BUILD_PLAN.md`). See
-> [Honest gaps](#honest-gaps) for what is not yet verified or wired, and
-> `docs/MVP_BUILD_PLAN.md` / `docs/SPEC.md` / `docs/FRONTEND_PLAN.md` for
-> the plans.
+> **Status: live in alpha at https://pagr.boxd.sh since 2026-12-30.**
+> Phases 0–13 are merged and deployed; `main` auto-deploys to the
+> hosted boxd machine (2 vCPU / 8 GiB, frontend included) within
+> about 2 minutes. This is alpha testing, not public launch. Notes,
+> highlights, source-file download, and queued server-side output
+> generation are real backend endpoints (no localStorage mocks), the
+> guest entry is removed, and production deployment (Compose + Caddy,
+> backup/restore) is in `deploy/` and `docs/DEPLOY.md`. The
+> 2026-12-31 audit optimisations (code-splitting, SQL pagination,
+> HNSW search shape, ingest caps/timeouts, modal focus, lazy Notes)
+> are shipped live. See [Honest gaps](#honest-gaps) for what is not
+> yet verified, and `docs/SPEC.md` / `docs/SRS.md` /
+> `docs/MVP_BUILD_PLAN.md` for scope and status.
 
 ## Features
 
 - **Notebooks** — create, rename, delete; All / My / Shared / Collections /
   Downloaded views, search, sort, grid/list. (Collections and Downloaded
   are honest empty states until their backends land — see gaps.)
-- **Sources** — add documents — PDF, Word (.docx/.docm/.dotx/.dotm/.doc/.dot/.rtf), LibreOffice/OpenDocument (.odt/.ott/.fodt and legacy writer formats), Markdown, plain text, HTML/MHTML, EPUB and XPS — (drag-and-drop, multi-file with per-file status),
+- **Sources** — add documents — PDF, Word (.docx/.docm/.dotx/.dotm/.doc/.dot/.rtf), LibreOffice/OpenDocument (.odt/.ott/.fodt and legacy writer formats), Markdown, plain text, HTML/MHTML, EPUB and XPS, up to 25 MB per file — (drag-and-drop, multi-file with per-file status),
   website/YouTube links, or pasted text. Extraction and embeddings run in
   the Python sidecar; ingestion status is tracked per source. No summary is
   generated on add — each source has an on-demand **Generate summary**.
 - **Cited chat** — hybrid retrieval (pgvector + full-text, RRF) over
   sub-chunk embeddings with large parent chunks kept for context; answers
-  stream over SSE with citation chips that open the source viewer at the
-  exact passage. Sources come first and are cross-checked against web
+  stream over SSE, render as Markdown with compact citation chips, and
+  clicking a citation scrolls the source viewer to the cited passage
+  without auto-highlighting it — highlights are only the ones the user
+  creates. Sources come first and are cross-checked against web
   search (`[Wn]` web citations that link out, conflicts flagged
   explicitly, sources stay primary); if the sources don't cover a
   question, Pagr answers from the web instead of flat-refusing, clearly
@@ -59,7 +66,9 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
 - **Source viewer + highlights** — PDF.js viewer; select text to
   Highlight, Ask, or Save to note. Highlights anchor by
   quote/prefix/suffix/page with whitespace/hyphen/Unicode-normalized
-  matching, and survive reload.
+  matching, and survive reload. Markdown sources render formatted in
+  the viewer. Citation clicks scroll only; they never create or apply
+  a highlight.
 - **Notes** — TipTap editor (headings, lists, quote, code, links;
   keyboard shortcuts) with 1s autosave, a Saved indicator, and an
   offline draft that survives reload and retries on reconnect.
@@ -83,10 +92,14 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
   saving, original photo/audio kept, citable as a source, offline-first
   queueing, no AI connection needed to capture. The home-screen camera/mic
   buttons are labelled "Soon" until F10.
-- **Installable PWA** — mobile-first (360px), dark by default with a light
-  theme, bottom tab bar on mobile, three-pane workspace on desktop. The
-  service worker precaches the app shell only and never caches API
-  responses holding user data.
+- **Installable PWA** — mobile-first (360px), segmented tabs on mobile,
+  Sources | Chat | Studio on desktop. A clean floating header (no top
+  bar) carries the logo/name plus settings and account dropdowns;
+  theme is dark, light, or follow device (dark by default), and there
+  is an account page (profile, plan, export/delete). Dropdowns are
+  custom components, not native selects. The service worker precaches
+  the app shell only, never caches API responses holding user data,
+  and checks for updates hourly and on tab focus.
 - **Landing page** — the design language for the whole site: near-black,
   crimson accent, italic-serif highlight words, mono labels, glass
   surfaces, and a particle-tunnel background (landing and auth visual
@@ -102,7 +115,7 @@ Two ways to run the AI, and Pagr never pays for model usage either way:
 | Frontend | Vite, React, TypeScript (strict), React Router, TanStack Query, Zustand, Tailwind CSS, shadcn/ui-style components, PDF.js, TipTap, react-i18next, `@mlc-ai/web-llm` in a Web Worker, `vite-plugin-pwa` |
 | API contract | OpenAPI 3.1 (`api/openapi.yaml`), oapi-codegen (Go) + openapi-typescript/openapi-fetch (TS); mutations send `X-Pagr-CSRF` |
 | Storage | Local disk behind a `BlobStore` interface (S3-compatible later) |
-| Deploy | Dev: Docker Compose. Prod: `deploy/docker-compose.prod.yml` — Caddy (HTTPS, static web, `/api` proxy), api, worker, sidecar, Postgres; see `docs/DEPLOY.md` |
+| Deploy | Dev: Docker Compose. Prod: `deploy/docker-compose.prod.yml` — Caddy (HTTPS, static web, `/api` proxy), api, worker, sidecar, converter, Postgres; see `docs/DEPLOY.md`. Hosted alpha: https://pagr.boxd.sh on boxd, auto-deployed from `main` in ~2 min |
 
 Brand tokens live in one place in the web app: background `#1A0508`,
 crimson `#C8102E`, off-white `#EDEAE6`, accent `#D9D5D2` (dark app surfaces
@@ -130,8 +143,10 @@ Services in `docker-compose.yml`: `postgres` (Postgres 16 + pgvector),
 Postgres data (`postgres-data`) and uploaded blobs (`blob-data`).
 
 First run: open the web app, sign up, create a notebook, then either pick
-the on-device model or connect your own AI (OpenRouter key, ChatGPT /
-OpenRouter sign-in, Meta key, or Advanced personal key / local endpoint)
+the on-device model or connect your own AI (OpenRouter sign-in, an API
+key from NVIDIA / Google / Meta / OpenAI / OpenRouter / Anthropic /
+DeepSeek / custom endpoint, or an Advanced local endpoint; ChatGPT
+sign-in is coming soon, pending OpenAI approval)
 before chatting — without a connection the composer stays disabled with a
 "Connect a model" prompt.
 
@@ -169,7 +184,7 @@ answers and any configured sidecar/blob store probes pass (unconfigured
 sidecar/blob report `not_configured` without failing readiness — see
 `docs/DEPLOY.md`); until then it returns 503 with per-dependency
 `checks` (so: migrate first, then serve). Migrations live in
-`backend/internal/migrations` (0001–0012) plus River's own.
+`backend/internal/migrations`, plus River's own.
 
 ### Tests
 
@@ -204,7 +219,8 @@ assets/     Logo, icon, PWA icons, favicon
 backend/    Go API server and workers (cmd/pagr: serve | worker | migrate)
 sidecar/    Python extraction/embeddings sidecar (FastAPI)
 web/        React + TypeScript frontend (Vite PWA)
-docs/       SPEC.md, MVP_BUILD_PLAN.md, FRONTEND_PLAN.md, AI_INTEGRATION_PLAN.md
+docs/       SPEC.md, SRS.md, MVP_BUILD_PLAN.md, FRONTEND_PLAN.md,
+            AI_INTEGRATION_PLAN.md, DEPLOY.md, PERFORMANCE.md
 ```
 
 ## Configuration
@@ -226,14 +242,17 @@ Built and tested is not the same as proven end-to-end. Current known gaps:
   are verified with a mock provider (4 kinds x 2 languages) and a
   fake-key live job that failed honestly; a real key producing a
   ready output in each language is still owed.
-- **Streaming chat not live-tested with a real provider key** — unit and
-  component tested, persisted cited rendering verified live; a real
-  OpenRouter/ChatGPT/Meta round-trip is still owed. The OpenRouter
-  connection test hits the public `/models` endpoint, so it passes with a
-  fake key; it should test an authenticated endpoint.
+- **Provider verification is partial** — OpenRouter sign-in is verified
+  in production (connected, model selected, cited chat answered).
+  Real-key round-trips for the other API-key providers, and a ready
+  generated output in each language, are still owed. The OpenRouter
+  connection test hits the public `/models` endpoint, so it passes with
+  a fake key; it should test an authenticated endpoint.
+- **ChatGPT sign-in is coming soon**, pending OpenAI approval for the
+  hosted site; it is not usable there yet (self-hosters may enable it).
 - **Unverified on real hardware/accounts:** on-device model
-  download/generation on a phone, ChatGPT/OpenRouter OAuth round-trip,
-  Meta key flow, local endpoint against a real Ollama, installed-PWA
+  download/generation on a phone, Meta key flow, local endpoint
+  against a real Ollama, installed-PWA
   behaviour on a physical phone. Retrieval relevance threshold
   (`PAGR_RETRIEVAL_MIN_SCORE`) still needs tuning against real embeddings.
 - **Collections, Downloaded, camera, and mic** are labelled "Soon" /
@@ -248,16 +267,24 @@ Built and tested is not the same as proven end-to-end. Current known gaps:
 - Full `docker compose up` has not been verified on every dev machine
   (some run podman without a compose provider and smoke-test services
   individually). The production Caddy image builds and its config
-  validates, but a public-domain deploy with real ACME issuance still
-  needs the operator's domain.
+  validates. The hosted alpha is live at https://pagr.boxd.sh (boxd
+  terminates HTTPS there); a custom domain, a secure off-VM backup of
+  the production master key, and Terms/Privacy operator review are
+  still outstanding before public launch.
 
 ## Roadmap
 
-Phases 0–9 are merged; Phase 10 (generation, outputs, languages) is
-on `feat/phase-10`. Next: Phase 11 (launch choice + AI connection
-UI), real-provider and on-device verification, alpha/beta launch,
-and `v0.1.0` — then post-MVP, starting with camera + voice capture. The full phased plan is in `docs/MVP_BUILD_PLAN.md`;
-frontend build steps F1–F10 are in `docs/FRONTEND_PLAN.md`.
+Phases 0–13 are merged and deployed; Pagr is live in alpha at
+https://pagr.boxd.sh since 2026-12-30, auto-deploying from `main`
+within about 2 minutes. Current focus is alpha/beta testing and
+fixing what it surfaces. Ready next, in rough order: post-MVP
+features starting with camera + voice capture (F10), then
+flashcards/quizzes, Deep Research, groups/sharing, adaptive study,
+and the native Android (Kotlin) client — the PWA remains the mobile
+client until then, and for Apple platforms. Public launch and the
+`v0.1.0` tag come after alpha/beta issues are ironed out. The full
+phased plan and backlog are in `docs/MVP_BUILD_PLAN.md`; frontend
+build steps F1–F10 are in `docs/FRONTEND_PLAN.md`.
 
 ## Licence
 
