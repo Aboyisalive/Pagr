@@ -549,7 +549,7 @@ func (s *Server) gradeShortAnswers(r *http.Request, user db.User, req SubmitAtte
 			reason = string(runes[:500])
 		}
 		if reason == "" {
-			reason = fmt.Sprintf("Graded against the expected answer.")
+			reason = "Graded against the expected answer."
 		}
 		grades[g.ItemID] = shortGrade{Correct: g.Correct, Reason: reason}
 	}

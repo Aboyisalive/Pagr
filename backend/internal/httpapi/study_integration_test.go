@@ -83,14 +83,14 @@ func (p *studyProvider) Complete(_ context.Context, req providers.ChatRequest) (
 }
 
 type studyItemView struct {
-	ID           string `json:"id"`
-	Type         string `json:"type"`
-	Prompt       string `json:"prompt"`
-	Answer       string `json:"answer"`
+	ID           string   `json:"id"`
+	Type         string   `json:"type"`
+	Prompt       string   `json:"prompt"`
+	Answer       string   `json:"answer"`
 	Choices      []string `json:"choices"`
-	CorrectIndex *int   `json:"correct_index"`
-	Known        *bool  `json:"known"`
-	Citations    []any  `json:"citations"`
+	CorrectIndex *int     `json:"correct_index"`
+	Known        *bool    `json:"known"`
+	Citations    []any    `json:"citations"`
 }
 
 // Stage 2 acceptance (backend slice): flag off hides everything;
@@ -126,18 +126,18 @@ func TestIntegrationStudyGeneration(t *testing.T) {
 	enq := &fakeEnqueuer{}
 	mkRouter := func(study bool) http.Handler {
 		return httpapi.NewRouter(httpapi.Options{
-			Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
-			DB:             pool,
-			Pool:           pool,
-			AllowedOrigin:  "http://localhost:5173",
-			PasswordParams: auth.PasswordParams{MemoryKiB: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32},
-			SessionTTL:     time.Hour,
-			MasterKey:      masterKey,
-			Blobs:          blobs,
-			Enqueuer:       enq,
+			Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+			DB:              pool,
+			Pool:            pool,
+			AllowedOrigin:   "http://localhost:5173",
+			PasswordParams:  auth.PasswordParams{MemoryKiB: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32},
+			SessionTTL:      time.Hour,
+			MasterKey:       masterKey,
+			Blobs:           blobs,
+			Enqueuer:        enq,
 			ProviderFactory: factory,
-			RateLimits:     httpapi.RateLimitConfig{GenerationLimit: 100},
-			StudyEnabled:   study,
+			RateLimits:      httpapi.RateLimitConfig{GenerationLimit: 100},
+			StudyEnabled:    study,
 		})
 	}
 	router := mkRouter(true)
