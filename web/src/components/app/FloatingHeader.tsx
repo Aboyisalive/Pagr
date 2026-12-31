@@ -20,6 +20,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { meQueryKey, signOut } from "@/lib/api/auth";
 import type { User } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
 
 /**
@@ -106,7 +107,12 @@ export function FloatingHeader({
 
       {children}
 
-      <div className="order-2 ml-auto flex shrink-0 items-center gap-1 sm:ml-0 xl:order-6">
+      <div
+        className={cn(
+          "order-2 ml-auto flex shrink-0 items-center gap-1",
+          children && "sm:ml-0 xl:order-6",
+        )}
+      >
         <div className="relative" data-header-menu>
           <button
             type="button"
