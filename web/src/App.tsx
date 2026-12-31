@@ -22,6 +22,9 @@ const NotebookListPage = lazy(() =>
 const ConnectPage = lazy(() =>
   import("@/pages/ConnectPage").then((m) => ({ default: m.ConnectPage })),
 );
+const AccountPage = lazy(() =>
+  import("@/pages/AccountPage").then((m) => ({ default: m.AccountPage })),
+);
 const WorkspacePage = lazy(() =>
   import("@/pages/WorkspacePage").then((m) => ({
     default: m.WorkspacePage,
@@ -123,6 +126,10 @@ export default function App() {
       <Route
         path="/app/connect"
         element={<Protected>{(user) => <ConnectPage user={user} />}</Protected>}
+      />
+      <Route
+        path="/app/account"
+        element={<Protected>{(user) => <AccountPage user={user} />}</Protected>}
       />
       <Route
         path="/app/notebooks/:id"

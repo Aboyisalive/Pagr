@@ -93,7 +93,7 @@ export function FloatingHeader({
     "app-panel absolute right-0 top-[calc(100%+0.5rem)] z-40 w-72 max-w-[calc(100vw-1.5rem)] border border-border bg-background p-2 shadow-2xl";
 
   return (
-    <header className="sticky top-0 z-30 -mx-3 flex flex-wrap items-center gap-x-2 gap-y-2 bg-background/85 px-3 py-3 backdrop-blur-xl sm:-mx-5 sm:px-5">
+    <header className="sticky top-0 z-40 -mx-3 flex flex-wrap items-center gap-x-2 gap-y-2 bg-background/85 px-3 py-3 backdrop-blur-xl sm:-mx-5 sm:px-5">
       <Link
         to="/app"
         aria-label={t("shell2.notebooks")}
@@ -254,7 +254,7 @@ export function FloatingHeader({
                 aria-hidden="true"
               />
               <Link
-                to="/app/connect"
+                to="/app/account"
                 role="menuitem"
                 onClick={() => setOpenMenu(undefined)}
                 className={menuItemClass}
@@ -329,7 +329,7 @@ export function FloatingHeader({
                 aria-hidden="true"
               />
               <Link
-                to="/app/connect"
+                to="/app/account"
                 role="menuitem"
                 onClick={() => setOpenMenu(undefined)}
                 className={menuItemClass}

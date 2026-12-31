@@ -41,7 +41,6 @@ import { Button } from "@/components/ui/button";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AccountSettings } from "@/features/account/AccountSettings";
 import { OnDevicePanel } from "@/features/ondevice/OnDevicePanel";
 import { fetchMe, meQueryKey, updateMe } from "@/lib/api/auth";
 import { ApiProblemError, type User } from "@/lib/api/client";
@@ -1523,7 +1522,6 @@ export function ConnectPage({ user }: { user: User }) {
         )}
         <UsageMeter />
         <AutoSummarizeSetting />
-        <AccountSettings />
       </main>
     </AppShell>
   );

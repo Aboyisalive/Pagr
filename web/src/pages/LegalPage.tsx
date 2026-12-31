@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Link } from "react-router-dom";
 
-import { Logo } from "@/components/Logo";
 
 /**
  * Terms / Privacy (Phase 7, alpha). Plain-language and honest about
@@ -11,7 +10,7 @@ import { Logo } from "@/components/Logo";
  * this copy for their jurisdiction before public launch.
  */
 
-const UPDATED = "29 December 2026";
+const UPDATED = "31 December 2026";
 
 const TERMS: [string, string][] = [
   [
@@ -32,7 +31,7 @@ const TERMS: [string, string][] = [
   ],
   [
     "Accounts",
-    "Keep your password to yourself; you are responsible for activity under your account. You can delete notebooks, sources, notes, highlights, outputs, and provider connections in the app. Account deletion is not self-service yet — contact the operator of this deployment (for the public project, via the GitHub repository) to remove your account.",
+    "Keep your password to yourself; you are responsible for activity under your account. You can delete notebooks, sources, notes, highlights, outputs, and provider connections in the app, export a JSON copy of your data, and delete your whole account yourself from the Account page (Settings, then Your account data).",
   ],
 ];
 
@@ -43,7 +42,7 @@ const PRIVACY: [string, string][] = [
   ],
   [
     "What leaves this server",
-    "When you chat or generate with a connected provider, the relevant source passages and your question are sent to that provider (for example OpenRouter, Meta, or an endpoint you configured) under that provider's terms and privacy policy. On-device generation runs in your browser; source text for it is fetched from this server but no provider receives it. URL and YouTube sources are fetched by the server to extract their text.",
+    "When you chat or generate with a connected provider, the relevant source passages and your question are sent to that provider (for example OpenRouter, Meta, or an endpoint you configured) under that provider's terms and privacy policy. Chat may also cross-check your question against web search (DuckDuckGo by default), which sends the question text to that search service. On-device generation runs in your browser; source text for it is fetched from this server but no provider receives it. URL and YouTube sources are fetched by the server to extract their text.",
   ],
   [
     "Cookies",
@@ -55,7 +54,7 @@ const PRIVACY: [string, string][] = [
   ],
   [
     "Retention and deletion",
-    "Data is kept until you delete it or the operator removes it. Deleting a source removes its file, extracted text, chunks, and highlights; deleting a notebook removes its contents. Backups, if the operator keeps them, may retain deleted data until they rotate.",
+    "Data is kept until you delete it or the operator removes it. Deleting a source removes its file, extracted text, chunks, and highlights; deleting a notebook removes its contents. You can export your data and delete your whole account from the Account page; account deletion removes your notebooks, sources, chats, notes, highlights, outputs, and provider connections. Backups, if the operator keeps them, may retain deleted data until they rotate.",
   ],
   [
     "Self-hosting",
@@ -65,13 +64,35 @@ const PRIVACY: [string, string][] = [
 
 export function LegalPage({ kind }: { kind: "terms" | "privacy" }) {
   const sections = kind === "terms" ? TERMS : PRIVACY;
-  const title = kind === "terms" ? "Terms of use" : "Privacy";
+  const title = kind === "terms" ? "Terms of use" : "Privacy policy";
   return (
-    <main className="app-shell mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
-      <Link to="/" aria-label="PaGR home">
-        <Logo />
-      </Link>
-      <h1 className="mt-8 text-3xl font-bold tracking-tight sm:text-4xl">
+    <div className="app-shell min-h-dvh">
+      <header className="sticky top-0 z-40 bg-background/85 backdrop-blur-xl">
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-2.5 px-4 py-3 sm:px-6">
+          <Link
+            to="/app"
+            aria-label="PaGR notebooks"
+            className="flex shrink-0 items-center gap-2.5 rounded-full pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <img
+              src="/logo-icon.png"
+              alt=""
+              width={299}
+              height={319}
+              className="size-9 shrink-0 rounded-[10px] object-cover"
+            />
+            <span className="text-xl font-semibold tracking-tight">PaGR</span>
+          </Link>
+          <Link
+            to="/app"
+            className="ml-auto inline-flex min-h-11 items-center rounded-full px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Back to notebooks
+          </Link>
+        </div>
+      </header>
+      <main className="mx-auto w-full max-w-3xl px-4 pb-16 pt-8 sm:px-6">
+      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
         {title}
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
@@ -99,10 +120,11 @@ export function LegalPage({ kind }: { kind: "terms" | "privacy" }) {
         <Link className="underline" to="/privacy">
           Privacy
         </Link>
-        <Link className="underline" to="/">
-          Home
+        <Link className="underline" to="/app">
+          Notebooks
         </Link>
       </nav>
-    </main>
+      </main>
+    </div>
   );
 }

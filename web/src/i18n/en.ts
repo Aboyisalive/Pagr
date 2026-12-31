@@ -888,7 +888,10 @@ export const en = {
     autoSummarizeFailed: "Couldn't save that setting. Try again.",
   },
   account: {
-    title: "Your account",
+    pageSubtitle: "Your profile, plan, and a copy or deletion of your data.",
+    name: "Name",
+    email: "Email",
+    title: "Your account data",
     exportTitle: "Export your data",
     exportBody:
       "Download a JSON copy of your notebooks, sources, notes, highlights, outputs and chats. AI connections and keys are not included.",

@@ -60,7 +60,7 @@ describe("App", () => {
       </QueryClientProvider>,
     );
     expect(
-      await screen.findByRole("heading", { name: "Privacy" }),
+      await screen.findByRole("heading", { name: "Privacy policy" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/encrypted at rest/)).toBeInTheDocument();
   });
