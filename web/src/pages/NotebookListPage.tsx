@@ -54,6 +54,10 @@ import {
   renameNotebook,
   type Notebook,
 } from "@/lib/api/notebooks";
+import {
+  SHOW_CAPTURE_SOON_BUTTONS,
+  SHOW_NOTEBOOK_STUB_TABS,
+} from "@/lib/featureFlags";
 import { useModalDialog } from "@/lib/useModalDialog";
 import { cn } from "@/lib/utils";
 
@@ -273,9 +277,13 @@ export function NotebookListPage({ user }: { user: User }) {
   const tabs = [
     ["all", t("notebooks.filterAll")],
     ["mine", t("notebooks.filterMine")],
-    ["shared", t("notebooks.filterShared")],
-    ["collections", t("notebooks.tabCollections")],
-    ["downloaded", t("notebooks.filterDownloaded")],
+    ...(SHOW_NOTEBOOK_STUB_TABS
+      ? ([
+          ["shared", t("notebooks.filterShared")],
+          ["collections", t("notebooks.tabCollections")],
+          ["downloaded", t("notebooks.filterDownloaded")],
+        ] as [HomeTab, string][])
+      : []),
   ] as [HomeTab, string][];
 
   const roleLabel = (notebook: Notebook) =>
@@ -547,7 +555,8 @@ export function NotebookListPage({ user }: { user: User }) {
           </div>
         ) : null}
 
-        {tab === "collections" || tab === "downloaded" ? (
+        {SHOW_NOTEBOOK_STUB_TABS &&
+        (tab === "collections" || tab === "downloaded") ? (
           <div className="glass app-panel mt-6 p-8 text-center">
             {tab === "downloaded" ? (
               <Download
@@ -704,12 +713,12 @@ export function NotebookListPage({ user }: { user: User }) {
                   className="mx-auto size-7 text-muted-foreground"
                 />
                 <h2 className="mt-3 font-semibold">
-                  {tab === "shared" && !search.trim()
+                  {SHOW_NOTEBOOK_STUB_TABS && tab === "shared" && !search.trim()
                     ? t("notebooks.sharedEmptyTitle")
                     : t("notebooks.noMatchTitle")}
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {tab === "shared" && !search.trim()
+                  {SHOW_NOTEBOOK_STUB_TABS && tab === "shared" && !search.trim()
                     ? t("notebooks.sharedEmptyBody")
                     : t("notebooks.noMatchBody")}
                 </p>
@@ -772,27 +781,31 @@ export function NotebookListPage({ user }: { user: User }) {
           aria-label={t("notebooks.newNotebook")}
           className="glass pill-nav fixed inset-x-3 bottom-3 z-40 flex items-center gap-1.5 p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:hidden"
         >
-          {(
-            [
-              [Camera, t("notebooks.camera"), t("notebooks.cameraSoon")],
-              [Mic, t("notebooks.microphone"), t("notebooks.micSoon")],
-            ] as const
-          ).map(([Icon, label, message]) => (
-            <button
-              key={label}
-              type="button"
-              aria-label={`${label} — ${t("notebooks.comingSoon")}`}
-              onClick={() =>
-                setSoonMessage(soonMessage === message ? undefined : message)
-              }
-              className="relative flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Icon aria-hidden="true" className="size-5" />
-              <span className="absolute -right-0.5 -top-0.5 rounded-full bg-primary px-1.5 py-px text-[9px] font-bold uppercase text-primary-foreground">
-                {t("notebooks.comingSoon")}
-              </span>
-            </button>
-          ))}
+          {SHOW_CAPTURE_SOON_BUTTONS
+            ? (
+                [
+                  [Camera, t("notebooks.camera"), t("notebooks.cameraSoon")],
+                  [Mic, t("notebooks.microphone"), t("notebooks.micSoon")],
+                ] as const
+              ).map(([Icon, label, message]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-label={`${label} — ${t("notebooks.comingSoon")}`}
+                  onClick={() =>
+                    setSoonMessage(
+                      soonMessage === message ? undefined : message,
+                    )
+                  }
+                  className="relative flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Icon aria-hidden="true" className="size-5" />
+                  <span className="absolute -right-0.5 -top-0.5 rounded-full bg-primary px-1.5 py-px text-[9px] font-bold uppercase text-primary-foreground">
+                    {t("notebooks.comingSoon")}
+                  </span>
+                </button>
+              ))
+            : null}
           <button
             type="button"
             aria-label={t("notebooks.quickNote")}

@@ -49,5 +49,20 @@ describe("LandingPage", () => {
       "src",
       expect.stringMatching(/logo-mono-(black|white)\.png/),
     );
+    // Post-MVP copy: sources first, web cross-check labelled from the web.
+    expect(
+      screen.getByText(/cross-checks against the web/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/only the sources in your notebook/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/ChatGPT sign-in coming soon/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/recorded lectures?/i)).not.toBeInTheDocument();
+    expect(screen.getByText("YouTube video")).toBeInTheDocument();
+    expect(screen.queryByText("100%")).not.toBeInTheDocument();
+    expect(screen.getByText(/11 languages/i)).toBeInTheDocument();
+    expect(screen.getByText("Self-hosters")).toBeInTheDocument();
   });
 });

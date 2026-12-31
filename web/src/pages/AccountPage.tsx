@@ -7,6 +7,7 @@ import { AppShell } from "@/components/app/AppShell";
 import { FloatingHeader } from "@/components/app/FloatingHeader";
 import { AccountSettings } from "@/features/account/AccountSettings";
 import type { User } from "@/lib/api/client";
+import { SHOW_PREMIUM_SOON } from "@/lib/featureFlags";
 
 /**
  * Account page: profile, plan, and account data (export / delete).
@@ -52,9 +53,11 @@ export function AccountPage({ user }: { user: User }) {
                 <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-foreground">
                   {t("shell2.planFree")}
                 </span>
-                <span className="text-xs text-muted-foreground">
-                  {t("shell2.premiumSoon")}
-                </span>
+                {SHOW_PREMIUM_SOON ? (
+                  <span className="text-xs text-muted-foreground">
+                    {t("shell2.premiumSoon")}
+                  </span>
+                ) : null}
               </dd>
             </div>
           </dl>
