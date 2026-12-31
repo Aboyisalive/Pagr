@@ -147,7 +147,11 @@ describe("connect a model (F3)", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByText(/sent to OpenRouter/)).toBeInTheDocument();
+    const submit = screen.getByRole("button", { name: "Test and connect" });
     await actor.click(screen.getByRole("button", { name: "Continue" }));
+    // Continuing hands off to the connect flow: focus is not
+    // returned to the submit button behind the dialog.
+    expect(submit).not.toHaveFocus();
 
     const modelDropdown = await screen.findByLabelText("Model");
     expect(modelDropdown).toHaveValue("free/model:free");
@@ -269,12 +273,23 @@ describe("launch paths (F8)", () => {
     });
     expect(consent).toHaveAttribute("aria-modal", "true");
     expect(screen.getByRole("button", { name: "Continue" })).toHaveFocus();
+    expect(document.body.style.overflow).toBe("hidden");
+    // Tab is trapped between Continue and Not now.
+    await actor.tab();
+    expect(screen.getByRole("button", { name: "Not now" })).toHaveFocus();
+    await actor.tab();
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveFocus();
     await actor.click(screen.getByRole("button", { name: "Not now" }));
     expect(
       screen.queryByRole("dialog", {
         name: /Before you connect OpenRouter/,
       }),
     ).not.toBeInTheDocument();
+    // Cancelling returns focus to the sign-in button that asked.
+    expect(
+      screen.getByRole("button", { name: "Sign in with OpenRouter" }),
+    ).toHaveFocus();
+    expect(document.body.style.overflow).toBe("");
     expect(
       screen.getByRole("link", { name: "ChatGPT usage settings" }),
     ).toBeInTheDocument();

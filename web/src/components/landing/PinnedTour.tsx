@@ -16,6 +16,13 @@ import { useTranslation } from "react-i18next";
  * scroll progress walks through four steps — add sources, ask,
  * verify citations, study and save. Steps are also buttons that
  * scroll to their slice. Panel content is real text, not an image.
+ *
+ * Mobile (<lg) stacks the steps above the panel inside the sticky
+ * stage, so the whole stack is compacted to fit one phone viewport
+ * (measured 910px tall at 390x844 before: the panel bottom and its
+ * progress dots sat below the fold, under the floating ask pill,
+ * and the title under the sticky header). Desktop keeps the roomy
+ * two-column sizing.
  */
 export function PinnedTour() {
   const { t } = useTranslation();
@@ -70,19 +77,19 @@ export function PinnedTour() {
       style={{ height: "340vh" }}
     >
       <div className="sticky top-0 flex min-h-dvh items-center">
-        <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.25fr]">
-          <div>
-            <h2 className="text-3xl font-bold tracking-tight sm:text-5xl">
+        <div className="mx-auto grid w-full max-w-6xl items-center gap-4 px-4 py-6 sm:px-6 lg:grid-cols-[1fr_1.25fr] lg:gap-10 lg:py-16">
+          <div className="min-w-0">
+            <h2 className="text-2xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
               {t("landing.tour.title")}
             </h2>
-            <ol className="mt-8 space-y-2">
+            <ol className="mt-3 space-y-1.5 lg:mt-8 lg:space-y-2">
               {steps.map((s, i) => (
                 <li key={s.title}>
                   <button
                     type="button"
                     onClick={() => goTo(i)}
                     aria-current={step === i ? "step" : undefined}
-                    className={`w-full rounded-2xl border px-4 py-3.5 text-left transition-all duration-500 ${
+                    className={`w-full rounded-2xl border px-3.5 py-2.5 text-left transition-all duration-500 lg:px-4 lg:py-3.5 ${
                       step === i
                         ? "glass-strong border-border opacity-100"
                         : "border-transparent opacity-45 hover:opacity-80"
@@ -92,10 +99,10 @@ export function PinnedTour() {
                       <span className="font-mono text-xs text-primary">
                         0{i + 1}
                       </span>
-                      <span className="font-semibold">{s.title}</span>
+                      <span className="min-w-0 font-semibold">{s.title}</span>
                     </span>
                     {step === i && (
-                      <span className="mt-1.5 block pl-9 text-sm text-muted-foreground">
+                      <span className="mt-1 block pl-9 text-sm text-muted-foreground lg:mt-1.5">
                         {s.body}
                       </span>
                     )}
@@ -106,7 +113,7 @@ export function PinnedTour() {
           </div>
 
           <div
-            className="glass-strong relative min-h-[22rem] overflow-hidden rounded-3xl p-5 sm:p-7"
+            className="glass-strong relative min-h-[15rem] min-w-0 overflow-hidden rounded-3xl px-4 pb-10 pt-4 sm:min-h-[18rem] sm:px-6 sm:pb-12 sm:pt-6 lg:min-h-[22rem] lg:p-7"
             aria-live="off"
           >
             {step === 0 && (
@@ -115,25 +122,25 @@ export function PinnedTour() {
                   <FileText className="size-5 text-primary" />{" "}
                   {t("landing.preview.sources")}
                 </h3>
-                <ul className="mt-5 space-y-3 text-sm">
-                  <li className="glass flex items-center gap-3 rounded-xl px-4 py-3.5">
+                <ul className="mt-3 space-y-2 text-sm lg:mt-5 lg:space-y-3">
+                  <li className="glass flex items-center gap-3 rounded-xl px-3 py-2.5 lg:px-4 lg:py-3.5">
                     <FileText className="size-4 shrink-0" />{" "}
                     {t("landing.preview.source1")}
-                    <span className="ml-auto font-mono text-xs text-muted-foreground">
+                    <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground">
                       {t("landing.tour.ready")}
                     </span>
                   </li>
-                  <li className="glass flex items-center gap-3 rounded-xl px-4 py-3.5">
+                  <li className="glass flex items-center gap-3 rounded-xl px-3 py-2.5 lg:px-4 lg:py-3.5">
                     <Video className="size-4 shrink-0" />{" "}
                     {t("landing.preview.source2")}
-                    <span className="ml-auto font-mono text-xs text-muted-foreground">
+                    <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground">
                       {t("landing.tour.ready")}
                     </span>
                   </li>
-                  <li className="glass flex items-center gap-3 rounded-xl px-4 py-3.5">
+                  <li className="glass flex items-center gap-3 rounded-xl px-3 py-2.5 lg:px-4 lg:py-3.5">
                     <Link2 className="size-4 shrink-0" />{" "}
                     {t("landing.preview.source3")}
-                    <span className="ml-auto font-mono text-xs text-muted-foreground">
+                    <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground">
                       {t("landing.tour.ready")}
                     </span>
                   </li>
@@ -146,15 +153,15 @@ export function PinnedTour() {
                   <BookOpenText className="size-5 text-primary" />{" "}
                   {t("landing.preview.chat")}
                 </h3>
-                <p className="mt-5 rounded-xl bg-secondary/70 px-4 py-3.5 font-medium">
+                <p className="mt-3 rounded-xl bg-secondary/70 px-3.5 py-2.5 font-medium lg:mt-5 lg:px-4 lg:py-3.5">
                   {t("landing.preview.question")}
                 </p>
-                <p className="mt-4 leading-relaxed text-muted-foreground">
+                <p className="mt-3 leading-relaxed text-muted-foreground lg:mt-4">
                   {t("landing.preview.answer")}{" "}
                   <span className="citation-chip">1</span>{" "}
                   <span className="citation-chip">2</span>
                 </p>
-                <p className="mt-5 font-mono text-xs text-muted-foreground">
+                <p className="mt-3 font-mono text-xs text-muted-foreground lg:mt-5">
                   {t("landing.ask.log3")}
                 </p>
               </div>
@@ -165,14 +172,14 @@ export function PinnedTour() {
                   <Highlighter className="size-5 text-primary" />{" "}
                   {t("landing.tour.verifyTitle")}
                 </h3>
-                <p className="mt-5 leading-relaxed text-muted-foreground">
+                <p className="mt-3 leading-relaxed text-muted-foreground lg:mt-5">
                   {t("landing.tour.verifyBefore")}{" "}
                   <mark className="highlight-mark">
                     {t("landing.preview.noteHighlight")}
                   </mark>{" "}
                   {t("landing.tour.verifyAfter")}
                 </p>
-                <p className="mt-5 inline-flex rounded-full border border-border bg-secondary/70 px-3 py-1.5 font-mono text-xs">
+                <p className="mt-3 inline-flex rounded-full border border-border bg-secondary/70 px-3 py-1.5 font-mono text-xs lg:mt-5">
                   {t("landing.carousel.citedChip1")}
                 </p>
               </div>
@@ -183,12 +190,12 @@ export function PinnedTour() {
                   <NotebookPen className="size-5 text-primary" />{" "}
                   {t("landing.preview.notes")}
                 </h3>
-                <p className="mt-5 leading-relaxed text-muted-foreground">
+                <p className="mt-3 leading-relaxed text-muted-foreground lg:mt-5">
                   <mark className="highlight-mark">
                     {t("landing.preview.noteHighlight")}
                   </mark>
                 </p>
-                <div className="mt-5 flex flex-wrap gap-2">
+                <div className="mt-3 flex flex-wrap gap-2 lg:mt-5">
                   {[
                     t("landing.carousel.studyChip1"),
                     t("landing.carousel.studyChip2"),
@@ -205,7 +212,7 @@ export function PinnedTour() {
               </div>
             )}
             <div
-              className="absolute bottom-5 left-5 right-5 flex gap-1.5"
+              className="absolute bottom-4 left-4 right-4 flex gap-1.5 sm:bottom-5 sm:left-5 sm:right-5"
               aria-hidden="true"
             >
               {steps.map((s, i) => (

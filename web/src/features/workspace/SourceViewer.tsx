@@ -58,6 +58,7 @@ import {
   type TextAnchor,
 } from "@/lib/highlight/match";
 import { cachedPdf } from "@/lib/pdfCache";
+import { useModalDialog } from "@/lib/useModalDialog";
 import { cn } from "@/lib/utils";
 
 export interface ViewerSelection {
@@ -352,22 +353,33 @@ export function SourceViewer({
         pages[page - 1]?.text ??
         "");
 
-  // Escape closes the highlight card first; a second Escape closes
-  // the viewer itself.
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+  // Modal behaviour: trap Tab, lock background scroll, and return
+  // focus to the opener on close. Escape closes the highlight card
+  // first (focus back to the viewer's close button, since the card's
+  // own controls unmount); a second Escape closes the viewer itself.
+  // Keyed on open only — the old effect depended on onClose and
+  // activeHighlightId, so opening the card or a parent re-render
+  // stole focus back to the close button.
+  const { dialogRef, suppressReturnFocus } = useModalDialog({
+    open: true,
+    onEscape: () => {
       if (activeHighlightId) {
         setActiveHighlightId(undefined);
         setCardError(undefined);
+        closeRef.current?.focus();
       } else {
         onClose();
       }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, activeHighlightId]);
+    },
+    initialFocusRef: closeRef,
+  });
+
+  // Ask closes the viewer and the chat composer takes focus; the
+  // modal must not return focus to the opener over the top of it.
+  const ask = (selection: ViewerSelection) => {
+    suppressReturnFocus();
+    onAsk(selection);
+  };
 
   // Focus moves into the card when it opens.
   useEffect(() => {
@@ -817,10 +829,16 @@ export function SourceViewer({
   const deleteHighlightMutation = useMutation({
     mutationFn: (id: string) => deleteHighlight(id),
     onSuccess: async (_data, id) => {
+      const wasActive = id === activeHighlightId;
       setActiveHighlightId((current) =>
         current === id ? undefined : current,
       );
-      if (id === activeHighlightId) setCardError(undefined);
+      if (wasActive) {
+        setCardError(undefined);
+        // The card unmounts with focus inside it; land back on the
+        // viewer's close button instead of dropping to <body>.
+        closeRef.current?.focus();
+      }
       await invalidateHighlights();
     },
     onError: () => {
@@ -850,12 +868,15 @@ export function SourceViewer({
     setActiveHighlightId(undefined);
     setCardError(undefined);
     setNoteSaved(false);
+    closeRef.current?.focus();
   }
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
+      tabIndex={-1}
       aria-label={t("workspace.openSourceViewer", { title: source.title })}
       className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/60 p-0 sm:p-4"
     >
@@ -1143,7 +1164,7 @@ export function SourceViewer({
                 size="sm"
                 variant="secondary"
                 onClick={() =>
-                  onAsk({
+                  ask({
                     text: activeHighlight.anchor.quote,
                     sourceId: source.id,
                     sourceTitle: source.title,
@@ -1213,7 +1234,7 @@ export function SourceViewer({
                 size="sm"
                 variant="secondary"
                 onClick={() =>
-                  onAsk({
+                  ask({
                     text: selection.quote,
                     sourceId: source.id,
                     sourceTitle: source.title,

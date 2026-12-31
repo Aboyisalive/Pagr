@@ -432,6 +432,9 @@ describe("source viewer (F6)", () => {
     );
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    // The card's controls unmounted: focus lands on the viewer's
+    // close button, not <body> behind the modal.
+    expect(screen.getByRole("button", { name: "Close viewer" })).toHaveFocus();
 
     await actor.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -454,6 +457,41 @@ describe("source viewer (F6)", () => {
     expect(
       await screen.findByRole("button", { name: "Close highlight" }),
     ).toBeInTheDocument();
+  });
+
+  it("traps Tab, locks scroll, and does not steal focus on re-render", async () => {
+    const actor = userEvent.setup();
+    const { rerender } = renderViewer();
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByRole("button", { name: "Close viewer" })).toHaveFocus();
+    expect(document.body.style.overflow).toBe("hidden");
+
+    await showSelectionToolbar();
+    const ask = screen.getByRole("button", { name: "Ask" });
+    ask.focus();
+    // Fresh inline callbacks from a parent re-render used to re-run
+    // the focus effect and yank focus back to the close button.
+    rerender(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <SourceViewer
+          source={source}
+          onClose={() => {}}
+          onAsk={() => {}}
+          onSaveToNote={async () => {}}
+        />
+      </QueryClientProvider>,
+    );
+    expect(ask).toHaveFocus();
+
+    for (let i = 0; i < 12; i += 1) {
+      await actor.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+    document.body.style.overflow = "";
   });
 
   it("captures a long-press selection via selectionchange (debounced)", async () => {

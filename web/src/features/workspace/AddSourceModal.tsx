@@ -11,7 +11,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  useEffect,
   useId,
   useRef,
   useState,
@@ -30,6 +29,7 @@ import {
   type SourceType,
 } from "@/lib/api/sources";
 import { cachePdf } from "@/lib/pdfCache";
+import { useModalDialog } from "@/lib/useModalDialog";
 import { DOCUMENT_EXTENSIONS, UPLOAD_ACCEPT } from "./documentFormats";
 import { cn } from "@/lib/utils";
 
@@ -80,14 +80,15 @@ export function AddSourceModal({
   const [fileStatuses, setFileStatuses] = useState<FileStatus[]>([]);
   const [addedCount, setAddedCount] = useState(0);
 
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Trap Tab, close on Escape, lock background scroll, and return
+  // focus to the opener on close. Keyed on open only, so a parent
+  // re-render with a fresh onClose cannot steal focus back to the
+  // close button while the user is typing a link or pasted text.
+  const { dialogRef } = useModalDialog({
+    open: true,
+    onEscape: onClose,
+    initialFocusRef: closeRef,
+  });
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: sourcesQueryKey(notebookId) });
@@ -191,8 +192,10 @@ export function AddSourceModal({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={`${ids}-title`}
         className="app-panel max-h-[92dvh] w-full max-w-lg overflow-y-auto border border-[var(--glass-border)] bg-card p-5 text-card-foreground shadow-2xl sm:p-6"
       >

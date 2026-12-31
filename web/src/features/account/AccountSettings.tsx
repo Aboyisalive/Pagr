@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download, Loader2, Trash2, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -15,6 +15,7 @@ import {
   type AccountExport,
 } from "@/lib/api/auth";
 import { ApiProblemError } from "@/lib/api/client";
+import { useModalDialog } from "@/lib/useModalDialog";
 
 type DeleteErrorKind = "required" | "wrong" | "failed" | undefined;
 
@@ -42,9 +43,8 @@ function downloadExport(data: AccountExport) {
  * the session cache and routes to sign-in (the server also clears
  * the session cookie).
  *
- * The dialog follows the app's hand-rolled dialog pattern (portal,
- * Escape) with a focus trap and focus return to the trigger, which
- * the earlier dialogs do not yet have.
+ * The dialog is portalled and gets its focus trap, Escape handling,
+ * scroll lock, and focus return from the shared useModalDialog hook.
  */
 export function AccountSettings() {
   const { t } = useTranslation();
@@ -60,8 +60,14 @@ export function AccountSettings() {
   const [exportFailed, setExportFailed] = useState(false);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+
+  const { dialogRef, suppressReturnFocus } = useModalDialog({
+    open: confirmOpen,
+    onEscape: () => closeDialog(),
+    initialFocusRef: passwordRef,
+    returnFocusTo: () => triggerRef.current,
+  });
 
   const titleId = `${ids}-delete-title`;
   const bodyId = `${ids}-delete-body`;
@@ -86,6 +92,9 @@ export function AccountSettings() {
   const deleteMutation = useMutation({
     mutationFn: (currentPassword: string) => deleteAccount(currentPassword),
     onSuccess: () => {
+      // Routing to sign-in owns focus next; do not return it to the
+      // delete trigger on the page being left behind.
+      suppressReturnFocus();
       queryClient.clear();
       navigate("/sign-in", { replace: true });
     },
@@ -111,46 +120,8 @@ export function AccountSettings() {
     if (deleteMutation.isPending) return;
     setConfirmOpen(false);
     setDeleteError(undefined);
-    triggerRef.current?.focus();
+    // useModalDialog returns focus to the trigger as it closes.
   }
-
-  // Focus the password field on open; trap Tab inside the dialog and
-  // close on Escape; return focus to the trigger on close.
-  useEffect(() => {
-    if (!confirmOpen) return;
-    const trigger = triggerRef.current;
-    passwordRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeDialog();
-        return;
-      }
-      if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = Array.from(
-        dialogRef.current.querySelectorAll<HTMLElement>(
-          "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])",
-        ),
-      );
-      if (focusable.length === 0) return;
-      const first = focusable[0] as HTMLElement;
-      const last = focusable[focusable.length - 1] as HTMLElement;
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      trigger?.focus();
-    };
-    // closeDialog reads the pending state at call time.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmOpen]);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -249,6 +220,7 @@ export function AccountSettings() {
                 ref={dialogRef}
                 role="alertdialog"
                 aria-modal="true"
+                tabIndex={-1}
                 aria-labelledby={titleId}
                 aria-describedby={bodyId}
                 className="glass-strong app-panel w-full max-w-md p-5"

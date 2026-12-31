@@ -20,6 +20,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type InputHTMLAttributes,
@@ -63,6 +64,7 @@ import {
   type ProviderPresetId,
   updateConnectionDefaultModel,
 } from "@/lib/api/connections";
+import { useModalDialog } from "@/lib/useModalDialog";
 import { useOnline } from "@/lib/useOnline";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
@@ -687,6 +689,21 @@ export function ConnectPage() {
       connectMutation.mutate(input),
     );
 
+  // Consent modal: trap Tab, Escape cancels, background scroll locks,
+  // and cancelling returns focus to the button that asked. Continuing
+  // suppresses that return — the action either leaves for the
+  // provider's sign-in or starts connecting, and neither should have
+  // focus pulled back to the trigger.
+  const consentContinueRef = useRef<HTMLButtonElement>(null);
+  const {
+    dialogRef: consentDialogRef,
+    suppressReturnFocus: suppressConsentReturnFocus,
+  } = useModalDialog({
+    open: Boolean(pendingConsent),
+    onEscape: () => setPendingConsent(undefined),
+    initialFocusRef: consentContinueRef,
+  });
+
   const connectedParam = searchParams.get("connected");
   const connectionErrorParam = searchParams.get("connection_error");
 
@@ -948,13 +965,12 @@ export function ConnectPage() {
                   if (e.target === e.currentTarget)
                     setPendingConsent(undefined);
                 }}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") setPendingConsent(undefined);
-                }}
               >
                 <section
+                  ref={consentDialogRef}
                   role="dialog"
                   aria-modal="true"
+                  tabIndex={-1}
                   aria-label={t("connect2.consentTitle", {
                     provider: pendingConsent.provider,
                   })}
@@ -972,11 +988,12 @@ export function ConnectPage() {
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button
+                      ref={consentContinueRef}
                       type="button"
-                      autoFocus
                       onClick={() => {
                         acceptConsent(pendingConsent.kind);
                         const action = pendingConsent.action;
+                        suppressConsentReturnFocus();
                         setPendingConsent(undefined);
                         action();
                       }}

@@ -62,6 +62,7 @@ import {
   renameNotebook,
   type Notebook,
 } from "@/lib/api/notebooks";
+import { useModalDialog } from "@/lib/useModalDialog";
 import { cn } from "@/lib/utils";
 
 type HomeTab = "all" | "mine" | "shared" | "collections" | "downloaded";
@@ -156,6 +157,12 @@ export function NotebookListPage({ user }: { user: User }) {
   const [renameTitle, setRenameTitle] = useState("");
   const [deleting, setDeleting] = useState<Notebook | undefined>();
   const [actionError, setActionError] = useState<string | undefined>();
+  // The kebab that opened the delete dialog (its menu item unmounts
+  // with the menu, so it cannot be captured from focus), and the page
+  // heading focus falls back to once that card has been deleted.
+  const deletingTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const notebooksHeadingRef = useRef<HTMLHeadingElement>(null);
+  const deleteCancelRef = useRef<HTMLButtonElement>(null);
 
   // Close the kebab menu on outside click / Escape.
   useEffect(() => {
@@ -243,10 +250,24 @@ export function NotebookListPage({ user }: { user: User }) {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteNotebook(id),
     onSuccess: async () => {
-      setDeleting(undefined);
+      // Refetch before closing: the deleted card (and its kebab) is
+      // gone by the time the dialog returns focus, so the hook lands
+      // on the heading fallback instead of a trigger that is about
+      // to unmount and drop focus to <body>.
       await invalidate();
+      setDeleting(undefined);
     },
     onError: () => setActionError(t("notebooks.deleteFailed")),
+  });
+
+  const { dialogRef: deleteDialogRef } = useModalDialog({
+    open: Boolean(deleting),
+    onEscape: () => {
+      if (!deleteMutation.isPending) setDeleting(undefined);
+    },
+    initialFocusRef: deleteCancelRef,
+    returnFocusTo: () => deletingTriggerRef.current,
+    fallbackFocusRef: notebooksHeadingRef,
   });
 
   function onCreate(event: FormEvent<HTMLFormElement>) {
@@ -421,7 +442,13 @@ export function NotebookListPage({ user }: { user: User }) {
                   aria-label={t("notebooks.deleteLabel", {
                     title: notebook.title,
                   })}
-                  onClick={() => {
+                  onClick={(event) => {
+                    deletingTriggerRef.current =
+                      event.currentTarget
+                        .closest("[data-notebook-menu]")
+                        ?.querySelector<HTMLButtonElement>(
+                          "button[aria-haspopup='menu']",
+                        ) ?? null;
                     setMenuId(undefined);
                     setActionError(undefined);
                     setDeleting(notebook);
@@ -697,7 +724,11 @@ export function NotebookListPage({ user }: { user: User }) {
           {t("home.welcome", { name: displayName })}
         </p>
         <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+          <h1
+            ref={notebooksHeadingRef}
+            tabIndex={-1}
+            className="rounded-lg text-3xl font-bold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-4xl"
+          >
             {t("notebooks.title")}{" "}
             <span className="serif-accent">{t("notebooks.titleAccent")}</span>
           </h1>
@@ -1013,11 +1044,21 @@ export function NotebookListPage({ user }: { user: User }) {
 
         {deleting ? (
           <div
+            ref={deleteDialogRef}
             role="alertdialog"
             aria-modal="true"
+            tabIndex={-1}
             aria-labelledby={`${ids}-delete-title`}
             aria-describedby={`${ids}-delete-body`}
             className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"
+            onPointerDown={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                !deleteMutation.isPending
+              ) {
+                setDeleting(undefined);
+              }
+            }}
           >
             <div className="glass-strong app-panel w-full max-w-md p-5">
               <h2 id={`${ids}-delete-title`} className="text-lg font-semibold">
@@ -1044,9 +1085,9 @@ export function NotebookListPage({ user }: { user: User }) {
                     : t("notebooks.delete")}
                 </Button>
                 <Button
+                  ref={deleteCancelRef}
                   type="button"
                   variant="ghost"
-                  autoFocus
                   onClick={() => setDeleting(undefined)}
                 >
                   {t("notebooks.cancel")}

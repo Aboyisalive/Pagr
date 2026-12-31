@@ -131,8 +131,16 @@ describe("notebook list (F2)", () => {
     await actor.click(screen.getByRole("menuitem", { name: "Delete Biology" }));
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(methods).not.toContain("DELETE");
-    await actor.click(screen.getByRole("button", { name: "Cancel" }));
+    // Cancel is the safe initial focus; Escape cancels too, and
+    // focus returns to the card's kebab (the menu item that opened
+    // the dialog no longer exists).
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await actor.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(methods).not.toContain("DELETE");
+    expect(
+      screen.getByRole("button", { name: "Actions for Biology" }),
+    ).toHaveFocus();
 
     await actor.click(
       screen.getByRole("button", { name: "Actions for Biology" }),
@@ -143,6 +151,13 @@ describe("notebook list (F2)", () => {
       dialog.querySelector("button") as HTMLButtonElement,
     );
     expect(methods).toContain("DELETE");
+    // The card is gone, so focus falls back to the page heading
+    // instead of dropping to <body> with the deleted kebab.
+    expect(await screen.findByText(/no notebooks/i)).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /your notebooks/i }),
+    ).toHaveFocus();
   });
 
   it("pages with limit/offset and a Load more button (Phase 12)", async () => {
