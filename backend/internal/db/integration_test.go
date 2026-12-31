@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -178,7 +179,7 @@ func TestIntegrationMigrationsAndQueries(t *testing.T) {
 	require.NoError(t, migrations.Up(ctx, sqlDB))
 	version, err := migrations.Version(ctx, sqlDB)
 	require.NoError(t, err)
-	assert.Equal(t, int64(12), version)
+	assert.Equal(t, expectedMigrationVersion(t), version)
 
 	pool := newPool(t, dsn)
 	require.NoError(t, migrations.UpRiver(ctx, pool))
@@ -607,4 +608,29 @@ func insertAndReadEveryTable(t *testing.T, ctx context.Context, q *db.Queries) {
 	childrenAfterDelete, err := q.ListChunkEmbeddingsBySource(ctx, source.ID)
 	require.NoError(t, err)
 	assert.Empty(t, childrenAfterDelete, "child embeddings must cascade with their source")
+}
+
+// expectedMigrationVersion derives the highest goose version from the
+// embedded migration filenames (NNNN_name.sql) instead of hardcoding it,
+// so adding a migration does not break this test.
+func expectedMigrationVersion(t *testing.T) int64 {
+	t.Helper()
+	entries, err := migrations.FS.ReadDir(".")
+	require.NoError(t, err)
+	var highest int64
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".sql") {
+			continue
+		}
+		prefix, _, found := strings.Cut(name, "_")
+		require.True(t, found, "migration %q has no version prefix", name)
+		version, err := strconv.ParseInt(prefix, 10, 64)
+		require.NoError(t, err, "migration %q version prefix", name)
+		if version > highest {
+			highest = version
+		}
+	}
+	require.Positive(t, highest, "no embedded migrations found")
+	return highest
 }

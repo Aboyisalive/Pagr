@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "format": "prettier --write src vite.config.ts eslint.config.js",
     "generate:api": "openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.d.ts"
   },
