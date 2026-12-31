@@ -21,7 +21,17 @@ x-backend-environment: &backend-environment
   PAGR_ENV: prod
   PAGR_HTTP_ADDR: ":8080"
   PAGR_BASE_URL: "https://${PAGR_DOMAIN:?set PAGR_DOMAIN}"
-  PAGR_DATABASE_URL: "postgres://${POSTGRES_USER:-pagr}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-pagr}?sslmode=disable"
+  # External DB wins: a non-empty PAGR_DATABASE_URL in deploy/.env.prod
+  # (e.g. a Supabase session pooler, sslmode=require) is used as-is for
+  # migrate/api/worker. Unset/empty falls back to the internal postgres
+  # service built from POSTGRES_USER/POSTGRES_PASSWORD/POSTGRES_DB.
+  # Nesting pitfall: Compose supports nested interpolation here, but do
+  # not put ${POSTGRES_PASSWORD:?…} inside this fallback — the nested
+  # required check must not fire when an external URL is already set.
+  # The postgres service below keeps its own :? requirement (it still
+  # runs as the rollback DB), so a missing password still fails fast
+  # for the full stack.
+  PAGR_DATABASE_URL: "${PAGR_DATABASE_URL:-postgres://${POSTGRES_USER:-pagr}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-pagr}?sslmode=disable}"
   PAGR_MASTER_KEY: "${PAGR_MASTER_KEY:?set PAGR_MASTER_KEY (openssl rand -base64 32)}"
   PAGR_SIDECAR_URL: "http://sidecar:8000"
   PAGR_SIDECAR_SECRET: "${PAGR_SIDECAR_SECRET:?set PAGR_SIDECAR_SECRET (openssl rand -hex 32)}"
