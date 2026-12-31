@@ -69,6 +69,14 @@ const VoiceCaptureModal = lazy(() =>
   })),
 );
 
+// Camera capture (Phase 1B) is flag-gated and lazy like voice:
+// flag-off users download none of the capture code.
+const CaptureModal = lazy(() =>
+  import("@/features/capture/CaptureModal").then((m) => ({
+    default: m.CaptureModal,
+  })),
+);
+
 function preloadNotesPanel() {
   // Fire-and-forget warm-up. A failed preload is swallowed here; the
   // real load through lazy/Suspense still surfaces any error when
@@ -114,6 +122,7 @@ export function WorkspacePage() {
   );
   const [addSourceOpen, setAddSourceOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
   const [soonMessage, setSoonMessage] = useState<string | undefined>();
   const [collapsed, setCollapsed] = useState(initialPanels);
 
@@ -177,6 +186,7 @@ export function WorkspacePage() {
     queryFn: fetchAppConfig,
   });
   const voiceEnabled = appConfig.data?.voice_capture === true;
+  const cameraEnabled = appConfig.data?.camera_capture === true;
 
   // Offline voice queue: flush on mount and on reconnect (Phase 1C).
   // Dynamic import keeps the queue code in the lazy voice chunk.
@@ -209,6 +219,37 @@ export function WorkspacePage() {
       window.removeEventListener("online", flush);
     };
   }, [voiceEnabled, id, queryClient]);
+
+  // Offline capture queue: flush on mount and on reconnect (1B).
+  useEffect(() => {
+    if (!cameraEnabled || !id) return;
+    let cancelled = false;
+    const flush = () => {
+      void import("@/features/capture/queue")
+        .then(async (queue) => {
+          const result = await queue.flushQueue(
+            queue.indexedDbQueueStore,
+            undefined,
+            id,
+          );
+          if (!cancelled && result.uploaded > 0) {
+            await queryClient.invalidateQueries({
+              queryKey: notesQueryKey(id),
+            });
+            await queryClient.invalidateQueries({
+              queryKey: sourcesQueryKey(id),
+            });
+          }
+        })
+        .catch(() => undefined);
+    };
+    flush();
+    window.addEventListener("online", flush);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("online", flush);
+    };
+  }, [cameraEnabled, id, queryClient]);
 
   const usable = usableConnection(connections.data, {
     connectionId: notebookChoice?.connectionId ?? selectedConnectionId,
@@ -333,6 +374,17 @@ export function WorkspacePage() {
         <h1 className="min-w-0 flex-1 truncate text-lg font-bold tracking-tight sm:text-xl">
           {notebook.data?.title ?? t("shell.loading")}
         </h1>
+        {cameraEnabled ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="hidden shrink-0 rounded-full lg:inline-flex"
+            onClick={() => setCaptureOpen(true)}
+          >
+            <Camera aria-hidden="true" />
+            {t("capture.open")}
+          </Button>
+        ) : null}
         {voiceEnabled ? (
           <Button
             type="button"
@@ -652,6 +704,16 @@ export function WorkspacePage() {
                   </button>
                 ))
               : null}
+            {cameraEnabled ? (
+              <button
+                type="button"
+                aria-label={t("capture.open")}
+                onClick={() => setCaptureOpen(true)}
+                className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Camera aria-hidden="true" className="size-5" />
+              </button>
+            ) : null}
             {voiceEnabled ? (
               <button
                 type="button"
@@ -683,6 +745,12 @@ export function WorkspacePage() {
           </nav>
         </>
       )}
+
+      {captureOpen ? (
+        <Suspense fallback={null}>
+          <CaptureModal notebookId={id} onClose={() => setCaptureOpen(false)} />
+        </Suspense>
+      ) : null}
 
       {voiceOpen ? (
         <Suspense fallback={null}>
