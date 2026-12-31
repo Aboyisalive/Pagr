@@ -219,6 +219,59 @@ func (s *Server) exportNotebook(r *http.Request, user db.User, nb db.Notebook) (
 	}
 	entry["chats"] = chats
 
+	// Captures (Phase 1B): the caller's own captures in this owned
+	// notebook, with page metadata and edited OCR text. Blob keys
+	// and blob bytes are NEVER exported — the map is built by hand
+	// as an allowlist, like the rest of this export.
+	captureRows, err := s.queries.ListCapturesByNotebook(ctx, nb.ID)
+	if err != nil {
+		return nil, err
+	}
+	captures := make([]any, 0, len(captureRows))
+	for _, capRow := range captureRows {
+		if capRow.OwnerID != user.ID {
+			continue
+		}
+		pageRows, err := s.queries.ListCapturePagesByCapture(ctx, capRow.ID)
+		if err != nil {
+			return nil, err
+		}
+		pages := make([]any, 0, len(pageRows))
+		for _, page := range pageRows {
+			entry := map[string]any{
+				"page_number":  page.PageNumber,
+				"content_type": page.ContentType,
+				"byte_size":    page.ByteSize,
+				"ocr_text":     page.OcrText,
+				"created_at":   page.CreatedAt.Time,
+			}
+			if page.Confidence.Valid {
+				entry["confidence"] = page.Confidence.Float64
+			}
+			pages = append(pages, entry)
+		}
+		capEntry := map[string]any{
+			"id":          capRow.ID.String(),
+			"notebook_id": capRow.NotebookID.String(),
+			"owner_id":    capRow.OwnerID.String(),
+			"client_id":   capRow.ClientID,
+			"save_as":     capRow.SaveAs,
+			"created_at":  capRow.CreatedAt.Time,
+			"pages":       pages,
+		}
+		if capRow.Title.Valid {
+			capEntry["title"] = capRow.Title.String
+		}
+		if capRow.SourceID.Valid {
+			capEntry["source_id"] = capRow.SourceID.String()
+		}
+		if capRow.NoteID.Valid {
+			capEntry["note_id"] = capRow.NoteID.String()
+		}
+		captures = append(captures, capEntry)
+	}
+	entry["captures"] = captures
+
 	return entry, nil
 }
 
@@ -230,7 +283,8 @@ func (s *Server) exportNotebook(r *http.Request, user db.User, nb db.Notebook) (
 // the migrations): sessions, recovery codes (0014), provider connections and OAuth states,
 // owned notebooks with their sources/chunks/embeddings/access rows,
 // the caller's chats/messages, notes, highlights, outputs, events,
-// groups and memberships, and other members' access rows on owned
+// groups and memberships, captures and their pages (Phase 1B; their
+// page blobs are collected below like source/voice blobs), and other members' access rows on owned
 // notebooks. Rows pointing back at the user are SET NULL
 // (sources.created_by, notebook_access.added_by,
 // messages.connection_id, notes.from_message_id). Notebooks the
@@ -300,6 +354,35 @@ func (s *Server) DeleteMe(w http.ResponseWriter, r *http.Request, _ DeleteMePara
 		for _, note := range notes {
 			addKey(note.AudioBlobKey.String)
 		}
+		// Capture page originals in owned notebooks cascade with
+		// the notebook (rows via captures.notebook_id), including
+		// other members' captures there.
+		captures, err := q.ListCapturesByNotebook(r.Context(), nb.ID)
+		if err != nil {
+			s.internalError(w, r, "list captures for account deletion", err)
+			return
+		}
+		for _, capRow := range captures {
+			pages, err := q.ListCapturePagesByCapture(r.Context(), capRow.ID)
+			if err != nil {
+				s.internalError(w, r, "list capture pages for account deletion", err)
+				return
+			}
+			for _, page := range pages {
+				addKey(page.BlobKey)
+			}
+		}
+	}
+	// The caller's own captures cascade away wherever they live
+	// (capture_pages.owner_id), even in notebooks they do not own;
+	// their page blobs go too.
+	ownPages, err := q.ListCapturePagesByOwner(r.Context(), user.ID)
+	if err != nil {
+		s.internalError(w, r, "list own capture pages for account deletion", err)
+		return
+	}
+	for _, page := range ownPages {
+		addKey(page.BlobKey)
 	}
 	// The caller's own notes cascade away even in notebooks they do
 	// not own; their audio blobs go too.

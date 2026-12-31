@@ -118,6 +118,13 @@ var chatStreamPath = regexp.MustCompile(`^/api/v1/chats/[^/]+/messages$`)
 // same long budget as a chat stream.
 var generationPath = regexp.MustCompile(`^/api/v1/(notebooks/[^/]+/outputs|outputs/[^/]+/regenerate)$`)
 
+// captureOCRTimeout bounds one per-page OCR call: the sidecar may
+// wait up to 60s for its single OCR slot, then OCR a page in up to
+// 30s. 120s covers both with slack while still failing a hung page.
+const captureOCRTimeout = 2 * time.Minute
+
+var captureOCRPath = regexp.MustCompile(`^/api/v1/notebooks/[^/]+/captures/ocr$`)
+
 // requestTimeout bounds the request context. Handlers must respect
 // r.Context(). The chat streaming route (POST /chats/{id}/messages)
 // gets chatStreamTimeout so a long model answer is not killed at the
@@ -128,6 +135,9 @@ func requestTimeout(timeout time.Duration) func(http.Handler) http.Handler {
 			budget := timeout
 			if r.Method == http.MethodPost && (chatStreamPath.MatchString(r.URL.Path) || generationPath.MatchString(r.URL.Path)) && budget < chatStreamTimeout {
 				budget = chatStreamTimeout
+			}
+			if r.Method == http.MethodPost && captureOCRPath.MatchString(r.URL.Path) && budget < captureOCRTimeout {
+				budget = captureOCRTimeout
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), budget)
 			defer cancel()

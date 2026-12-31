@@ -46,6 +46,10 @@ x-backend-environment: &backend-environment
   # Phase 1A OCR flag (default off; see docs/OCR.md). The sidecar
   # service below reads the same variable.
   PAGR_FEATURE_OCR_ENABLED: "${PAGR_FEATURE_OCR_ENABLED:-false}"
+  # Phase 1B camera capture flag (default off; see docs/CAPTURE.md).
+  # Capture also requires the OCR flag above.
+  PAGR_FEATURE_CAPTURE_ENABLED: "${PAGR_FEATURE_CAPTURE_ENABLED:-false}"
+  PAGR_CAPTURE_QUOTA_BYTES: "${PAGR_CAPTURE_QUOTA_BYTES:-524288000}"
 
 services:
   postgres:

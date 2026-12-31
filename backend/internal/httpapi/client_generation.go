@@ -59,6 +59,7 @@ func (s *Server) GetAppConfig(w http.ResponseWriter, r *http.Request) {
 		OnDevice:          true,
 		AdvancedEndpoints: true,
 		VoiceCapture:      s.voiceEnabled,
+		CameraCapture:     s.captureEnabled && s.ocrEnabled,
 	})
 }
 

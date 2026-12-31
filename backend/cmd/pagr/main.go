@@ -170,10 +170,12 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 	// worker uses; without a sidecar URL the endpoint answers 503.
 	var embedder retrieval.Embedder
 	var sidecarPinger httpapi.Pinger
+	var captureOCR httpapi.CaptureOCRExtractor
 	if cfg.SidecarURL != "" {
 		sidecarClient := ingest.NewSidecarClient(cfg.SidecarURL, cfg.SidecarSecret)
 		embedder = sidecarClient
 		sidecarPinger = sidecarClient
+		captureOCR = sidecarClient
 	}
 	// The converter is a separate service with an unauthenticated
 	// /healthz, so a plain HTTP health pinger suffices (no secret,
@@ -230,6 +232,10 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 			ChatGPTEnabled:        cfg.ChatGPTSIWCEnabled,
 			ChatGPTHostID:         cfg.ChatGPTHostID,
 			VoiceEnabled:          cfg.FeatureVoiceEnabled,
+			CaptureEnabled:        cfg.FeatureCaptureEnabled,
+			OCREnabled:            cfg.FeatureOCREnabled,
+			CaptureQuotaBytes:     cfg.CaptureQuotaBytes,
+			CaptureOCR:            captureOCR,
 			Blobs:                 blobs,
 			Enqueuer:              enqueuer,
 			MaxPDFBytes:           cfg.MaxPDFBytes(),

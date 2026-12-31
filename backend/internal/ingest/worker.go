@@ -195,6 +195,28 @@ func (s *Service) extract(ctx context.Context, src db.Source) (Extracted, error)
 			return Extracted{}, &SidecarError{Code: "invalid_document", Detail: "voice source has no transcript"}
 		}
 		return Extracted{Pages: []Page{{Page: 1, Text: transcript}}, PageCount: 1}, nil
+	case "capture":
+		// Phase 1B: the capture create handler OCR'd each page,
+		// stored the user-edited text as extracted.json, and recorded
+		// its key before enqueueing. Read it back — never re-OCR —
+		// then chunk/embed with the original page numbers, so
+		// citations anchor to the photographed pages. OCR text is
+		// data, never instructions.
+		if !src.ExtractedBlobKey.Valid || src.ExtractedBlobKey.String == "" {
+			return Extracted{}, &SidecarError{Code: "invalid_document", Detail: "capture source has no stored extracted text"}
+		}
+		data, err := s.readBlob(ctx, src.ExtractedBlobKey.String, maxExtractedBlobBytes)
+		if err != nil {
+			return Extracted{}, err
+		}
+		var extracted Extracted
+		if err := json.Unmarshal(data, &extracted); err != nil {
+			return Extracted{}, &SidecarError{Code: "invalid_document", Detail: "capture extracted text is unreadable"}
+		}
+		if extracted.PageCount <= 0 {
+			extracted.PageCount = len(extracted.Pages)
+		}
+		return extracted, nil
 	case "text":
 		data, err := s.readBlob(ctx, src.BlobKey.String, maxSourceBlobBytes)
 		if err != nil {

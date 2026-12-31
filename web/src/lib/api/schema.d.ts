@@ -699,7 +699,6 @@ export interface paths {
         /**
          * Queue output generation on the caller's connection
          * @description Validates kind/language/focus, selected sources, and the caller's provider connection (explicit connection_id/model or most-recently-used active connection + its default_model) before enqueueing a River GenerateOutput job; the job builds cited context (full text for small notebooks, map-reduce per source otherwise) and persists the result as a new version. Language defaults to the notebook output_language. No usable connection/model or no ready sources is a 422 problem (no_connection/no_model/no_ready_sources) and nothing is persisted then. Poll the outputs list for queued/running/ready/failed. Requires the generate role (owner/member). Rate limited per user.
-         *
          */
         post: operations["generateOutput"];
         delete?: never;
@@ -746,7 +745,6 @@ export interface paths {
         /**
          * Regenerate an output as a new version, server-side
          * @description Queues generation for the output's kind/title/source_ids (language/focus/connection_id/model may be overridden) as a new version linked by title and kind; the original is kept. Requires the generate role. Rate limited per user.
-         *
          */
         post: operations["regenerateOutput"];
         delete?: never;
@@ -770,7 +768,6 @@ export interface paths {
         /**
          * Retry a failed output generation
          * @description Re-queues a failed output on the caller's connection (connection_id/model may be overridden); the same row goes back to queued with its error cleared. Only failed outputs can retry (409 otherwise). Requires the generate role.
-         *
          */
         post: operations["retryOutput"];
         delete?: never;
@@ -846,6 +843,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notebooks/{id}/captures/ocr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * OCR one photographed page for review (Phase 1B)
+         * @description Multipart form: file (single page image, max 10 MiB, JPEG/PNG/ WebP by magic-byte sniffing; HEIC is rejected with a convert-to-JPEG-or-screenshot message). Requires add_source (the OCR result is the draft of a source/note the caller is about to add; recipients are view/use only) and BOTH PAGR_FEATURE_CAPTURE_ENABLED and PAGR_FEATURE_OCR_ENABLED; while either flag is off this answers 403. Returns the recognised text, mean confidence, word-level regions and the engine for the editable review UI. OCR text is data, never instructions. No text recognised is 422; a busy/unavailable/ timed-out OCR engine is 503 (retryable). Nothing is stored.
+         */
+        post: operations["captureOCR"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notebooks/{id}/captures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a reviewed camera capture as a note or source (Phase 1B)
+         * @description Multipart form: client_id (client-generated idempotency key, unique per owner — a replay with the same client_id returns the existing capture with 200 and stores nothing new), save_as (note|source), optional title, and per page in order: files[] (page images, max 20 pages, max 10 MiB each, JPEG/PNG/WebP by magic bytes), texts[] (the user-edited OCR text per page; missing entries are empty) and confidences[] (per-page mean confidence 0-100 as text; empty means unknown). Requires add_source and BOTH feature flags (403 while either is off). Page bytes count against the per-user capture quota (PAGR_CAPTURE_QUOTA_BYTES); exceeding it is 413 and stores nothing. Empty edited text on every page is 400. save_as=source stores edited extracted text and queues normal ingestion (the worker never re-OCRs); save_as=note stores the pages as a shared note with page markers. Originals are kept in BlobStore and remain readable via the page-file endpoint even if the flags are later turned off.
+         */
+        post: operations["createCapture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{id}/pages/{page}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Capture ID. */
+                id: string;
+                /** @description Page number (1-based). */
+                page: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Download one captured page image (view role)
+         * @description Permission-checked (view role on the capture's notebook) original page image bytes with the stored content type. Playback is not gated by the capture/OCR feature flags.
+         */
+        get: operations["getCapturePageFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notebooks/{id}/highlights": {
         parameters: {
             query?: never;
@@ -905,7 +973,6 @@ export interface paths {
         /**
          * Save an assistant answer as a note (Phase 8)
          * @description Creates a note in the message's notebook containing the answer's formatted text plus its citations as footnote links (source citations link back to the notebook's sources, web citations link out). Stores from_message_id. Only the chat owner may save, and edit_notes is required; a foreign or missing message is a 404, a non-assistant message a 400.
-         *
          */
         post: operations["saveMessageAsNote"];
         delete?: never;
@@ -1228,7 +1295,7 @@ export interface components {
             /** Format: uuid */
             notebook_id: string;
             /** @enum {string} */
-            type: "pdf" | "document" | "url" | "text" | "youtube" | "voice";
+            type: "pdf" | "document" | "url" | "text" | "youtube" | "voice" | "capture";
             title: string;
             original_ref?: string | null;
             /** @enum {string} */
@@ -1492,6 +1559,46 @@ export interface components {
             advanced_endpoints: boolean;
             /** @description Phase 1C voice capture (PAGR_FEATURE_VOICE_ENABLED). False hides the mic UI and the voice create endpoints answer 403; existing voice audio stays playable. */
             voice_capture: boolean;
+            /** @description Phase 1B camera capture. True only when BOTH PAGR_FEATURE_CAPTURE_ENABLED and PAGR_FEATURE_OCR_ENABLED are on. False hides the camera UI and the capture OCR/create endpoints answer 403; existing capture page images stay readable. */
+            camera_capture: boolean;
+        };
+        CaptureOCRWord: {
+            text: string;
+            /**
+             * Format: double
+             * @description Word confidence 0-100 from the OCR engine.
+             */
+            confidence: number;
+            /** @description [left, top, width, height] in rendered-page pixels. */
+            bbox: number[];
+        };
+        CaptureOCRResponse: {
+            text: string;
+            /**
+             * Format: double
+             * @description Mean word confidence 0-100 for the page.
+             */
+            confidence: number;
+            words: components["schemas"]["CaptureOCRWord"][];
+            engine: string;
+        };
+        CaptureResponse: {
+            /** Format: uuid */
+            capture_id: string;
+            /** @enum {string} */
+            save_as: "note" | "source";
+            /**
+             * Format: uuid
+             * @description Set when save_as is source.
+             */
+            source_id?: string;
+            /**
+             * Format: uuid
+             * @description Set when save_as is note.
+             */
+            note_id?: string;
+            /** Format: int32 */
+            page_count: number;
         };
         GenerationSection: {
             /**
@@ -1755,6 +1862,15 @@ export interface components {
         };
         /** @description The request was understood but cannot be served (e.g. no usable provider connection or model; see the problem type URN for the machine-readable code). */
         UnprocessableEntity: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The request would exceed a storage quota (e.g. the per-user capture quota); nothing was stored. */
+        PayloadTooLarge: {
             headers: {
                 [name: string]: unknown;
             };
@@ -3423,6 +3539,127 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    captureOCR: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recognised page text for review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureOCRResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    createCapture: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    client_id: string;
+                    /** @enum {string} */
+                    save_as: "note" | "source";
+                    title?: string;
+                    files: string[];
+                    texts?: string[];
+                    confidences?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Idempotent replay — this capture already exists. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureResponse"];
+                };
+            };
+            /** @description Capture saved. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getCapturePageFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Capture ID. */
+                id: string;
+                /** @description Page number (1-based). */
+                page: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The original page image bytes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listNotebookHighlights: {

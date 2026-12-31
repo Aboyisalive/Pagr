@@ -351,6 +351,48 @@ func (q *Queries) SetSourceEnabled(ctx context.Context, arg SetSourceEnabledPara
 	return i, err
 }
 
+const setSourceExtractedBlobKey = `-- name: SetSourceExtractedBlobKey :one
+UPDATE sources SET extracted_blob_key = $2, updated_at = now() WHERE id = $1 RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model, transcript, audio_duration_ms, audio_mime_type, audio_size_bytes
+`
+
+type SetSourceExtractedBlobKeyParams struct {
+	ID               pgtype.UUID `json:"id"`
+	ExtractedBlobKey pgtype.Text `json:"extracted_blob_key"`
+}
+
+// Capture sources (type 'capture') pre-write extracted.json at
+// creation; this records the key before the ingest job is enqueued.
+func (q *Queries) SetSourceExtractedBlobKey(ctx context.Context, arg SetSourceExtractedBlobKeyParams) (Source, error) {
+	row := q.db.QueryRow(ctx, setSourceExtractedBlobKey, arg.ID, arg.ExtractedBlobKey)
+	var i Source
+	err := row.Scan(
+		&i.ID,
+		&i.NotebookID,
+		&i.Type,
+		&i.Title,
+		&i.OriginalRef,
+		&i.BlobKey,
+		&i.Status,
+		&i.Error,
+		&i.Summary,
+		&i.KeyTopics,
+		&i.PageCount,
+		&i.CharCount,
+		&i.EmbeddingModel,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Enabled,
+		&i.ExtractedBlobKey,
+		&i.CreatedBy,
+		&i.SummaryModel,
+		&i.Transcript,
+		&i.AudioDurationMs,
+		&i.AudioMimeType,
+		&i.AudioSizeBytes,
+	)
+	return i, err
+}
+
 const setSourceIngested = `-- name: SetSourceIngested :one
 UPDATE sources
 SET status = 'ready', "error" = NULL, title = $2, page_count = $3,

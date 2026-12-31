@@ -74,6 +74,24 @@ func (e AppConfigMeta) Valid() bool {
 	}
 }
 
+// Defines values for CaptureResponseSaveAs.
+const (
+	CaptureResponseSaveAsNote   CaptureResponseSaveAs = "note"
+	CaptureResponseSaveAsSource CaptureResponseSaveAs = "source"
+)
+
+// Valid indicates whether the value is a known member of the CaptureResponseSaveAs enum.
+func (e CaptureResponseSaveAs) Valid() bool {
+	switch e {
+	case CaptureResponseSaveAsNote:
+		return true
+	case CaptureResponseSaveAsSource:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ClientOutputRequestKind.
 const (
 	ClientOutputRequestKindBriefing   ClientOutputRequestKind = "briefing"
@@ -460,6 +478,7 @@ func (e SourceStatus) Valid() bool {
 
 // Defines values for SourceType.
 const (
+	SourceTypeCapture  SourceType = "capture"
 	SourceTypeDocument SourceType = "document"
 	SourceTypePdf      SourceType = "pdf"
 	SourceTypeText     SourceType = "text"
@@ -471,6 +490,8 @@ const (
 // Valid indicates whether the value is a known member of the SourceType enum.
 func (e SourceType) Valid() bool {
 	switch e {
+	case SourceTypeCapture:
+		return true
 	case SourceTypeDocument:
 		return true
 	case SourceTypePdf:
@@ -500,6 +521,24 @@ func (e UpdateNotebookRequestAccessMode) Valid() bool {
 	case UpdateNotebookRequestAccessModeInviteOnly:
 		return true
 	case UpdateNotebookRequestAccessModeLink:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateCaptureMultipartBodySaveAs.
+const (
+	CreateCaptureMultipartBodySaveAsNote   CreateCaptureMultipartBodySaveAs = "note"
+	CreateCaptureMultipartBodySaveAsSource CreateCaptureMultipartBodySaveAs = "source"
+)
+
+// Valid indicates whether the value is a known member of the CreateCaptureMultipartBodySaveAs enum.
+func (e CreateCaptureMultipartBodySaveAs) Valid() bool {
+	switch e {
+	case CreateCaptureMultipartBodySaveAsNote:
+		return true
+	case CreateCaptureMultipartBodySaveAsSource:
 		return true
 	default:
 		return false
@@ -551,11 +590,14 @@ type AnswerBasis string
 
 // AppConfig defines model for AppConfig.
 type AppConfig struct {
-	AdvancedEndpoints bool                   `json:"advanced_endpoints"`
-	ChatgptSignIn     AppConfigChatgptSignIn `json:"chatgpt_sign_in"`
-	Meta              AppConfigMeta          `json:"meta"`
-	OnDevice          bool                   `json:"on_device"`
-	OpenrouterSignIn  bool                   `json:"openrouter_sign_in"`
+	AdvancedEndpoints bool `json:"advanced_endpoints"`
+
+	// CameraCapture Phase 1B camera capture. True only when BOTH PAGR_FEATURE_CAPTURE_ENABLED and PAGR_FEATURE_OCR_ENABLED are on. False hides the camera UI and the capture OCR/create endpoints answer 403; existing capture page images stay readable.
+	CameraCapture    bool                   `json:"camera_capture"`
+	ChatgptSignIn    AppConfigChatgptSignIn `json:"chatgpt_sign_in"`
+	Meta             AppConfigMeta          `json:"meta"`
+	OnDevice         bool                   `json:"on_device"`
+	OpenrouterSignIn bool                   `json:"openrouter_sign_in"`
 
 	// VoiceCapture Phase 1C voice capture (PAGR_FEATURE_VOICE_ENABLED). False hides the mic UI and the voice create endpoints answer 403; existing voice audio stays playable.
 	VoiceCapture bool `json:"voice_capture"`
@@ -566,6 +608,41 @@ type AppConfigChatgptSignIn string
 
 // AppConfigMeta defines model for AppConfig.Meta.
 type AppConfigMeta string
+
+// CaptureOCRResponse defines model for CaptureOCRResponse.
+type CaptureOCRResponse struct {
+	// Confidence Mean word confidence 0-100 for the page.
+	Confidence float64          `json:"confidence"`
+	Engine     string           `json:"engine"`
+	Text       string           `json:"text"`
+	Words      []CaptureOCRWord `json:"words"`
+}
+
+// CaptureOCRWord defines model for CaptureOCRWord.
+type CaptureOCRWord struct {
+	// Bbox [left, top, width, height] in rendered-page pixels.
+	Bbox []int32 `json:"bbox"`
+
+	// Confidence Word confidence 0-100 from the OCR engine.
+	Confidence float64 `json:"confidence"`
+	Text       string  `json:"text"`
+}
+
+// CaptureResponse defines model for CaptureResponse.
+type CaptureResponse struct {
+	CaptureId openapi_types.UUID `json:"capture_id"`
+
+	// NoteId Set when save_as is note.
+	NoteId    *openapi_types.UUID   `json:"note_id,omitempty"`
+	PageCount int32                 `json:"page_count"`
+	SaveAs    CaptureResponseSaveAs `json:"save_as"`
+
+	// SourceId Set when save_as is source.
+	SourceId *openapi_types.UUID `json:"source_id,omitempty"`
+}
+
+// CaptureResponseSaveAs defines model for CaptureResponse.SaveAs.
+type CaptureResponseSaveAs string
 
 // Chat defines model for Chat.
 type Chat struct {
@@ -1335,6 +1412,9 @@ type Forbidden = Problem
 // NotFound defines model for NotFound.
 type NotFound = Problem
 
+// PayloadTooLarge defines model for PayloadTooLarge.
+type PayloadTooLarge = Problem
+
 // ServiceUnavailable defines model for ServiceUnavailable.
 type ServiceUnavailable = Problem
 
@@ -1532,6 +1612,36 @@ type DeleteNotebookParams struct {
 
 // UpdateNotebookParams defines parameters for UpdateNotebook.
 type UpdateNotebookParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// CreateCaptureMultipartBody defines body for CreateCapture for multipart/form-data ContentType.
+type CreateCaptureMultipartBody struct {
+	ClientId    string                           `json:"client_id"`
+	Confidences *[]string                        `json:"confidences,omitempty"`
+	Files       []openapi_types.File             `json:"files"`
+	SaveAs      CreateCaptureMultipartBodySaveAs `json:"save_as"`
+	Texts       *[]string                        `json:"texts,omitempty"`
+	Title       *string                          `json:"title,omitempty"`
+}
+
+// CreateCaptureParams defines parameters for CreateCapture.
+type CreateCaptureParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// CreateCaptureMultipartBodySaveAs defines model for CreateCaptureMultipartBody.SaveAs.
+type CreateCaptureMultipartBodySaveAs string
+
+// CaptureOCRMultipartBody defines body for CaptureOCR for multipart/form-data ContentType.
+type CaptureOCRMultipartBody struct {
+	File openapi_types.File `json:"file"`
+}
+
+// CaptureOCRParams defines parameters for CaptureOCR.
+type CaptureOCRParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
@@ -1765,6 +1875,12 @@ type CreateNotebookJSONRequestBody = CreateNotebookRequest
 // UpdateNotebookJSONRequestBody defines body for UpdateNotebook for application/json ContentType.
 type UpdateNotebookJSONRequestBody = UpdateNotebookRequest
 
+// CreateCaptureMultipartRequestBody defines body for CreateCapture for multipart/form-data ContentType.
+type CreateCaptureMultipartRequestBody CreateCaptureMultipartBody
+
+// CaptureOCRMultipartRequestBody defines body for CaptureOCR for multipart/form-data ContentType.
+type CaptureOCRMultipartRequestBody CaptureOCRMultipartBody
+
 // CreateChatJSONRequestBody defines body for CreateChat for application/json ContentType.
 type CreateChatJSONRequestBody = CreateChatRequest
 
@@ -1818,6 +1934,9 @@ type ServerInterface interface {
 	// Signup Create an account and start a session
 	// (POST /api/v1/auth/signup)
 	Signup(w http.ResponseWriter, r *http.Request, params SignupParams)
+	// GetCapturePageFile Download one captured page image (view role)
+	// (GET /api/v1/captures/{id}/pages/{page}/file)
+	GetCapturePageFile(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, page int32)
 	// DeleteChat Delete one of the caller's chats (Phase 5B)
 	// (DELETE /api/v1/chats/{id})
 	DeleteChat(w http.ResponseWriter, r *http.Request, id ChatID, params DeleteChatParams)
@@ -1905,6 +2024,12 @@ type ServerInterface interface {
 	// UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 	// (PATCH /api/v1/notebooks/{id})
 	UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams)
+	// CreateCapture Save a reviewed camera capture as a note or source (Phase 1B)
+	// (POST /api/v1/notebooks/{id}/captures)
+	CreateCapture(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateCaptureParams)
+	// CaptureOCR OCR one photographed page for review (Phase 1B)
+	// (POST /api/v1/notebooks/{id}/captures/ocr)
+	CaptureOCR(w http.ResponseWriter, r *http.Request, id NotebookID, params CaptureOCRParams)
 	// ListChats List the signed-in user's chats in a notebook (Phase 5B)
 	// (GET /api/v1/notebooks/{id}/chats)
 	ListChats(w http.ResponseWriter, r *http.Request, id NotebookID, params ListChatsParams)
@@ -2024,6 +2149,12 @@ func (_ Unimplemented) ResetPassword(w http.ResponseWriter, r *http.Request, par
 // Signup Create an account and start a session
 // (POST /api/v1/auth/signup)
 func (_ Unimplemented) Signup(w http.ResponseWriter, r *http.Request, params SignupParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetCapturePageFile Download one captured page image (view role)
+// (GET /api/v1/captures/{id}/pages/{page}/file)
+func (_ Unimplemented) GetCapturePageFile(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, page int32) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2198,6 +2329,18 @@ func (_ Unimplemented) GetNotebook(w http.ResponseWriter, r *http.Request, id No
 // UpdateNotebook Update a notebook (rename, instructions, language, access mode)
 // (PATCH /api/v1/notebooks/{id})
 func (_ Unimplemented) UpdateNotebook(w http.ResponseWriter, r *http.Request, id NotebookID, params UpdateNotebookParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateCapture Save a reviewed camera capture as a note or source (Phase 1B)
+// (POST /api/v1/notebooks/{id}/captures)
+func (_ Unimplemented) CreateCapture(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateCaptureParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CaptureOCR OCR one photographed page for review (Phase 1B)
+// (POST /api/v1/notebooks/{id}/captures/ocr)
+func (_ Unimplemented) CaptureOCR(w http.ResponseWriter, r *http.Request, id NotebookID, params CaptureOCRParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2567,6 +2710,41 @@ func (siw *ServerInterfaceWrapper) Signup(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Signup(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCapturePageFile operation middleware
+func (siw *ServerInterfaceWrapper) GetCapturePageFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "page" -------------
+	var page int32
+
+	err = runtime.BindStyledParameterWithOptions("simple", "page", chi.URLParam(r, "page"), &page, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int32", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCapturePageFile(w, r, id, page)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3848,6 +4026,114 @@ func (siw *ServerInterfaceWrapper) UpdateNotebook(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateNotebook(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCapture operation middleware
+func (siw *ServerInterfaceWrapper) CreateCapture(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateCaptureParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCapture(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CaptureOCR operation middleware
+func (siw *ServerInterfaceWrapper) CaptureOCR(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CaptureOCRParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CaptureOCR(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5584,6 +5870,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/notes/{id}/audio", wrapper.GetNoteAudio)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/captures/ocr", wrapper.CaptureOCR)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/captures", wrapper.CreateCapture)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/captures/{id}/pages/{page}/file", wrapper.GetCapturePageFile)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/highlights", wrapper.ListNotebookHighlights)

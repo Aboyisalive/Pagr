@@ -124,16 +124,26 @@ before offering it.
 
 ## What remains for Phase 1B (camera)
 
-- Capture UI: mobile camera/gallery, desktop webcam/drag-and-drop;
-  multi-page session with reorder/retake/delete. CSP and
-  Permissions-Policy currently deny camera — allow for self only.
-- Per-page OCR review: editable text, low-confidence words marked
-  (the `/ocr` word regions/confidences already support this).
-- Save as note or source; originals kept in BlobStore with a
-  per-user quota; offline queue; no AI connection required.
-- Image source type end-to-end (upload validation, ingest routing —
-  `/ocr` already accepts images; the Go side currently routes PDFs
-  only).
+Slice A (backend) has landed behind
+`PAGR_FEATURE_CAPTURE_ENABLED` (off by default; also requires this
+OCR flag) — see `docs/CAPTURE.md` for the endpoints, quota,
+idempotency contract and data model. Still to do in 1B:
+
+- Capture UI (Slice B): mobile camera/gallery, desktop
+  webcam/drag-and-drop; multi-page session with
+  reorder/retake/delete. Permissions-Policy now allows camera
+  for self only (`camera=(self)` in Caddy and the Go API).
+- Per-page OCR review UI (Slice B): editable text, low-confidence
+  words marked — the backend now preserves the `/ocr` word
+  regions/confidences through the Go client (`ingest.Word`) and
+  returns them from `POST .../captures/ocr`.
+- Save as note or source (backend done): originals kept in
+  BlobStore with a per-user quota; offline queue is Slice B (the
+  backend contract is the `(owner, client_id)` idempotency key);
+  no AI connection required.
+- Image source type end-to-end (backend done for captures):
+  upload validation, edited-text `extracted.json` before enqueue,
+  worker ingest without re-OCR, citations on photographed pages.
 - BYO provider-vision opt-in for handwriting/whiteboard, with the
   privacy/cost copy and per-provider benchmark above.
 - Mixed-PDF per-page OCR routing, and more OCR languages on demand.

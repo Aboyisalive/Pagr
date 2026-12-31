@@ -64,6 +64,11 @@ DELETE FROM sources WHERE id = $1;
 -- name: SetSourceEnabled :one
 UPDATE sources SET enabled = $2, updated_at = now() WHERE id = $1 RETURNING *;
 
+-- name: SetSourceExtractedBlobKey :one
+-- Capture sources (type 'capture') pre-write extracted.json at
+-- creation; this records the key before the ingest job is enqueued.
+UPDATE sources SET extracted_blob_key = $2, updated_at = now() WHERE id = $1 RETURNING *;
+
 -- name: SetSourceIngested :one
 UPDATE sources
 SET status = 'ready', "error" = NULL, title = $2, page_count = $3,
