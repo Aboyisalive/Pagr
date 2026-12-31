@@ -68,7 +68,7 @@ func (s *Server) GenerateRecoveryCodes(w http.ResponseWriter, r *http.Request, _
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if allowed, retry := s.limiter.AllowRecoveryGenerate(clientIP(r), user.Email); !allowed {
+	if allowed, retry := s.limiter.AllowRecoveryGenerate(s.clientIP(r), user.Email); !allowed {
 		s.rateLimited(w, r, retry)
 		return
 	}
@@ -133,7 +133,7 @@ func (s *Server) ResetPassword(w http.ResponseWriter, r *http.Request, _ ResetPa
 		return
 	}
 	email, emailOK := normalizeEmail(string(req.Email))
-	if allowed, retry := s.limiter.AllowRecoveryReset(clientIP(r), email); !allowed {
+	if allowed, retry := s.limiter.AllowRecoveryReset(s.clientIP(r), email); !allowed {
 		s.rateLimited(w, r, retry)
 		return
 	}
