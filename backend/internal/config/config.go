@@ -25,10 +25,11 @@ const (
 	EnvProd = "prod"
 )
 
-// Blob driver names accepted for PAGR_BLOB_DRIVER.
+// Blob driver names accepted for PAGR_BLOB_DRIVER. Only "local" is
+// implemented; there is no S3 driver (removed stub), so anything else
+// fails validation fast instead of silently storing nothing.
 const (
 	BlobDriverLocal = "local"
-	BlobDriverS3    = "s3"
 )
 
 // Defaults mirror .env.example / build plan section 11.
@@ -56,20 +57,21 @@ const (
 
 // Config is the validated runtime configuration.
 type Config struct {
-	Env                   string
-	HTTPAddr              string
-	BaseURL               string
-	DatabaseURL           string
-	MasterKey             []byte
-	SessionCookieName     string
-	SidecarURL            string
-	SidecarSecret         string
+	Env               string
+	HTTPAddr          string
+	BaseURL           string
+	DatabaseURL       string
+	MasterKey         []byte
+	SessionCookieName string
+	SidecarURL        string
+	SidecarSecret     string
+	// ConverterURL (PAGR_CONVERTER_URL) is the isolated document
+	// converter service. Empty means not configured: the Python
+	// sidecar falls back to a local LibreOffice install and /readyz
+	// reports the converter check as not_configured.
+	ConverterURL          string
 	BlobDriver            string
 	BlobPath              string
-	S3Endpoint            string
-	S3Bucket              string
-	S3AccessKey           string
-	S3SecretKey           string
 	MaxPDFMB              int
 	OpenRouterCallbackURL string
 	// Phase 3 provider settings (build plan section 11). The ChatGPT
@@ -141,10 +143,10 @@ func (c *Config) CORSOrigin() string {
 // database password are never included.
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s blob_driver=%s blob_path=%s s3_bucket=%s max_pdf_mb=%d openrouter_callback_url=%s chatgpt_siwc_enabled=%t chatgpt_callback_url=%s chatgpt_host_id=%s meta_base_url=%s retrieval_min_score=%g web_cross_reference=%t log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s trusted_proxies=%s",
+		"env=%s http_addr=%s base_url=%s database_url=%s master_key=%s session_cookie_name=%s sidecar_url=%s sidecar_secret=%s converter_url=%s blob_driver=%s blob_path=%s max_pdf_mb=%d openrouter_callback_url=%s chatgpt_siwc_enabled=%t chatgpt_callback_url=%s chatgpt_host_id=%s meta_base_url=%s retrieval_min_score=%g web_cross_reference=%t log_level=%s argon2_memory_kib=%d argon2_iterations=%d argon2_parallelism=%d session_ttl=%s trusted_proxies=%s",
 		c.Env, c.HTTPAddr, c.BaseURL, redactURL(c.DatabaseURL), keyStatus(c.MasterKey),
-		c.SessionCookieName, c.SidecarURL, secretStatus(c.SidecarSecret),
-		c.BlobDriver, c.BlobPath, c.S3Bucket, c.MaxPDFMB, c.OpenRouterCallbackURL,
+		c.SessionCookieName, c.SidecarURL, secretStatus(c.SidecarSecret), c.ConverterURL,
+		c.BlobDriver, c.BlobPath, c.MaxPDFMB, c.OpenRouterCallbackURL,
 		c.ChatGPTSIWCEnabled, c.ChatGPTCallbackURL, secretStatus(c.ChatGPTHostID), c.MetaBaseURL,
 		c.RetrievalMinScore, c.WebCrossReference, c.LogLevel, c.Argon2MemoryKiB, c.Argon2Iterations,
 		c.Argon2Parallelism, c.SessionTTL, trustedProxiesStatus(c.TrustedProxies),
@@ -260,12 +262,11 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 		SessionCookieName: get("PAGR_SESSION_COOKIE_NAME", defaultSessionCookie),
 		SidecarURL:        strings.TrimSuffix(get("PAGR_SIDECAR_URL", defaultSidecarURL), "/"),
 		SidecarSecret:     getRaw("PAGR_SIDECAR_SECRET"),
-		BlobDriver:        get("PAGR_BLOB_DRIVER", defaultBlobDriver),
-		BlobPath:          get("PAGR_BLOB_PATH", defaultBlobPath),
-		S3Endpoint:        getRaw("PAGR_S3_ENDPOINT"),
-		S3Bucket:          getRaw("PAGR_S3_BUCKET"),
-		S3AccessKey:       getRaw("PAGR_S3_ACCESS_KEY"),
-		S3SecretKey:       getRaw("PAGR_S3_SECRET_KEY"),
+		// Empty by default (unlike the sidecar, which has an in-stack
+		// default): a converter is optional and local dev may not run one.
+		ConverterURL: strings.TrimSuffix(strings.TrimSpace(getRaw("PAGR_CONVERTER_URL")), "/"),
+		BlobDriver:   get("PAGR_BLOB_DRIVER", defaultBlobDriver),
+		BlobPath:     get("PAGR_BLOB_PATH", defaultBlobPath),
 		OpenRouterCallbackURL: strings.TrimSuffix(
 			get("PAGR_OPENROUTER_CALLBACK_URL", defaultCallbackURL), "/"),
 		ChatGPTCallbackURL: strings.TrimSuffix(
@@ -382,6 +383,11 @@ func (c *Config) validate(databaseURLSet bool) error {
 	if err := validateURL("PAGR_SIDECAR_URL", c.SidecarURL); err != nil {
 		return err
 	}
+	if c.ConverterURL != "" {
+		if err := validateURL("PAGR_CONVERTER_URL", c.ConverterURL); err != nil {
+			return err
+		}
+	}
 	if c.OpenRouterCallbackURL != "" {
 		if err := validateURL("PAGR_OPENROUTER_CALLBACK_URL", c.OpenRouterCallbackURL); err != nil {
 			return err
@@ -426,19 +432,11 @@ func (c *Config) validate(databaseURLSet bool) error {
 		if c.BlobPath == "" {
 			return fmt.Errorf("PAGR_BLOB_PATH: required when PAGR_BLOB_DRIVER=local")
 		}
-	case BlobDriverS3:
-		for _, field := range []struct{ name, value string }{
-			{"PAGR_S3_ENDPOINT", c.S3Endpoint},
-			{"PAGR_S3_BUCKET", c.S3Bucket},
-			{"PAGR_S3_ACCESS_KEY", c.S3AccessKey},
-			{"PAGR_S3_SECRET_KEY", c.S3SecretKey},
-		} {
-			if field.value == "" {
-				return fmt.Errorf("%s: required when PAGR_BLOB_DRIVER=s3", field.name)
-			}
-		}
 	default:
-		return fmt.Errorf("PAGR_BLOB_DRIVER: want %q or %q, got %q", BlobDriverLocal, BlobDriverS3, c.BlobDriver)
+		// Only "local" is supported (the old s3 stub was removed rather
+		// than left as a silently-unimplemented option). Name that
+		// explicitly so PAGR_BLOB_DRIVER=s3 fails with a clear reason.
+		return fmt.Errorf("PAGR_BLOB_DRIVER: only %q is supported, got %q", BlobDriverLocal, c.BlobDriver)
 	}
 
 	if c.IsProd() {

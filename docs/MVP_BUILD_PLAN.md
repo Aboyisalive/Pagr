@@ -115,7 +115,7 @@ pagr/
       ingest/                   # River workers, chunking, sidecar client
       retrieval/                # hybrid search, RRF
       providers/                # interface + adapters + crypto
-      blobstore/                # local + s3
+      blobstore/                # local
       events/
       jobs/                     # River setup
     go.mod
@@ -572,9 +572,8 @@ PAGR_MASTER_KEY=            # 32 bytes, base64. Generate: openssl rand -base64 3
 PAGR_SESSION_COOKIE_NAME=pagr_session
 PAGR_SIDECAR_URL=http://sidecar:8000
 PAGR_SIDECAR_SECRET=        # shared secret for sidecar calls
-PAGR_BLOB_DRIVER=local      # local | s3
+PAGR_BLOB_DRIVER=local      # only "local" is supported
 PAGR_BLOB_PATH=/data/blobs
-PAGR_S3_ENDPOINT= PAGR_S3_BUCKET= PAGR_S3_ACCESS_KEY= PAGR_S3_SECRET_KEY=
 PAGR_MAX_PDF_MB=25   # per-file upload cap (all document formats)
 PAGR_OPENROUTER_CALLBACK_URL=http://localhost:5173/settings/connections/openrouter
 PAGR_CHATGPT_SIWC_ENABLED=false   # true for self-host, or after OpenAI approval for the hosted site

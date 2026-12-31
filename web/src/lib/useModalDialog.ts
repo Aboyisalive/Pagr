@@ -105,6 +105,72 @@ function unlockScroll() {
   }
 }
 
+// Background `inert`, reference-counted per element (like the scroll
+// lock) so stacked dialogs keep the background inert until every one
+// closes, and an element that was inert before any dialog opened
+// stays inert afterwards. The focus trap alone cannot keep keyboard
+// or assistive-tech users out of the background (inert also removes
+// it from sequential focus navigation and the accessibility tree);
+// `inert` does.
+interface InertEntry {
+  count: number;
+  wasInert: boolean;
+}
+
+const inertEntries = new Map<HTMLElement, InertEntry>();
+// Non-rendered elements are never focusable background; inerting
+// them is pointless and (for <link>/<style>) could disturb loading.
+const INERT_SKIP_TAGS = new Set(["SCRIPT", "STYLE", "LINK"]);
+
+function retainInert(element: HTMLElement) {
+  const entry = inertEntries.get(element);
+  if (entry) {
+    entry.count += 1;
+    return;
+  }
+  const wasInert = element.hasAttribute("inert");
+  inertEntries.set(element, { count: 1, wasInert });
+  if (!wasInert) element.setAttribute("inert", "");
+}
+
+function releaseInert(element: HTMLElement) {
+  const entry = inertEntries.get(element);
+  if (!entry) return;
+  entry.count -= 1;
+  if (entry.count > 0) return;
+  inertEntries.delete(element);
+  if (!entry.wasInert) element.removeAttribute("inert");
+}
+
+/**
+ * Inert everything that is not the dialog or one of its ancestors.
+ * Dialogs may exist anywhere (inside #root, or portalled straight
+ * to <body>), so walk from the dialog up to <body> and inert each
+ * ancestor's other children — those subtrees are exactly the
+ * background, at every level. Returns the inerted elements so the
+ * caller can release them on close.
+ */
+function inertBackground(dialog: HTMLElement): HTMLElement[] {
+  if (!document.body) return [];
+  const targets: HTMLElement[] = [];
+  let node: HTMLElement = dialog;
+  while (node !== document.body && node.parentElement) {
+    const parent = node.parentElement as HTMLElement;
+    for (const child of Array.from(parent.children)) {
+      if (child === node || !(child instanceof HTMLElement)) continue;
+      if (INERT_SKIP_TAGS.has(child.tagName)) continue;
+      targets.push(child);
+    }
+    node = parent;
+  }
+  for (const target of targets) retainInert(target);
+  return targets;
+}
+
+function releaseBackground(targets: HTMLElement[]) {
+  for (const target of targets) releaseInert(target);
+}
+
 // Open dialogs, innermost last. Only the topmost traps Tab, recaptures
 // stray focus, and answers Escape; a dialog underneath stays quiet
 // until the one above it closes.
@@ -113,7 +179,7 @@ const dialogStack: object[] = [];
 /**
  * Shared modal behaviour for the app's hand-rolled dialogs: initial
  * focus, a Tab trap with focus recapture, Escape, background scroll
- * lock, and focus return on close.
+ * lock, inert background, and focus return on close.
  *
  * Attach the returned dialogRef to the element with role="dialog" /
  * "alertdialog" (give it tabIndex={-1} so it can hold focus when it
@@ -154,6 +220,9 @@ export function useModalDialog<T extends HTMLElement = HTMLDivElement>(
 
     suppressedRef.current = false;
     lockScroll();
+    // Inert the background before moving focus inside, so focus can
+    // never land (or stay) on inert content while the dialog is open.
+    const inerted = dialog ? inertBackground(dialog) : [];
 
     let lastFocusedInside: HTMLElement | null = null;
     const focusEdge = (last: boolean) => {
@@ -245,6 +314,9 @@ export function useModalDialog<T extends HTMLElement = HTMLDivElement>(
       const stackIndex = dialogStack.indexOf(token);
       if (stackIndex !== -1) dialogStack.splice(stackIndex, 1);
       unlockScroll();
+      // Release inert BEFORE returning focus: the return target is
+      // in the background and is unfocusable while inert.
+      releaseBackground(inerted);
 
       const latest = optionsRef.current;
       if (latest.returnFocus === false || suppressedRef.current) return;

@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -150,6 +151,34 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 		embedder = sidecarClient
 		sidecarPinger = sidecarClient
 	}
+	// The converter is a separate service with an unauthenticated
+	// /healthz, so a plain HTTP health pinger suffices (no secret,
+	// unlike the sidecar client). Only wired when configured, so a
+	// deployment without one reports not_configured in /readyz.
+	var converterPinger httpapi.Pinger
+	if cfg.ConverterURL != "" {
+		converterPinger = httpHealthPinger{baseURL: cfg.ConverterURL}
+	}
+	// Worker backlog for /readyz: age of the oldest River job still
+	// waiting to run. Query errors (e.g. river_job missing before
+	// migrations) are returned, not fatal — /readyz degrades the
+	// worker check instead of failing readiness.
+	var workerBacklog func(ctx context.Context) (oldestSeconds float64, hasBacklog bool, err error)
+	if pool != nil {
+		workerBacklog = func(ctx context.Context) (float64, bool, error) {
+			var oldest *float64
+			// ::double precision pins EXTRACT's numeric result to a
+			// float8 so it scans reliably into *float64.
+			err := pool.QueryRow(ctx, `SELECT EXTRACT(EPOCH FROM now() - min(created_at))::double precision FROM river_job WHERE state IN ('available', 'retryable')`).Scan(&oldest)
+			if err != nil {
+				return 0, false, err
+			}
+			if oldest == nil {
+				return 0, false, nil // no waiting jobs: NULL aggregate
+			}
+			return *oldest, true, nil
+		}
+	}
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: httpapi.NewRouter(httpapi.Options{
@@ -183,6 +212,8 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 			RetrievalMinScore:     cfg.RetrievalMinScore,
 			WebCrossReference:     cfg.WebCrossReference,
 			Sidecar:               sidecarPinger,
+			Converter:             converterPinger,
+			WorkerBacklog:         workerBacklog,
 			TrustedProxies:        cfg.TrustedProxies,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -211,6 +242,38 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 		}
 		return fmt.Errorf("serve: %w", err)
 	}
+}
+
+// httpHealthPinger is the /readyz probe for a service whose only
+// required surface is an unauthenticated GET /healthz (currently the
+// document converter). It is deliberately not the sidecar client:
+// the converter takes no shared secret and does no extraction work.
+type httpHealthPinger struct {
+	baseURL string
+	// Client optionally overrides the HTTP client; nil means a fresh
+	// short-timeout client per ping, like SidecarClient.Ping.
+	Client *http.Client
+}
+
+func (p httpHealthPinger) Ping(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(p.baseURL, "/")+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	client := p.Client
+	if client == nil {
+		client = &http.Client{Timeout: 2 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("health ping: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("health ping: http %d", resp.StatusCode)
+	}
+	return nil
 }
 
 func worker(cfg *config.Config, logger *slog.Logger) error {

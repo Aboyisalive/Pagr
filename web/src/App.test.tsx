@@ -50,6 +50,27 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders a real 404 page for unknown routes", async () => {
+    const queryClient = new QueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/no-such-page"]}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Page not found" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "PaGR" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Go to the home page" }),
+    ).toHaveAttribute("href", "/");
+    expect(
+      screen.getByRole("link", { name: "Your notebooks" }),
+    ).toHaveAttribute("href", "/app");
+  });
+
   it("renders terms and privacy pages", async () => {
     const queryClient = new QueryClient();
     render(

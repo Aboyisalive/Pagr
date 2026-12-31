@@ -28,7 +28,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Readiness probe (checks the database) */
+        /** Readiness probe (checks the database, sidecar, converter, blobs; reports worker backlog) */
         get: operations["getReadyz"];
         put?: never;
         post?: never;
@@ -942,7 +942,16 @@ export interface components {
     schemas: {
         HealthResponse: {
             /** @enum {string} */
-            status: "ok";
+            status: "ok" | "not_ready";
+            /** @description Readiness-only per-dependency results (database, sidecar, converter, blobs, worker). "degraded" is worker-only: a long River backlog or failed backlog query, which never fails readiness. */
+            checks?: {
+                [key: string]: "ok" | "failed" | "degraded" | "not_configured";
+            };
+            /**
+             * Format: int64
+             * @description Age in seconds of the oldest waiting River job. Present only when a backlog exists and the worker probe is configured.
+             */
+            worker_backlog_oldest_seconds?: number;
         };
         Problem: {
             /** @example about:blank */

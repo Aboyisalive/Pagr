@@ -38,7 +38,7 @@ paths:
   /readyz:
     get:
       operationId: getReadyz
-      summary: Readiness probe (checks the database)
+      summary: Readiness probe (checks the database, sidecar, converter, blobs; reports worker backlog)
       tags:
         - ops
       responses:
@@ -1912,6 +1912,29 @@ components:
           type: string
           enum:
             - ok
+            - not_ready
+        checks:
+          type: object
+          description: >-
+            Readiness-only per-dependency results (database, sidecar,
+            converter, blobs, worker). "degraded" is worker-only: a
+            long River backlog or failed backlog query, which never
+            fails readiness.
+          additionalProperties:
+            type: string
+            enum:
+              - ok
+              - failed
+              - degraded
+              - not_configured
+        worker_backlog_oldest_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Age in seconds of the oldest waiting River job. Present
+            only when a backlog exists and the worker probe is
+            configured.
     Problem:
       type: object
       additionalProperties: false
