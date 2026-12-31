@@ -1,8 +1,8 @@
 # Study generation (post-MVP Stage 2): structured items, flashcards, quizzes
 
-Status: **backend (2A) and flashcard UI (2B) implemented behind
-`PAGR_FEATURE_STUDY_ENABLED`, off by default everywhere including
-production.** Flip it only after the quiz UI slice (2C) lands and
+Status: **Stage 2 implemented (2A structured backend, 2B
+flashcards, 2C quizzes) behind `PAGR_FEATURE_STUDY_ENABLED`, off
+by default everywhere including production.** Flip it only after
 the validation below passes on the deployed build.
 
 ## Shape
@@ -55,9 +55,10 @@ the validation below passes on the deployed build.
    attempt / review endpoints (403 `feature_disabled` while off).
    `GET /api/v1/config` exposes it as `study_generation` so the UI
    hides the entry points.
-2. Land the quiz UI (2C) slice. (Flashcard UI, 2B: Studio card
-   with source/count choice, flip deck, know/don't-know progress,
-   shuffle, resume, edit/delete, CSV export.)
+2. Flashcard UI (2B) and quiz UI (2C) are in Studio: source/count
+   (and difficulty) choice, flip deck with progress/shuffle/
+   resume/edit/delete/CSV, quiz taking with scoring, cited
+   explanations, attempt history and override.
 3. Validate on the deployed build with the flag on in a test
    deployment: generate a deck and a quiz from real sources
    (connected model and on-device), study, leave, come back, see
