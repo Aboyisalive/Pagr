@@ -14,6 +14,7 @@ Endpoints:
 | `POST /extract/url` | secret | `{"url": "https://..."}` | `{"url": final_url, "title": str\|null, "text": main_article_text}` |
 | `POST /extract/youtube` | secret | `{"url": "...", "lang": "es"?}` | `{"video_id", "title", "url", "language", "caption_type": "manual"\|"automatic", "segments": [{"start", "end", "text"}], "full_text"}` |
 | `POST /embed` | secret | `{"texts": ["...", ...]}` (1–64 texts) | `{"embedding_model": ..., "dim": 384, "count": N, "vectors": [[...], ...]}` |
+| `POST /ocr` | secret | multipart file `file` (scanned PDF or image, ≤ 25 MiB, ≤ 100 pages) | `{"engine": "tesseract", "language": "eng", "pages": [{"page": 1, "text": ..., "confidence": 0–100\|null, "words": [{"text", "confidence", "bbox": [x, y, w, h]}]}], "page_count": N, "mean_confidence": ...}` |
 
 ## Errors
 
@@ -27,7 +28,11 @@ stable machine-readable `code` the Go ingestion worker can branch on:
 | `invalid_pdf` | 422 | unparseable or password-protected PDF |
 | `invalid_document` | 422 | unparseable or password-protected document |
 | `unsupported_document` | 422 | document extension/format not supported |
-| `scanned_pdf_unsupported` | 422 | PDF has almost no extractable text (< 100 non-whitespace chars total; OCR is post-MVP) |
+| `scanned_pdf_unsupported` | 422 | PDF has almost no extractable text (< 100 non-whitespace chars total); the Go worker reroutes it to `/ocr` when `PAGR_FEATURE_OCR_ENABLED` is on, else the source fails visibly |
+| `feature_disabled` | 503 | `/ocr` called while `PAGR_FEATURE_OCR_ENABLED` is off |
+| `invalid_image` | 422 | `/ocr` input is neither a parseable PDF nor a parseable image |
+| `ocr_no_text` | 422 | OCR read almost no text (< 10 non-whitespace chars); blank/illegible scan |
+| `ocr_unavailable` / `ocr_busy` / `ocr_timeout` | 503 / 503 / 504 | tesseract missing/failed, another OCR job running, per-page or total OCR budget exceeded (all retryable) |
 | `too_large` | 413 | upload, extracted text, or fetched URL body over its cap |
 | `converter_unavailable` | 503 | LibreOffice/bubblewrap missing for a legacy document |
 | `invalid_url` | 422 | non-http(s) scheme, credentials in URL, missing host, bad port |
@@ -129,6 +134,8 @@ rolling cues collapsed. No tracks → `no_captions`.
 | `PAGR_SIDECAR_EMBED_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | override embedding model id |
 | `PAGR_SIDECAR_EMBED_PRELOAD` | `1` | `0` disables startup preload (tests, light dev) |
 | `PAGR_SIDECAR_EMBED_CACHE_DIR` | `FASTEMBED_CACHE_PATH` or fastembed default | persistent model cache |
+| `PAGR_FEATURE_OCR_ENABLED` | `false` | enables `POST /ocr` (Phase 1A; must match the Go worker's flag, see `docs/OCR.md`) |
+| `PAGR_OCR_LANG` | `eng` | tesseract language(s), e.g. `eng+fra` (image ships `eng` data) |
 
 ## Running locally
 
