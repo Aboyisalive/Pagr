@@ -8,7 +8,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/pagr ./cmd/pagr
 
-FROM alpine:3.22
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates \
     && addgroup -S pagr && adduser -S pagr -G pagr
 COPY --from=build /out/pagr /usr/local/bin/pagr
