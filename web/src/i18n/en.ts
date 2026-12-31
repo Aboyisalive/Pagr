@@ -396,6 +396,7 @@ export const en = {
     theme: "Theme",
     themeDarkValue: "Dark",
     themeLightValue: "Light",
+    themeSystemValue: "Follow device",
     accountData: "Your account data",
     privacy: "Privacy",
     terms: "Terms",

@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  Database,
+  Loader2,
+  LogOut,
+  Check,
+  Monitor,
+  Moon,
+  PlugZap,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  UserRound,
+} from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useNavigate } from "react-router-dom";
+
+import { meQueryKey, signOut } from "@/lib/api/auth";
+import type { User } from "@/lib/api/client";
+import { useUiStore } from "@/store/ui";
+
+/**
+ * Clean floating header (Col, 2026-12-31, after Gemini Notebook):
+ * no bar — coloured logo + name on the left, page controls in the
+ * middle (children), settings gear and account avatar on the right
+ * with solid dropdown panels. Shared by notebooks home and Connect
+ * so the two never drift apart again.
+ */
+export function FloatingHeader({
+  user,
+  children,
+}: {
+  user: User;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [openMenu, setOpenMenu] = useState<
+    "settings" | "account" | undefined
+  >();
+  const theme = useUiStore((s) => s.theme);
+  const setTheme = useUiStore((s) => s.setTheme);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest("[data-header-menu]")) {
+        setOpenMenu(undefined);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenu(undefined);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [openMenu]);
+
+  const signOutMutation = useMutation({
+    mutationFn: signOut,
+    onSuccess: () => {
+      queryClient.clear();
+      queryClient.removeQueries({ queryKey: meQueryKey });
+      navigate("/sign-in", { replace: true });
+    },
+  });
+
+  const displayName = user.display_name || user.email;
+  const initials =
+    displayName
+      .split(/[\s@._-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join("") || "P";
+  const menuItemClass =
+    "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const panelClass =
+    "app-panel absolute right-0 top-[calc(100%+0.5rem)] z-40 w-72 max-w-[calc(100vw-1.5rem)] border border-border bg-background p-2 shadow-2xl";
+
+  return (
+    <header className="sticky top-0 z-30 -mx-3 flex flex-wrap items-center gap-x-2 gap-y-2 bg-background/85 px-3 py-3 backdrop-blur-xl sm:-mx-5 sm:px-5">
+      <Link
+        to="/app"
+        aria-label={t("shell2.notebooks")}
+        className="order-1 flex shrink-0 items-center gap-2.5 rounded-full pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <img
+          src="/logo-icon.png"
+          alt=""
+          width={299}
+          height={319}
+          className="size-9 shrink-0 rounded-[10px] object-cover"
+        />
+        <span className="text-xl font-semibold tracking-tight">
+          {t("app.name")}
+        </span>
+      </Link>
+
+      {children}
+
+      <div className="order-2 ml-auto flex shrink-0 items-center gap-1 sm:ml-0 xl:order-6">
+        <div className="relative" data-header-menu>
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={openMenu === "settings"}
+            aria-label={t("shell2.settings")}
+            title={t("shell2.settings")}
+            onClick={() =>
+              setOpenMenu(openMenu === "settings" ? undefined : "settings")
+            }
+            className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Settings aria-hidden="true" className="size-5" />
+          </button>
+          {openMenu === "settings" ? (
+            <div
+              role="menu"
+              aria-label={t("shell2.settings")}
+              className={panelClass}
+            >
+              <Link
+                to="/app/connect"
+                role="menuitem"
+                onClick={() => setOpenMenu(undefined)}
+                className={menuItemClass}
+              >
+                <PlugZap
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-muted-foreground"
+                />
+                {t("shell2.connectModel")}
+              </Link>
+              <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {t("shell2.theme")}
+              </p>
+              {(
+                [
+                  ["dark", Moon, t("shell2.themeDarkValue")],
+                  ["light", Sun, t("shell2.themeLightValue")],
+                  ["system", Monitor, t("shell2.themeSystemValue")],
+                ] as const
+              ).map(([value, Icon, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={theme === value}
+                  onClick={() => setTheme(value)}
+                  className={menuItemClass}
+                >
+                  <Icon
+                    aria-hidden="true"
+                    className="size-5 shrink-0 text-muted-foreground"
+                  />
+                  <span className="flex-1">{label}</span>
+                  {theme === value ? (
+                    <Check aria-hidden="true" className="size-4 shrink-0" />
+                  ) : null}
+                </button>
+              ))}
+              <div
+                className="mx-3 my-1.5 border-t border-border"
+                aria-hidden="true"
+              />
+              <Link
+                to="/app/connect"
+                role="menuitem"
+                onClick={() => setOpenMenu(undefined)}
+                className={menuItemClass}
+              >
+                <Database
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-muted-foreground"
+                />
+                {t("shell2.accountData")}
+              </Link>
+              <Link
+                to="/privacy"
+                role="menuitem"
+                onClick={() => setOpenMenu(undefined)}
+                className={menuItemClass}
+              >
+                <ShieldCheck
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-muted-foreground"
+                />
+                {t("shell2.privacy")}
+              </Link>
+              <Link
+                to="/terms"
+                role="menuitem"
+                onClick={() => setOpenMenu(undefined)}
+                className={menuItemClass}
+              >
+                <ShieldCheck
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-muted-foreground"
+                />
+                {t("shell2.terms")}
+              </Link>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="relative" data-header-menu>
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={openMenu === "account"}
+            aria-label={t("shell2.account")}
+            title={t("shell2.account")}
+            onClick={() =>
+              setOpenMenu(openMenu === "account" ? undefined : "account")
+            }
+            className="flex size-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span
+              aria-hidden="true"
+              className="flex size-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground"
+            >
+              {initials}
+            </span>
+          </button>
+          {openMenu === "account" ? (
+            <div
+              role="menu"
+              aria-label={t("shell2.account")}
+              className={panelClass}
+            >
+              <div className="px-3 py-2">
+                <p className="truncate text-sm font-semibold">{displayName}</p>
+                <p className="truncate text-sm text-muted-foreground">
+                  {user.email}
+                </p>
+              </div>
+              <div
+                className="mx-3 my-1.5 border-t border-border"
+                aria-hidden="true"
+              />
+              <Link
+                to="/app/connect"
+                role="menuitem"
+                onClick={() => setOpenMenu(undefined)}
+                className={menuItemClass}
+              >
+                <UserRound
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-muted-foreground"
+                />
+                {t("shell2.profile")}
+              </Link>
+              <div
+                role="menuitem"
+                aria-disabled="true"
+                className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted-foreground"
+              >
+                <Sparkles aria-hidden="true" className="size-5 shrink-0" />
+                <span className="flex-1">{t("shell2.plan")}</span>
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-foreground">
+                  {t("shell2.planFree")}
+                </span>
+                <span className="text-xs">{t("shell2.premiumSoon")}</span>
+              </div>
+              <div
+                className="mx-3 my-1.5 border-t border-border"
+                aria-hidden="true"
+              />
+              <button
+                type="button"
+                role="menuitem"
+                disabled={signOutMutation.isPending}
+                aria-busy={signOutMutation.isPending}
+                onClick={() => signOutMutation.mutate()}
+                className={menuItemClass}
+              >
+                {signOutMutation.isPending ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-5 shrink-0 animate-spin text-muted-foreground"
+                  />
+                ) : (
+                  <LogOut
+                    aria-hidden="true"
+                    className="size-5 shrink-0 text-muted-foreground"
+                  />
+                )}
+                {t("home.signOut")}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </header>
+  );
+}

@@ -36,13 +36,14 @@ import {
 } from "react-router-dom";
 
 import { AppShell } from "@/components/app/AppShell";
+import { FloatingHeader } from "@/components/app/FloatingHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountSettings } from "@/features/account/AccountSettings";
 import { OnDevicePanel } from "@/features/ondevice/OnDevicePanel";
 import { fetchMe, meQueryKey, updateMe } from "@/lib/api/auth";
-import { ApiProblemError } from "@/lib/api/client";
+import { ApiProblemError, type User } from "@/lib/api/client";
 import { appConfigQueryKey, fetchAppConfig } from "@/lib/api/config";
 import {
   chatGptSignInUrl,
@@ -631,7 +632,7 @@ function ApiKeyForm({
   );
 }
 
-export function ConnectPage() {
+export function ConnectPage({ user }: { user: User }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const location = useLocation();
@@ -876,8 +877,9 @@ export function ConnectPage() {
   };
 
   return (
-    <AppShell>
-      <main className="rise-in mx-auto w-full max-w-3xl flex-1 pt-8 sm:pt-12">
+    <AppShell hideHeader>
+      <FloatingHeader user={user} />
+      <main className="rise-in mx-auto w-full max-w-3xl flex-1 pt-5 sm:pt-8">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
           {t("connect.title")}{" "}
           <span className="serif-accent">{t("connect.titleAccent")}</span>

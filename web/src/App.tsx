@@ -122,7 +122,7 @@ export default function App() {
       />
       <Route
         path="/app/connect"
-        element={<Protected>{() => <ConnectPage />}</Protected>}
+        element={<Protected>{(user) => <ConnectPage user={user} />}</Protected>}
       />
       <Route
         path="/app/notebooks/:id"

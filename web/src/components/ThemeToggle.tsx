@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,12 @@ export function ThemeToggle() {
   const { t } = useTranslation();
   const theme = useUiStore((state) => state.theme);
   const toggleTheme = useUiStore((state) => state.toggleTheme);
-  const label = theme === "dark" ? t("shell.themeLight") : t("shell.themeDark");
+  const label =
+    theme === "dark"
+      ? t("shell.themeLight")
+      : theme === "light"
+        ? t("shell2.themeSystemValue")
+        : t("shell.themeDark");
 
   return (
     <Button
@@ -22,6 +27,8 @@ export function ThemeToggle() {
     >
       {theme === "dark" ? (
         <Sun aria-hidden="true" />
+      ) : theme === "light" ? (
+        <Monitor aria-hidden="true" />
       ) : (
         <Moon aria-hidden="true" />
       )}

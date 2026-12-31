@@ -12,7 +12,8 @@ const user = {
   id: "00000000-0000-4000-8000-000000000001",
   email: "ada@example.com",
   display_name: "Ada",
-  ui_language: "en", auto_summarize: false,
+  ui_language: "en",
+  auto_summarize: false,
   created_at: "2026-12-27T00:00:00Z",
   updated_at: "2026-12-27T00:00:00Z",
 };
@@ -147,9 +148,7 @@ describe("notebook list (F2)", () => {
     );
     await actor.click(screen.getByRole("menuitem", { name: "Delete Biology" }));
     const dialog = screen.getByRole("alertdialog");
-    await actor.click(
-      dialog.querySelector("button") as HTMLButtonElement,
-    );
+    await actor.click(dialog.querySelector("button") as HTMLButtonElement);
     expect(methods).toContain("DELETE");
     // The card is gone, so focus falls back to the page heading
     // instead of dropping to <body> with the deleted kebab.
@@ -194,7 +193,9 @@ describe("notebook list (F2)", () => {
     );
     expect(await screen.findByText("Notebook 205")).toBeInTheDocument();
     expect(screen.getByText("Notebook 201")).toBeInTheDocument();
-    expect(urls.some((u) => u.includes("limit=200") && u.includes("offset=200"))).toBe(true);
+    expect(
+      urls.some((u) => u.includes("limit=200") && u.includes("offset=200")),
+    ).toBe(true);
     expect(
       screen.queryByRole("button", { name: "Load more notebooks" }),
     ).not.toBeInTheDocument();
@@ -236,27 +237,43 @@ describe("notebook list (F2)", () => {
     expect(screen.getByText("No downloaded notebooks")).toBeInTheDocument();
 
     await actor.click(screen.getByRole("tab", { name: "Shared" }));
-    expect(
-      screen.getByText("Nothing shared with you yet"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Nothing shared with you yet")).toBeInTheDocument();
   });
 
   it("opens settings and account menus from the clean header", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ items: [notebook] })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ items: [notebook] })),
+    );
     const actor = userEvent.setup();
     renderPage();
     expect(await screen.findByText("Biology")).toBeInTheDocument();
 
     await actor.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.getByRole("menu", { name: "Settings" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Connect a model" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /Theme/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Connect a model" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Theme")).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitemradio", { name: /Dark/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitemradio", { name: /Light/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitemradio", { name: /Follow device/ }),
+    ).toBeInTheDocument();
 
     await actor.click(screen.getByRole("button", { name: "Account" }));
     expect(screen.getByRole("menu", { name: "Account" })).toBeInTheDocument();
     expect(screen.getByText("ada@example.com")).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Profile" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Profile" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Premium soon")).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Sign out" }),
+    ).toBeInTheDocument();
   });
 });

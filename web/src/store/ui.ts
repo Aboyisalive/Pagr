@@ -2,7 +2,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type Theme = "dark" | "light";
+/** Stored preference; "system" follows the device/OS live. */
+export type Theme = "dark" | "light" | "system";
+export type ResolvedTheme = "dark" | "light";
 
 /**
  * Which way PaGR thinks (plan F8/F9): a connected provider account,
@@ -56,8 +58,41 @@ interface UiState {
   setLocalEndpoint: (config: LocalEndpointConfig | undefined) => void;
 }
 
+const systemDarkQuery = "(prefers-color-scheme: dark)";
+
+export function resolvedTheme(theme: Theme): ResolvedTheme {
+  if (theme !== "system") return theme;
+  try {
+    return window.matchMedia(systemDarkQuery).matches ? "dark" : "light";
+  } catch {
+    return "dark";
+  }
+}
+
+let preference: Theme = "dark";
+let listening = false;
+
+function onSystemThemeChange(): void {
+  // Live OS switch while "Follow device" is chosen (2026-12-31).
+  if (preference === "system") applyTheme("system");
+}
+
 export function applyTheme(theme: Theme): void {
-  document.documentElement.dataset.theme = theme;
+  preference = theme;
+  document.documentElement.dataset.theme = resolvedTheme(theme);
+  document.documentElement.dataset.themePreference = theme;
+  try {
+    const query = window.matchMedia(systemDarkQuery);
+    if (theme === "system" && !listening) {
+      query.addEventListener("change", onSystemThemeChange);
+      listening = true;
+    } else if (theme !== "system" && listening) {
+      query.removeEventListener("change", onSystemThemeChange);
+      listening = false;
+    }
+  } catch {
+    /* no matchMedia (tests/old browser): resolved value already set */
+  }
 }
 
 /* UI state only (server state lives in TanStack Query). Dark by default. */
@@ -88,7 +123,14 @@ export const useUiStore = create<UiState>()(
         set({ theme });
       },
       toggleTheme: () => {
-        const next: Theme = get().theme === "dark" ? "light" : "dark";
+        // Cycle Dark -> Light -> Follow device -> Dark.
+        const current = get().theme;
+        const next: Theme =
+          current === "dark"
+            ? "light"
+            : current === "light"
+              ? "system"
+              : "dark";
         applyTheme(next);
         set({ theme: next });
       },

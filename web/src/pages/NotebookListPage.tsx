@@ -8,27 +8,18 @@ import {
 import {
   AlertCircle,
   Camera,
-  Database,
   Download,
   FolderOpen,
   LayoutGrid,
   List,
   Loader2,
-  LogOut,
   Mic,
-  Moon,
   MoreVertical,
   NotebookPen,
   Pencil,
   Plus,
-  PlugZap,
   Search,
-  Settings,
-  ShieldCheck,
-  Sparkles,
-  Sun,
   Trash2,
-  UserRound,
 } from "lucide-react";
 import {
   useEffect,
@@ -42,6 +33,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 
 import { AppShell } from "@/components/app/AppShell";
+import { FloatingHeader } from "@/components/app/FloatingHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,7 +44,6 @@ import {
   usableConnection,
 } from "@/lib/api/connections";
 import { launchDismissed, useUiStore } from "@/store/ui";
-import { meQueryKey, signOut } from "@/lib/api/auth";
 import { createNote } from "@/lib/api/notes";
 import {
   createNotebook,
@@ -144,9 +135,6 @@ export function NotebookListPage({ user }: { user: User }) {
   const [sort, setSort] = useState<SortMode>("recent");
   const [view, setView] = useState<ViewMode>(initialView);
   const [menuId, setMenuId] = useState<string | undefined>();
-  const [openMenu, setOpenMenu] = useState<"settings" | "account" | undefined>();
-  const theme = useUiStore((s) => s.theme);
-  const toggleTheme = useUiStore((s) => s.toggleTheme);
 
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -182,33 +170,6 @@ export function NotebookListPage({ user }: { user: User }) {
       document.removeEventListener("keydown", onKey);
     };
   }, [menuId]);
-
-  useEffect(() => {
-    if (!openMenu) return;
-    const onPointer = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest("[data-home-menu]")) {
-        setOpenMenu(undefined);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenMenu(undefined);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [openMenu]);
-
-  const signOutMutation = useMutation({
-    mutationFn: signOut,
-    onSuccess: () => {
-      queryClient.clear();
-      queryClient.removeQueries({ queryKey: meQueryKey });
-      navigate("/sign-in", { replace: true });
-    },
-  });
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: notebooksQueryKey });
@@ -308,12 +269,6 @@ export function NotebookListPage({ user }: { user: User }) {
   }, [allNotebooks, search, sort, tab]);
 
   const displayName = user.display_name || user.email;
-  const initials = displayName
-    .split(/[\s@._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("") || "P";
   const tabs = [
     ["all", t("notebooks.filterAll")],
     ["mine", t("notebooks.filterMine")],
@@ -321,8 +276,6 @@ export function NotebookListPage({ user }: { user: User }) {
     ["collections", t("notebooks.tabCollections")],
     ["downloaded", t("notebooks.filterDownloaded")],
   ] as [HomeTab, string][];
-  const menuItemClass =
-    "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
   const roleLabel = (notebook: Notebook) =>
     notebook.role === "owner"
@@ -468,24 +421,7 @@ export function NotebookListPage({ user }: { user: User }) {
 
   return (
     <AppShell wide hideHeader>
-      <header className="sticky top-0 z-30 -mx-3 flex flex-wrap items-center gap-x-2 gap-y-2 bg-background/85 px-3 py-3 backdrop-blur-xl sm:-mx-5 sm:px-5">
-        <Link
-          to="/app"
-          aria-label={t("shell2.notebooks")}
-          className="order-1 flex shrink-0 items-center gap-2.5 rounded-full pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <img
-            src="/logo-icon.png"
-            alt=""
-            width={299}
-            height={319}
-            className="size-9 shrink-0 rounded-[10px] object-cover"
-          />
-          <span className="text-xl font-semibold tracking-tight">
-            {t("app.name")}
-          </span>
-        </Link>
-
+      <FloatingHeader user={user}>
         <div
           role="tablist"
           aria-label={t("notebooks.title")}
@@ -562,162 +498,7 @@ export function NotebookListPage({ user }: { user: User }) {
             <List aria-hidden="true" className="size-4" />
           </button>
         </div>
-
-        <div className="order-2 ml-auto flex shrink-0 items-center gap-1 sm:ml-0 xl:order-6">
-          <div className="relative" data-home-menu>
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={openMenu === "settings"}
-              aria-label={t("shell2.settings")}
-              title={t("shell2.settings")}
-              onClick={() =>
-                setOpenMenu(openMenu === "settings" ? undefined : "settings")
-              }
-              className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Settings aria-hidden="true" className="size-5" />
-            </button>
-            {openMenu === "settings" ? (
-              <div
-                role="menu"
-                aria-label={t("shell2.settings")}
-                className="app-panel absolute right-0 top-[calc(100%+0.5rem)] z-40 w-72 max-w-[calc(100vw-1.5rem)] border border-border bg-background p-2 shadow-2xl"
-              >
-                <Link
-                  to="/app/connect"
-                  role="menuitem"
-                  onClick={() => setOpenMenu(undefined)}
-                  className={menuItemClass}
-                >
-                  <PlugZap aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                  {t("shell2.connectModel")}
-                </Link>
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-pressed={theme === "dark"}
-                  onClick={toggleTheme}
-                  className={menuItemClass}
-                >
-                  {theme === "dark" ? (
-                    <Moon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                  ) : (
-                    <Sun aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                  )}
-                  <span className="flex-1">{t("shell2.theme")}</span>
-                  <span className="text-muted-foreground">
-                    {theme === "dark"
-                      ? t("shell2.themeDarkValue")
-                      : t("shell2.themeLightValue")}
-                  </span>
-                </button>
-                <div className="mx-3 my-1.5 border-t border-border" aria-hidden="true" />
-                <Link
-                  to="/app/connect"
-                  role="menuitem"
-                  onClick={() => setOpenMenu(undefined)}
-                  className={menuItemClass}
-                >
-                  <Database aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                  {t("shell2.accountData")}
-                </Link>
-                <Link
-                  to="/privacy"
-                  role="menuitem"
-                  onClick={() => setOpenMenu(undefined)}
-                  className={menuItemClass}
-                >
-                  <ShieldCheck aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                  {t("shell2.privacy")}
-                </Link>
-                <Link
-                  to="/terms"
-                  role="menuitem"
-                  onClick={() => setOpenMenu(undefined)}
-                  className={menuItemClass}
-                >
-                  <ShieldCheck aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                  {t("shell2.terms")}
-                </Link>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="relative" data-home-menu>
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={openMenu === "account"}
-              aria-label={t("shell2.account")}
-              title={t("shell2.account")}
-              onClick={() =>
-                setOpenMenu(openMenu === "account" ? undefined : "account")
-              }
-              className="flex size-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span
-                aria-hidden="true"
-                className="flex size-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground"
-              >
-                {initials}
-              </span>
-            </button>
-            {openMenu === "account" ? (
-              <div
-                role="menu"
-                aria-label={t("shell2.account")}
-                className="app-panel absolute right-0 top-[calc(100%+0.5rem)] z-40 w-72 max-w-[calc(100vw-1.5rem)] border border-border bg-background p-2 shadow-2xl"
-              >
-                <div className="px-3 py-2">
-                  <p className="truncate text-sm font-semibold">{displayName}</p>
-                  <p className="truncate text-sm text-muted-foreground">
-                    {user.email}
-                  </p>
-                </div>
-                <div className="mx-3 my-1.5 border-t border-border" aria-hidden="true" />
-                <Link
-                  to="/app/connect"
-                  role="menuitem"
-                  onClick={() => setOpenMenu(undefined)}
-                  className={menuItemClass}
-                >
-                  <UserRound aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                  {t("shell2.profile")}
-                </Link>
-                <div
-                  role="menuitem"
-                  aria-disabled="true"
-                  className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted-foreground"
-                >
-                  <Sparkles aria-hidden="true" className="size-5 shrink-0" />
-                  <span className="flex-1">{t("shell2.plan")}</span>
-                  <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-foreground">
-                    {t("shell2.planFree")}
-                  </span>
-                  <span className="text-xs">{t("shell2.premiumSoon")}</span>
-                </div>
-                <div className="mx-3 my-1.5 border-t border-border" aria-hidden="true" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={signOutMutation.isPending}
-                  aria-busy={signOutMutation.isPending}
-                  onClick={() => signOutMutation.mutate()}
-                  className={menuItemClass}
-                >
-                  {signOutMutation.isPending ? (
-                    <Loader2 aria-hidden="true" className="size-5 shrink-0 animate-spin text-muted-foreground" />
-                  ) : (
-                    <LogOut aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                  )}
-                  {t("home.signOut")}
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </header>
+      </FloatingHeader>
 
       <main className="rise-in mx-auto w-full max-w-6xl flex-1 pb-24 pt-5 sm:pb-0 sm:pt-8">
         <p className="text-sm text-muted-foreground">
@@ -943,7 +724,9 @@ export function NotebookListPage({ user }: { user: User }) {
                   )}
                 >
                   {visible.map((notebook) => (
-                    <li key={notebook.id} className="min-w-0">{notebookCard(notebook)}</li>
+                    <li key={notebook.id} className="min-w-0">
+                      {notebookCard(notebook)}
+                    </li>
                   ))}
                 </ul>
               </>
@@ -1028,9 +811,8 @@ export function NotebookListPage({ user }: { user: User }) {
               setCreating(true);
               window.scrollTo({
                 top: 0,
-                behavior: window.matchMedia(
-                  "(prefers-reduced-motion: reduce)",
-                ).matches
+                behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+                  .matches
                   ? "auto"
                   : "smooth",
               });

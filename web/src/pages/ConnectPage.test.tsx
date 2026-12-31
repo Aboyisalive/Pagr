@@ -16,6 +16,16 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+const user = {
+  id: "00000000-0000-4000-8000-000000000001",
+  email: "ada@example.com",
+  display_name: "Ada",
+  ui_language: "en",
+  auto_summarize: false,
+  created_at: "2026-12-27T00:00:00Z",
+  updated_at: "2026-12-27T00:00:00Z",
+};
+
 const base = {
   kind: "openrouter",
   adapter: "openai_chat",
@@ -117,13 +127,21 @@ describe("connect a model (F3)", () => {
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={["/app/connect"]}>
           <Routes>
-            <Route path="/app/connect" element={<ConnectPage />} />
+            <Route path="/app/connect" element={<ConnectPage user={user} />} />
             <Route path="/app" element={<p>Notebooks home</p>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     );
 
+    // Clean floating header (2026-12-31): logo/name + settings and
+    // account menus, no old glass pill top bar.
+    expect(screen.getByRole("link", { name: "Notebooks" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Settings" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Account" })).toBeInTheDocument();
+    expect(document.querySelector(".pill-nav")).toBeNull();
     // First choice is bring-your-own, then API key, then provider.
     expect(
       screen.getByRole("button", { name: /On this device/ }),
@@ -190,7 +208,7 @@ function renderConnect(fetchImpl: (request: Request) => Promise<Response>) {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/app/connect"]}>
         <Routes>
-          <Route path="/app/connect" element={<ConnectPage />} />
+          <Route path="/app/connect" element={<ConnectPage user={user} />} />
           <Route path="/app" element={<p>Notebooks home</p>} />
         </Routes>
       </MemoryRouter>
@@ -573,9 +591,7 @@ describe("launch paths (F8)", () => {
       await actor.click(screen.getByRole("button", { name: "Continue" }));
       expect(await screen.findByLabelText("Model")).toHaveValue(model);
       await actor.click(screen.getByRole("button", { name: "Use this model" }));
-      expect(
-        await screen.findByText("Notebooks home"),
-      ).toBeInTheDocument();
+      expect(await screen.findByText("Notebooks home")).toBeInTheDocument();
       expect(bodies[0]).toMatchObject({
         kind: "api_key",
         provider,
@@ -634,14 +650,10 @@ describe("launch paths (F8)", () => {
       "nvapi-reconnect",
     );
     await actor.click(screen.getByRole("button", { name: "Test and connect" }));
-    await actor.click(
-      await screen.findByRole("button", { name: "Continue" }),
-    );
+    await actor.click(await screen.findByRole("button", { name: "Continue" }));
     expect(await screen.findByLabelText("Model")).toHaveValue("nv-model");
     await actor.click(screen.getByRole("button", { name: "Use this model" }));
-    expect(
-      await screen.findByText(/nv-model is ready/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/nv-model is ready/)).toBeInTheDocument();
     expect(screen.queryByText("Notebooks home")).not.toBeInTheDocument();
   }, 15000);
 
