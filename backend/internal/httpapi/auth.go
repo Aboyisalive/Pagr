@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -52,14 +53,75 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// clientIP returns the peer IP. Forwarded headers are not trusted (no
-// trusted-proxy configuration yet), so rate limiting keys on RemoteAddr.
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
+// clientIP returns the client IP to key rate limits on.
+//
+// The peer is the IP in RemoteAddr. X-Forwarded-For is honoured only
+// when the peer is in TrustedProxies (PAGR_TRUSTED_PROXIES): behind a
+// reverse proxy (Caddy in production) every request otherwise shares
+// the proxy's single IP and one bucket. With no proxies configured
+// nobody is trusted and the peer IP is returned as-is.
+//
+// When the peer is trusted, XFF is scanned right-to-left skipping
+// trusted hops: the first untrusted entry is the client (anything to
+// its left may be spoofed). If every entry is trusted the leftmost
+// wins. Any malformed entry encountered while scanning falls back to
+// the peer — a malformed chain is never trusted. Returned IPs are
+// normalized via netip so equivalent forms share a bucket.
+func (s *Server) clientIP(r *http.Request) string {
+	peer, ok := peerAddr(r.RemoteAddr)
+	if !ok {
 		return r.RemoteAddr
 	}
-	return host
+	if !s.isTrustedProxy(peer) {
+		return peer.String()
+	}
+	xff := r.Header.Get("X-Forwarded-For")
+	if strings.TrimSpace(xff) == "" {
+		return peer.String()
+	}
+	entries := strings.Split(xff, ",")
+	var leftmost netip.Addr
+	for i := len(entries) - 1; i >= 0; i-- {
+		addr, err := netip.ParseAddr(strings.TrimSpace(entries[i]))
+		if err != nil || addr.Zone() != "" {
+			return peer.String()
+		}
+		addr = addr.Unmap()
+		leftmost = addr
+		if !s.isTrustedProxy(addr) {
+			return addr.String()
+		}
+	}
+	// Every entry was trusted: use the leftmost.
+	return leftmost.String()
+}
+
+// peerAddr extracts and normalizes the peer IP from RemoteAddr
+// (host:port, handling IPv6 brackets). ok=false when RemoteAddr does
+// not carry a parseable IP, in which case callers fall back to the
+// raw RemoteAddr string.
+func peerAddr(remoteAddr string) (netip.Addr, bool) {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = remoteAddr // bare IP without a port
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil || addr.Zone() != "" {
+		return netip.Addr{}, false
+	}
+	return addr.Unmap(), true
+}
+
+func (s *Server) isTrustedProxy(addr netip.Addr) bool {
+	if s == nil {
+		return false
+	}
+	for _, prefix := range s.trustedProxies {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) rateLimited(w http.ResponseWriter, r *http.Request, retry time.Duration) {
@@ -244,7 +306,7 @@ func (s *Server) Signup(w http.ResponseWriter, r *http.Request, _ SignupParams) 
 		WriteBadRequest(w, r, "a valid email is required")
 		return
 	}
-	if allowed, retry := s.limiter.AllowSignup(clientIP(r), email); !allowed {
+	if allowed, retry := s.limiter.AllowSignup(s.clientIP(r), email); !allowed {
 		s.rateLimited(w, r, retry)
 		return
 	}
@@ -314,7 +376,7 @@ func (s *Server) Login(w http.ResponseWriter, r *http.Request, _ LoginParams) {
 		return
 	}
 	email, _ := normalizeEmail(string(req.Email))
-	if allowed, retry := s.limiter.AllowLogin(clientIP(r), email); !allowed {
+	if allowed, retry := s.limiter.AllowLogin(s.clientIP(r), email); !allowed {
 		s.rateLimited(w, r, retry)
 		return
 	}
