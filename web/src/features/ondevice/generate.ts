@@ -445,6 +445,7 @@ export async function generateStudyOnDevice(input: {
   title: string;
   language?: string;
   focus?: string;
+  difficulty?: "easy" | "medium" | "hard";
   sourceIds: string[];
   signal: AbortSignal;
   onToken: (body: string) => void;
@@ -464,7 +465,10 @@ export async function generateStudyOnDevice(input: {
   const run = async (extra: string) => {
     const messages = buildGenerationMessages({
       instruction:
-        instruction + (input.focus ? ` Focus: ${input.focus}` : "") + extra,
+        instruction +
+        (input.difficulty ? ` Difficulty: ${input.difficulty}.` : "") +
+        (input.focus ? ` Focus: ${input.focus}` : "") +
+        extra,
       sections: context.sections.map((s) => ({
         n: s.n,
         sourceTitle: s.source_title,

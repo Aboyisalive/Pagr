@@ -8,6 +8,7 @@ import {
   FileText,
   GraduationCap,
   Layers,
+  ListChecks,
   Loader2,
   Newspaper,
   NotebookPen,
@@ -29,6 +30,7 @@ import {
 } from "@/features/ondevice/generate";
 import { useModelPaths } from "@/features/ondevice/useModelPath";
 import { FlashcardDeck } from "@/features/workspace/FlashcardDeck";
+import { QuizPanel } from "@/features/workspace/QuizPanel";
 import { ModelPicker } from "@/features/workspace/ModelPicker";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { appConfigQueryKey, fetchAppConfig } from "@/lib/api/config";
@@ -237,6 +239,8 @@ export function OutputsPanel({
     OutputKind | undefined
   >();
   const [flashcardCount, setFlashcardCount] = useState("20");
+  const [quizCount, setQuizCount] = useState("10");
+  const [quizDifficulty, setQuizDifficulty] = useState("mixed");
   const appConfig = useQuery({
     queryKey: appConfigQueryKey,
     queryFn: fetchAppConfig,
@@ -321,7 +325,7 @@ export function OutputsPanel({
     }
   }
 
-  async function generateStudy(kind: "flashcards") {
+  async function generateStudy(kind: "flashcards" | "quiz") {
     if (!active || generatingKind) return;
     setActionError(undefined);
     setGeneratingKind(kind);
@@ -329,7 +333,11 @@ export function OutputsPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     const title = t("workspace.outputTitle", {
-      kind: t("workspace.outputKindFlashcards"),
+      kind: t(
+        kind === "flashcards"
+          ? "workspace.outputKindFlashcards"
+          : "workspace.outputKindQuiz",
+      ),
       date: new Date().toLocaleDateString([], {
         month: "short",
         day: "numeric",
@@ -346,6 +354,10 @@ export function OutputsPanel({
               language: outputLanguage,
               focus: focus.trim() || undefined,
               sourceIds: enabledSourceIds,
+              difficulty:
+                kind === "quiz" && quizDifficulty !== "mixed"
+                  ? (quizDifficulty as "easy" | "medium" | "hard")
+                  : undefined,
               signal: controller.signal,
               onToken: setStreamingText,
             })
@@ -358,7 +370,13 @@ export function OutputsPanel({
             focus: focus.trim() || undefined,
             sourceIds: enabledSourceIds,
             usable: usable as { connection: ProviderConnection; model: string },
-            itemCount: Number(flashcardCount),
+            itemCount: Number(
+              kind === "flashcards" ? flashcardCount : quizCount,
+            ),
+            difficulty:
+              kind === "quiz" && quizDifficulty !== "mixed"
+                ? (quizDifficulty as "easy" | "medium" | "hard")
+                : undefined,
           });
       await invalidate();
       setOpenId(output.id);
@@ -543,9 +561,11 @@ export function OutputsPanel({
               onOpenCitation={onOpenCitation}
             />
           ) : openOutput.kind === "quiz" ? (
-            <p className="text-sm text-muted-foreground">
-              {t("workspace.quizPreview", { count: openOutput.item_count })}
-            </p>
+            <QuizPanel
+              outputId={openOutput.id}
+              usable={usable}
+              onOpenCitation={onOpenCitation}
+            />
           ) : (
             <div className="space-y-3 text-[15px] leading-relaxed">
               {renderMarkdown(openOutput, onOpenCitation, (n, title) =>
@@ -802,6 +822,96 @@ export function OutputsPanel({
                   <Sparkles aria-hidden="true" />
                 )}
                 {generatingKind === "flashcards"
+                  ? t("workspace.outputQueueing")
+                  : t("workspace.generate")}
+              </Button>
+            )}
+          </div>
+        ) : null}
+        {studyEnabled ? (
+          <div className="glass app-panel flex min-w-0 flex-col p-3">
+            <ListChecks
+              aria-hidden="true"
+              className="size-5 shrink-0 text-muted-foreground"
+            />
+            <h3 className="mt-1.5 text-sm font-semibold">
+              {t("workspace.outputKindQuiz")}
+            </h3>
+            <p className="mt-0.5 line-clamp-2 flex-1 text-xs leading-relaxed text-muted-foreground">
+              {t("workspace.outputKindQuizBody")}
+            </p>
+            {browserEngine ? (
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {t("workspace.studyOnDeviceCap", {
+                  count: ON_DEVICE_STUDY_CAPS.quiz,
+                })}
+              </p>
+            ) : (
+              <div className="mt-2 space-y-2">
+                <DropdownSelect
+                  label={t("workspace.studyQuestionCount")}
+                  value={quizCount}
+                  options={["5", "10", "20", "30"].map((value) => ({
+                    value,
+                    label: value,
+                  }))}
+                  onChange={setQuizCount}
+                />
+                <DropdownSelect
+                  label={t("workspace.studyDifficulty")}
+                  value={quizDifficulty}
+                  options={[
+                    {
+                      value: "mixed",
+                      label: t("workspace.studyDifficultyMixed"),
+                    },
+                    {
+                      value: "easy",
+                      label: t("workspace.studyDifficultyEasy"),
+                    },
+                    {
+                      value: "medium",
+                      label: t("workspace.studyDifficultyMedium"),
+                    },
+                    {
+                      value: "hard",
+                      label: t("workspace.studyDifficultyHard"),
+                    },
+                  ]}
+                  onChange={setQuizDifficulty}
+                />
+              </div>
+            )}
+            {generatingKind === "quiz" && browserEngine ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="mt-2.5 self-start"
+                aria-label={t("workspace.stop")}
+                onClick={() => abortRef.current?.abort()}
+              >
+                <Square aria-hidden="true" />
+                {t("workspace.generating")}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                className="mt-2.5 self-start"
+                disabled={!canGenerate || Boolean(generatingKind)}
+                aria-busy={generatingKind === "quiz"}
+                aria-label={t("workspace.generateOutput", {
+                  kind: t("workspace.outputKindQuiz"),
+                })}
+                onClick={() => void generateStudy("quiz")}
+              >
+                {generatingKind === "quiz" ? (
+                  <Loader2 aria-hidden="true" className="animate-spin" />
+                ) : (
+                  <Sparkles aria-hidden="true" />
+                )}
+                {generatingKind === "quiz"
                   ? t("workspace.outputQueueing")
                   : t("workspace.generate")}
               </Button>
