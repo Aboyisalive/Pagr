@@ -131,6 +131,11 @@ type Options struct {
 	// trusted when resolving the client IP for rate limiting (see
 	// Server.clientIP). Empty/nil trusts nobody: the peer IP only.
 	TrustedProxies []netip.Prefix
+	// VoiceEnabled gates Phase 1C voice capture
+	// (PAGR_FEATURE_VOICE_ENABLED, default false): the mic UI via
+	// GET /api/v1/config and the voice create endpoints. Playback of
+	// existing voice audio is not gated.
+	VoiceEnabled bool
 }
 
 // IngestEnqueuer queues ingestion jobs (ingest.Client in production).
@@ -162,6 +167,7 @@ type Server struct {
 	limiter        *auth.AuthLimiter
 	connSvc        connectionService
 	chatgptEnabled bool
+	voiceEnabled   bool
 	baseURL        string
 	blobs          blobstore.BlobStore
 	enqueuer       IngestEnqueuer
@@ -261,6 +267,7 @@ func NewServer(opts Options) *Server {
 		limiter:        limiter,
 		connSvc:        connSvc,
 		chatgptEnabled: opts.ChatGPTEnabled,
+		voiceEnabled:   opts.VoiceEnabled,
 		baseURL:        strings.TrimSuffix(opts.BaseURL, "/"),
 		blobs:          opts.Blobs,
 		enqueuer:       opts.Enqueuer,

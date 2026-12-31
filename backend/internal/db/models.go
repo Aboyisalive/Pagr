@@ -94,15 +94,19 @@ type Message struct {
 }
 
 type Note struct {
-	ID            pgtype.UUID        `json:"id"`
-	NotebookID    pgtype.UUID        `json:"notebook_id"`
-	AuthorID      pgtype.UUID        `json:"author_id"`
-	Title         string             `json:"title"`
-	Content       []byte             `json:"content"`
-	PlainText     string             `json:"plain_text"`
-	FromMessageID pgtype.UUID        `json:"from_message_id"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	ID              pgtype.UUID        `json:"id"`
+	NotebookID      pgtype.UUID        `json:"notebook_id"`
+	AuthorID        pgtype.UUID        `json:"author_id"`
+	Title           string             `json:"title"`
+	Content         []byte             `json:"content"`
+	PlainText       string             `json:"plain_text"`
+	FromMessageID   pgtype.UUID        `json:"from_message_id"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	AudioBlobKey    pgtype.Text        `json:"audio_blob_key"`
+	AudioMimeType   pgtype.Text        `json:"audio_mime_type"`
+	AudioDurationMs pgtype.Int4        `json:"audio_duration_ms"`
+	AudioSizeBytes  pgtype.Int8        `json:"audio_size_bytes"`
 }
 
 type Notebook struct {
@@ -215,6 +219,10 @@ type Source struct {
 	ExtractedBlobKey pgtype.Text        `json:"extracted_blob_key"`
 	CreatedBy        pgtype.UUID        `json:"created_by"`
 	SummaryModel     pgtype.Text        `json:"summary_model"`
+	Transcript       pgtype.Text        `json:"transcript"`
+	AudioDurationMs  pgtype.Int4        `json:"audio_duration_ms"`
+	AudioMimeType    pgtype.Text        `json:"audio_mime_type"`
+	AudioSizeBytes   pgtype.Int8        `json:"audio_size_bytes"`
 }
 
 type User struct {

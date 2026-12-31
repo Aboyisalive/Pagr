@@ -742,16 +742,22 @@ paths:
           $ref: "#/components/responses/NotFound"
     post:
       operationId: createSource
-      summary: Add a source (document upload, URL, pasted text, or YouTube link)
+      summary: Add a source (document upload, URL, pasted text, YouTube link, or voice capture)
       description: >-
-        Multipart form: type (pdf|document|url|text|youtube), optional
-        title, and file (pdf/document, max 25 MB; document covers
+        Multipart form: type (pdf|document|url|text|youtube|voice),
+        optional title, and file (pdf/document, max 25 MB; document covers
         Word/LibreOffice formats, Markdown, plain text, HTML, EPUB and
         XPS; extensions: docx docm dotx dotm docb odt ott fodt sxw
         stw uot doc dot wps wpd lwp abw zabw hwp hwpx pages cwk vor
         rtf md markdown mdown mkd txt text html htm xhtml oth mhtml
         mht xml epub xps oxps), url (url/youtube), or text (max 500k
-        chars). Unsupported extensions and magic-byte mismatches are
+        chars). Voice sources (Phase 1C, only while
+        PAGR_FEATURE_VOICE_ENABLED is on, else 403) send the recorded
+        audio as file (max 15 MiB, webm/ogg/mp4/m4a/mpeg/wav with
+        matching magic bytes), the user-reviewed transcript as text
+        (required, max 100k chars) and duration_ms (1..600000);
+        ingestion chunks/embeds the transcript. Unsupported
+        extensions and magic-byte mismatches are
         400. For document sources original_ref carries the uploaded
         filename. Ingestion
         runs async; poll the source until ready/failed.
@@ -778,6 +784,7 @@ paths:
                     - url
                     - text
                     - youtube
+                    - voice
                 title:
                   type: string
                 url:
@@ -787,6 +794,10 @@ paths:
                 file:
                   type: string
                   format: binary
+                duration_ms:
+                  type: integer
+                  format: int32
+                  description: Voice sources only; client-reported recording length, 1..600000.
       responses:
         "202":
           description: Source queued for ingestion.
@@ -1568,6 +1579,72 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/notebooks/{id}/voice-notes:
+    parameters:
+      - $ref: "#/components/parameters/NotebookID"
+    post:
+      operationId: createVoiceNote
+      summary: Save a voice capture as a note with the audio attached (Phase 1C)
+      description: >-
+        Multipart form: file (recorded audio, max 15 MiB,
+        webm/ogg/mp4/m4a/mpeg/wav with matching magic bytes),
+        duration_ms (1..600000), optional title and optional text
+        (the user-reviewed transcript, max 100k chars; becomes the
+        note text). Requires edit_notes and
+        PAGR_FEATURE_VOICE_ENABLED; while the flag is off this
+        answers 403. Play the audio back via GET /notes/{id}/audio.
+      tags: [notes]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, duration_ms]
+              properties:
+                title: {type: string}
+                text: {type: string}
+                duration_ms: {type: integer, format: int32}
+                file: {type: string, format: binary}
+      responses:
+        "201":
+          description: Voice note created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Note"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /api/v1/notes/{id}/audio:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Note ID.
+        schema: {type: string, format: uuid}
+    get:
+      operationId: getNoteAudio
+      summary: Download a voice note's attached audio (view role)
+      description: >-
+        Permission-checked (view role) audio bytes with the stored
+        mime type. Notes without audio answer 409. Playback is not
+        gated by the voice feature flag.
+      tags: [notes]
+      security: [{sessionCookie: []}]
+      responses:
+        "200":
+          description: The attached audio bytes.
+          content:
+            audio/*:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
   /api/v1/notebooks/{id}/highlights:
     parameters:
       - $ref: "#/components/parameters/NotebookID"
@@ -2483,6 +2560,7 @@ components:
             - url
             - text
             - youtube
+            - voice
         title:
           type: string
         original_ref:
@@ -2522,6 +2600,20 @@ components:
         embedding_model:
           type: string
           nullable: true
+        audio_duration_ms:
+          type: integer
+          format: int32
+          nullable: true
+          description: Voice sources only; recording length.
+        audio_mime_type:
+          type: string
+          nullable: true
+          description: Voice sources only; stored audio mime type.
+        audio_size_bytes:
+          type: integer
+          format: int64
+          nullable: true
+          description: Voice sources only; stored audio size.
         created_at:
           type: string
           format: date-time
@@ -3012,6 +3104,7 @@ components:
         - meta
         - on_device
         - advanced_endpoints
+        - voice_capture
       properties:
         chatgpt_sign_in:
           type: string
@@ -3028,6 +3121,12 @@ components:
           type: boolean
         advanced_endpoints:
           type: boolean
+        voice_capture:
+          type: boolean
+          description: >-
+            Phase 1C voice capture (PAGR_FEATURE_VOICE_ENABLED).
+            False hides the mic UI and the voice create endpoints
+            answer 403; existing voice audio stays playable.
     GenerationSection:
       type: object
       additionalProperties: false
@@ -3256,6 +3355,17 @@ components:
         from_message_id:
           type: [string, "null"]
           format: uuid
+        audio_mime_type:
+          type: [string, "null"]
+          description: Voice notes only; attached audio mime type. The blob key is never exposed.
+        audio_duration_ms:
+          type: [integer, "null"]
+          format: int32
+          description: Voice notes only; recording length.
+        audio_size_bytes:
+          type: [integer, "null"]
+          format: int64
+          description: Voice notes only; attached audio size.
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
     CreateNoteRequest:

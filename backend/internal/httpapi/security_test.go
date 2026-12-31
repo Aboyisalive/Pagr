@@ -31,6 +31,9 @@ func TestSecurityHeaders(t *testing.T) {
 	assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
 	assert.Equal(t, "DENY", rec.Header().Get("X-Frame-Options"))
 	assert.Equal(t, "no-referrer", rec.Header().Get("Referrer-Policy"))
+	assert.Equal(t, "camera=(), microphone=(self), geolocation=(), payment=()",
+		rec.Header().Get("Permissions-Policy"),
+		"Phase 1C: microphone for self only, camera still denied")
 	assert.Empty(t, rec.Header().Get("Strict-Transport-Security"),
 		"HSTS only behind HTTPS (SecureCookies)")
 

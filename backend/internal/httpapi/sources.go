@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -57,6 +58,15 @@ func toAPISource(src db.Source) Source {
 	}
 	if src.EmbeddingModel.Valid {
 		out.EmbeddingModel = &src.EmbeddingModel.String
+	}
+	if src.AudioDurationMs.Valid {
+		out.AudioDurationMs = &src.AudioDurationMs.Int32
+	}
+	if src.AudioMimeType.Valid {
+		out.AudioMimeType = &src.AudioMimeType.String
+	}
+	if src.AudioSizeBytes.Valid {
+		out.AudioSizeBytes = &src.AudioSizeBytes.Int64
 	}
 	out.KeyTopics = []string{}
 	if len(src.KeyTopics) > 0 {
@@ -185,6 +195,11 @@ func (s *Server) CreateSource(w http.ResponseWriter, r *http.Request, id Noteboo
 
 	var blobData []byte
 	var originalRef string
+	// Phase 1C voice fields, set only by the voice case below.
+	var voiceTranscript pgtype.Text
+	var voiceDuration pgtype.Int4
+	var voiceMime pgtype.Text
+	var voiceSize pgtype.Int8
 	switch typ {
 	case "pdf", "document":
 		file, header, err := r.FormFile("file")
@@ -244,8 +259,44 @@ func (s *Server) CreateSource(w http.ResponseWriter, r *http.Request, id Noteboo
 			WriteBadRequest(w, r, "a valid http(s) URL is required")
 			return
 		}
+	case "voice":
+		// Flag first: while off, voice creates are 403 regardless
+		// of payload (authorization already happened above).
+		if !s.requireVoiceEnabled(w, r) {
+			return
+		}
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			WriteBadRequest(w, r, "voice sources need an audio file upload")
+			return
+		}
+		defer func() { _ = file.Close() }()
+		data, err := io.ReadAll(io.LimitReader(file, maxVoiceAudioBytes+1))
+		if err != nil {
+			WriteBadRequest(w, r, "could not read the audio upload")
+			return
+		}
+		mimeType := normalizeVoiceMime(header.Header.Get("Content-Type"))
+		transcript := r.FormValue("text")
+		durationMs, err := strconv.Atoi(strings.TrimSpace(r.FormValue("duration_ms")))
+		if err != nil {
+			WriteBadRequest(w, r, "duration_ms must be a whole number of milliseconds")
+			return
+		}
+		if detail := validateVoiceCapture(mimeType, data, durationMs, transcript, true); detail != "" {
+			WriteBadRequest(w, r, detail)
+			return
+		}
+		blobData = data
+		voiceTranscript = pgtype.Text{String: transcript, Valid: true}
+		voiceDuration = pgtype.Int4{Int32: int32(durationMs), Valid: true}
+		voiceMime = pgtype.Text{String: mimeType, Valid: true}
+		voiceSize = pgtype.Int8{Int64: int64(len(data)), Valid: true}
+		if title == "" {
+			title = "Voice note"
+		}
 	default:
-		WriteBadRequest(w, r, "type must be pdf, document, url, text, or youtube")
+		WriteBadRequest(w, r, "type must be pdf, document, url, text, youtube, or voice")
 		return
 	}
 
@@ -286,14 +337,18 @@ func (s *Server) CreateSource(w http.ResponseWriter, r *http.Request, id Noteboo
 		blobKeyParam = pgtype.Text{String: blobKey, Valid: true}
 	}
 	src, err := s.queries.WithTx(tx).CreateSource(r.Context(), db.CreateSourceParams{
-		NotebookID:  notebookID,
-		Type:        typ,
-		Title:       title,
-		OriginalRef: pgtype.Text{String: originalRef, Valid: originalRef != ""},
-		BlobKey:     blobKeyParam,
-		Status:      "queued",
-		KeyTopics:   []byte("[]"),
-		CreatedBy:   user.ID,
+		NotebookID:      notebookID,
+		Type:            typ,
+		Title:           title,
+		OriginalRef:     pgtype.Text{String: originalRef, Valid: originalRef != ""},
+		BlobKey:         blobKeyParam,
+		Status:          "queued",
+		KeyTopics:       []byte("[]"),
+		CreatedBy:       user.ID,
+		Transcript:      voiceTranscript,
+		AudioDurationMs: voiceDuration,
+		AudioMimeType:   voiceMime,
+		AudioSizeBytes:  voiceSize,
 	})
 	if err != nil {
 		cleanupBlob()
@@ -495,6 +550,11 @@ func (s *Server) GetSourceFile(w http.ResponseWriter, r *http.Request, id Source
 		contentType, ext = documentContentType(src.OriginalRef.String)
 	case "text":
 		contentType, ext = "text/plain; charset=utf-8", ".txt"
+	case "voice":
+		if normalizeVoiceMime(src.AudioMimeType.String) != "" {
+			contentType = src.AudioMimeType.String
+			ext = voiceAudioExt[contentType]
+		}
 	}
 	name := strings.Map(func(r rune) rune {
 		if r < 0x20 || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {

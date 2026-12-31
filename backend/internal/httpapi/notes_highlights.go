@@ -53,6 +53,17 @@ func toAPINote(row db.Note) (Note, error) {
 		id := openapi_types.UUID(row.FromMessageID.Bytes)
 		out.FromMessageId = &id
 	}
+	// Voice attachment metadata only; the blob key never leaves
+	// the server (playback goes through GET /notes/{id}/audio).
+	if row.AudioMimeType.Valid {
+		out.AudioMimeType = &row.AudioMimeType.String
+	}
+	if row.AudioDurationMs.Valid {
+		out.AudioDurationMs = &row.AudioDurationMs.Int32
+	}
+	if row.AudioSizeBytes.Valid {
+		out.AudioSizeBytes = &row.AudioSizeBytes.Int64
+	}
 	return out, nil
 }
 
@@ -256,6 +267,9 @@ func (s *Server) DeleteNote(w http.ResponseWriter, r *http.Request, id openapi_t
 	if err := s.queries.DeleteNote(r.Context(), row.ID); err != nil {
 		s.internalError(w, r, "delete note", err)
 		return
+	}
+	if s.blobs != nil && row.AudioBlobKey.Valid && row.AudioBlobKey.String != "" {
+		_ = s.blobs.Delete(r.Context(), row.AudioBlobKey.String)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

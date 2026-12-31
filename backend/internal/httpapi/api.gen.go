@@ -464,6 +464,7 @@ const (
 	SourceTypePdf      SourceType = "pdf"
 	SourceTypeText     SourceType = "text"
 	SourceTypeUrl      SourceType = "url"
+	SourceTypeVoice    SourceType = "voice"
 	SourceTypeYoutube  SourceType = "youtube"
 )
 
@@ -477,6 +478,8 @@ func (e SourceType) Valid() bool {
 	case SourceTypeText:
 		return true
 	case SourceTypeUrl:
+		return true
+	case SourceTypeVoice:
 		return true
 	case SourceTypeYoutube:
 		return true
@@ -509,6 +512,7 @@ const (
 	CreateSourceMultipartBodyTypePdf      CreateSourceMultipartBodyType = "pdf"
 	CreateSourceMultipartBodyTypeText     CreateSourceMultipartBodyType = "text"
 	CreateSourceMultipartBodyTypeUrl      CreateSourceMultipartBodyType = "url"
+	CreateSourceMultipartBodyTypeVoice    CreateSourceMultipartBodyType = "voice"
 	CreateSourceMultipartBodyTypeYoutube  CreateSourceMultipartBodyType = "youtube"
 )
 
@@ -522,6 +526,8 @@ func (e CreateSourceMultipartBodyType) Valid() bool {
 	case CreateSourceMultipartBodyTypeText:
 		return true
 	case CreateSourceMultipartBodyTypeUrl:
+		return true
+	case CreateSourceMultipartBodyTypeVoice:
 		return true
 	case CreateSourceMultipartBodyTypeYoutube:
 		return true
@@ -550,6 +556,9 @@ type AppConfig struct {
 	Meta              AppConfigMeta          `json:"meta"`
 	OnDevice          bool                   `json:"on_device"`
 	OpenrouterSignIn  bool                   `json:"openrouter_sign_in"`
+
+	// VoiceCapture Phase 1C voice capture (PAGR_FEATURE_VOICE_ENABLED). False hides the mic UI and the voice create endpoints answer 403; existing voice audio stays playable.
+	VoiceCapture bool `json:"voice_capture"`
 }
 
 // AppConfigChatgptSignIn defines model for AppConfig.ChatgptSignIn.
@@ -864,7 +873,15 @@ type MessageListResponse struct {
 
 // Note defines model for Note.
 type Note struct {
-	AuthorId openapi_types.UUID `json:"author_id"`
+	// AudioDurationMs Voice notes only; recording length.
+	AudioDurationMs *int32 `json:"audio_duration_ms"`
+
+	// AudioMimeType Voice notes only; attached audio mime type. The blob key is never exposed.
+	AudioMimeType *string `json:"audio_mime_type"`
+
+	// AudioSizeBytes Voice notes only; attached audio size.
+	AudioSizeBytes *int64             `json:"audio_size_bytes"`
+	AuthorId       openapi_types.UUID `json:"author_id"`
 
 	// Content TipTap/ProseMirror document JSON.
 	Content       map[string]any      `json:"content"`
@@ -1138,6 +1155,14 @@ type SignupResponse struct {
 
 // Source defines model for Source.
 type Source struct {
+	// AudioDurationMs Voice sources only; recording length.
+	AudioDurationMs *int32 `json:"audio_duration_ms,omitempty"`
+
+	// AudioMimeType Voice sources only; stored audio mime type.
+	AudioMimeType *string `json:"audio_mime_type,omitempty"`
+
+	// AudioSizeBytes Voice sources only; stored audio size.
+	AudioSizeBytes *int64    `json:"audio_size_bytes,omitempty"`
 	CharCount      int32     `json:"char_count"`
 	CreatedAt      time.Time `json:"created_at"`
 	EmbeddingModel *string   `json:"embedding_model,omitempty"`
@@ -1597,11 +1622,13 @@ type ListSourcesParams struct {
 
 // CreateSourceMultipartBody defines body for CreateSource for multipart/form-data ContentType.
 type CreateSourceMultipartBody struct {
-	File  *openapi_types.File           `json:"file,omitempty"`
-	Text  *string                       `json:"text,omitempty"`
-	Title *string                       `json:"title,omitempty"`
-	Type  CreateSourceMultipartBodyType `json:"type"`
-	Url   *string                       `json:"url,omitempty"`
+	// DurationMs Voice sources only; client-reported recording length, 1..600000.
+	DurationMs *int32                        `json:"duration_ms,omitempty"`
+	File       *openapi_types.File           `json:"file,omitempty"`
+	Text       *string                       `json:"text,omitempty"`
+	Title      *string                       `json:"title,omitempty"`
+	Type       CreateSourceMultipartBodyType `json:"type"`
+	Url        *string                       `json:"url,omitempty"`
 }
 
 // CreateSourceParams defines parameters for CreateSource.
@@ -1612,6 +1639,20 @@ type CreateSourceParams struct {
 
 // CreateSourceMultipartBodyType defines model for CreateSourceMultipartBody.Type.
 type CreateSourceMultipartBodyType string
+
+// CreateVoiceNoteMultipartBody defines body for CreateVoiceNote for multipart/form-data ContentType.
+type CreateVoiceNoteMultipartBody struct {
+	DurationMs int32              `json:"duration_ms"`
+	File       openapi_types.File `json:"file"`
+	Text       *string            `json:"text,omitempty"`
+	Title      *string            `json:"title,omitempty"`
+}
+
+// CreateVoiceNoteParams defines parameters for CreateVoiceNote.
+type CreateVoiceNoteParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
 
 // DeleteNoteParams defines parameters for DeleteNote.
 type DeleteNoteParams struct {
@@ -1741,6 +1782,9 @@ type RetrieveChunksJSONRequestBody = RetrieveRequest
 
 // CreateSourceMultipartRequestBody defines body for CreateSource for multipart/form-data ContentType.
 type CreateSourceMultipartRequestBody CreateSourceMultipartBody
+
+// CreateVoiceNoteMultipartRequestBody defines body for CreateVoiceNote for multipart/form-data ContentType.
+type CreateVoiceNoteMultipartRequestBody CreateVoiceNoteMultipartBody
 
 // UpdateNoteJSONRequestBody defines body for UpdateNote for application/json ContentType.
 type UpdateNoteJSONRequestBody = UpdateNoteRequest
@@ -1894,15 +1938,21 @@ type ServerInterface interface {
 	// ListSources List sources in a notebook
 	// (GET /api/v1/notebooks/{id}/sources)
 	ListSources(w http.ResponseWriter, r *http.Request, id NotebookID, params ListSourcesParams)
-	// CreateSource Add a source (document upload, URL, pasted text, or YouTube link)
+	// CreateSource Add a source (document upload, URL, pasted text, YouTube link, or voice capture)
 	// (POST /api/v1/notebooks/{id}/sources)
 	CreateSource(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateSourceParams)
+	// CreateVoiceNote Save a voice capture as a note with the audio attached (Phase 1C)
+	// (POST /api/v1/notebooks/{id}/voice-notes)
+	CreateVoiceNote(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateVoiceNoteParams)
 	// DeleteNote Delete a note (requires edit_notes on its notebook)
 	// (DELETE /api/v1/notes/{id})
 	DeleteNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteNoteParams)
 	// UpdateNote Update a note (requires edit_notes on its notebook)
 	// (PATCH /api/v1/notes/{id})
 	UpdateNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateNoteParams)
+	// GetNoteAudio Download a voice note's attached audio (view role)
+	// (GET /api/v1/notes/{id}/audio)
+	GetNoteAudio(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// DeleteOutput Delete a saved output
 	// (DELETE /api/v1/outputs/{id})
 	DeleteOutput(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteOutputParams)
@@ -2217,9 +2267,15 @@ func (_ Unimplemented) ListSources(w http.ResponseWriter, r *http.Request, id No
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// CreateSource Add a source (document upload, URL, pasted text, or YouTube link)
+// CreateSource Add a source (document upload, URL, pasted text, YouTube link, or voice capture)
 // (POST /api/v1/notebooks/{id}/sources)
 func (_ Unimplemented) CreateSource(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateSourceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateVoiceNote Save a voice capture as a note with the audio attached (Phase 1C)
+// (POST /api/v1/notebooks/{id}/voice-notes)
+func (_ Unimplemented) CreateVoiceNote(w http.ResponseWriter, r *http.Request, id NotebookID, params CreateVoiceNoteParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2232,6 +2288,12 @@ func (_ Unimplemented) DeleteNote(w http.ResponseWriter, r *http.Request, id ope
 // UpdateNote Update a note (requires edit_notes on its notebook)
 // (PATCH /api/v1/notes/{id})
 func (_ Unimplemented) UpdateNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateNoteParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetNoteAudio Download a voice note's attached audio (view role)
+// (GET /api/v1/notes/{id}/audio)
+func (_ Unimplemented) GetNoteAudio(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4449,6 +4511,60 @@ func (siw *ServerInterfaceWrapper) CreateSource(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// CreateVoiceNote operation middleware
+func (siw *ServerInterfaceWrapper) CreateVoiceNote(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NotebookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateVoiceNoteParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateVoiceNote(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteNote operation middleware
 func (siw *ServerInterfaceWrapper) DeleteNote(w http.ResponseWriter, r *http.Request) {
 
@@ -4548,6 +4664,32 @@ func (siw *ServerInterfaceWrapper) UpdateNote(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateNote(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNoteAudio operation middleware
+func (siw *ServerInterfaceWrapper) GetNoteAudio(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNoteAudio(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5436,6 +5578,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/notes", wrapper.CreateNote)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/voice-notes", wrapper.CreateVoiceNote)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/notes/{id}/audio", wrapper.GetNoteAudio)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/notebooks/{id}/highlights", wrapper.ListNotebookHighlights)

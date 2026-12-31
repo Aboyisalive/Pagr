@@ -59,6 +59,10 @@ x-backend-environment: &backend-environment
   # passes (docs/OCR.md). The sidecar reads the same variable; both
   # must agree or scanned PDFs fail visibly instead of OCRing.
   PAGR_FEATURE_OCR_ENABLED: "${PAGR_FEATURE_OCR_ENABLED:-false}"
+  # Phase 1C voice flag: OFF in production until real-device
+  # validation passes (docs/VOICE.md). API only; the worker ingests
+  # voice transcripts regardless so queued jobs finish if it flips.
+  PAGR_FEATURE_VOICE_ENABLED: "${PAGR_FEATURE_VOICE_ENABLED:-false}"
 
 # Per-service mem_limit/cpus below are sized for the 2 vCPU / 8 GiB
 # boxd VM: memory caps total 7424 MiB (~7.25 GiB) across postgres
