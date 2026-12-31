@@ -186,6 +186,15 @@ func (s *Service) IngestOCR(ctx context.Context, sourceID pgtype.UUID, finalAtte
 
 func (s *Service) extract(ctx context.Context, src db.Source) (Extracted, error) {
 	switch src.Type {
+	case "voice":
+		// Phase 1C: the transcript was reviewed on-device before
+		// upload and is stored on the row; chunk/embed it as one
+		// page. The audio blob is the original, never parsed here.
+		transcript := strings.TrimSpace(src.Transcript.String)
+		if !src.Transcript.Valid || transcript == "" {
+			return Extracted{}, &SidecarError{Code: "invalid_document", Detail: "voice source has no transcript"}
+		}
+		return Extracted{Pages: []Page{{Page: 1, Text: transcript}}, PageCount: 1}, nil
 	case "text":
 		data, err := s.readBlob(ctx, src.BlobKey.String, maxSourceBlobBytes)
 		if err != nil {

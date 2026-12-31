@@ -382,8 +382,8 @@ export interface paths {
         get: operations["listSources"];
         put?: never;
         /**
-         * Add a source (document upload, URL, pasted text, or YouTube link)
-         * @description Multipart form: type (pdf|document|url|text|youtube), optional title, and file (pdf/document, max 25 MB; document covers Word/LibreOffice formats, Markdown, plain text, HTML, EPUB and XPS; extensions: docx docm dotx dotm docb odt ott fodt sxw stw uot doc dot wps wpd lwp abw zabw hwp hwpx pages cwk vor rtf md markdown mdown mkd txt text html htm xhtml oth mhtml mht xml epub xps oxps), url (url/youtube), or text (max 500k chars). Unsupported extensions and magic-byte mismatches are 400. For document sources original_ref carries the uploaded filename. Ingestion runs async; poll the source until ready/failed.
+         * Add a source (document upload, URL, pasted text, YouTube link, or voice capture)
+         * @description Multipart form: type (pdf|document|url|text|youtube|voice), optional title, and file (pdf/document, max 25 MB; document covers Word/LibreOffice formats, Markdown, plain text, HTML, EPUB and XPS; extensions: docx docm dotx dotm docb odt ott fodt sxw stw uot doc dot wps wpd lwp abw zabw hwp hwpx pages cwk vor rtf md markdown mdown mkd txt text html htm xhtml oth mhtml mht xml epub xps oxps), url (url/youtube), or text (max 500k chars). Voice sources (Phase 1C, only while PAGR_FEATURE_VOICE_ENABLED is on, else 403) send the recorded audio as file (max 15 MiB, webm/ogg/mp4/m4a/mpeg/wav with matching magic bytes), the user-reviewed transcript as text (required, max 100k chars) and duration_ms (1..600000); ingestion chunks/embeds the transcript. Unsupported extensions and magic-byte mismatches are 400. For document sources original_ref carries the uploaded filename. Ingestion runs async; poll the source until ready/failed.
          */
         post: operations["createSource"];
         delete?: never;
@@ -800,6 +800,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notebooks/{id}/voice-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a voice capture as a note with the audio attached (Phase 1C)
+         * @description Multipart form: file (recorded audio, max 15 MiB, webm/ogg/mp4/m4a/mpeg/wav with matching magic bytes), duration_ms (1..600000), optional title and optional text (the user-reviewed transcript, max 100k chars; becomes the note text). Requires edit_notes and PAGR_FEATURE_VOICE_ENABLED; while the flag is off this answers 403. Play the audio back via GET /notes/{id}/audio.
+         */
+        post: operations["createVoiceNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notes/{id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Note ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a voice note's attached audio (view role)
+         * @description Permission-checked (view role) audio bytes with the stored mime type. Notes without audio answer 409. Playback is not gated by the voice feature flag.
+         */
+        get: operations["getNoteAudio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notebooks/{id}/highlights": {
         parameters: {
             query?: never;
@@ -1182,7 +1228,7 @@ export interface components {
             /** Format: uuid */
             notebook_id: string;
             /** @enum {string} */
-            type: "pdf" | "document" | "url" | "text" | "youtube";
+            type: "pdf" | "document" | "url" | "text" | "youtube" | "voice";
             title: string;
             original_ref?: string | null;
             /** @enum {string} */
@@ -1200,6 +1246,18 @@ export interface components {
             /** Format: int32 */
             char_count: number;
             embedding_model?: string | null;
+            /**
+             * Format: int32
+             * @description Voice sources only; recording length.
+             */
+            audio_duration_ms?: number | null;
+            /** @description Voice sources only; stored audio mime type. */
+            audio_mime_type?: string | null;
+            /**
+             * Format: int64
+             * @description Voice sources only; stored audio size.
+             */
+            audio_size_bytes?: number | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -1432,6 +1490,8 @@ export interface components {
             meta: "preview";
             on_device: boolean;
             advanced_endpoints: boolean;
+            /** @description Phase 1C voice capture (PAGR_FEATURE_VOICE_ENABLED). False hides the mic UI and the voice create endpoints answer 403; existing voice audio stays playable. */
+            voice_capture: boolean;
         };
         GenerationSection: {
             /**
@@ -1526,6 +1586,18 @@ export interface components {
             plain_text: string;
             /** Format: uuid */
             from_message_id?: string | null;
+            /** @description Voice notes only; attached audio mime type. The blob key is never exposed. */
+            audio_mime_type?: string | null;
+            /**
+             * Format: int32
+             * @description Voice notes only; recording length.
+             */
+            audio_duration_ms?: number | null;
+            /**
+             * Format: int64
+             * @description Voice notes only; attached audio size.
+             */
+            audio_size_bytes?: number | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -2513,12 +2585,17 @@ export interface operations {
             content: {
                 "multipart/form-data": {
                     /** @enum {string} */
-                    type: "pdf" | "document" | "url" | "text" | "youtube";
+                    type: "pdf" | "document" | "url" | "text" | "youtube" | "voice";
                     title?: string;
                     url?: string;
                     text?: string;
                     /** Format: binary */
                     file?: string;
+                    /**
+                     * Format: int32
+                     * @description Voice sources only; client-reported recording length, 1..600000.
+                     */
+                    duration_ms?: number;
                 };
             };
         };
@@ -3278,6 +3355,74 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    createVoiceNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path: {
+                /** @description Notebook ID. */
+                id: components["parameters"]["NotebookID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    title?: string;
+                    text?: string;
+                    /** Format: int32 */
+                    duration_ms: number;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Voice note created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getNoteAudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Note ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attached audio bytes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/*": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listNotebookHighlights: {

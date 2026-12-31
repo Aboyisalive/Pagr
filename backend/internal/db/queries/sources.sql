@@ -3,9 +3,10 @@
 -- name: CreateSource :one
 INSERT INTO sources (
     notebook_id, type, title, original_ref, blob_key, status, "error",
-    summary, key_topics, page_count, char_count, embedding_model, created_by
+    summary, key_topics, page_count, char_count, embedding_model, created_by,
+    transcript, audio_duration_ms, audio_mime_type, audio_size_bytes
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 RETURNING *;
 
 -- name: GetSource :one

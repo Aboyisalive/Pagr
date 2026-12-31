@@ -13,18 +13,25 @@ import (
 
 const createNote = `-- name: CreateNote :one
 
-INSERT INTO notes (notebook_id, author_id, title, content, plain_text, from_message_id)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at
+INSERT INTO notes (
+    notebook_id, author_id, title, content, plain_text, from_message_id,
+    audio_blob_key, audio_mime_type, audio_duration_ms, audio_size_bytes
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at, audio_blob_key, audio_mime_type, audio_duration_ms, audio_size_bytes
 `
 
 type CreateNoteParams struct {
-	NotebookID    pgtype.UUID `json:"notebook_id"`
-	AuthorID      pgtype.UUID `json:"author_id"`
-	Title         string      `json:"title"`
-	Content       []byte      `json:"content"`
-	PlainText     string      `json:"plain_text"`
-	FromMessageID pgtype.UUID `json:"from_message_id"`
+	NotebookID      pgtype.UUID `json:"notebook_id"`
+	AuthorID        pgtype.UUID `json:"author_id"`
+	Title           string      `json:"title"`
+	Content         []byte      `json:"content"`
+	PlainText       string      `json:"plain_text"`
+	FromMessageID   pgtype.UUID `json:"from_message_id"`
+	AudioBlobKey    pgtype.Text `json:"audio_blob_key"`
+	AudioMimeType   pgtype.Text `json:"audio_mime_type"`
+	AudioDurationMs pgtype.Int4 `json:"audio_duration_ms"`
+	AudioSizeBytes  pgtype.Int8 `json:"audio_size_bytes"`
 }
 
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -36,6 +43,10 @@ func (q *Queries) CreateNote(ctx context.Context, arg CreateNoteParams) (Note, e
 		arg.Content,
 		arg.PlainText,
 		arg.FromMessageID,
+		arg.AudioBlobKey,
+		arg.AudioMimeType,
+		arg.AudioDurationMs,
+		arg.AudioSizeBytes,
 	)
 	var i Note
 	err := row.Scan(
@@ -48,6 +59,10 @@ func (q *Queries) CreateNote(ctx context.Context, arg CreateNoteParams) (Note, e
 		&i.FromMessageID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AudioBlobKey,
+		&i.AudioMimeType,
+		&i.AudioDurationMs,
+		&i.AudioSizeBytes,
 	)
 	return i, err
 }
@@ -62,7 +77,7 @@ func (q *Queries) DeleteNote(ctx context.Context, id pgtype.UUID) error {
 }
 
 const getNote = `-- name: GetNote :one
-SELECT id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at FROM notes WHERE id = $1
+SELECT id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at, audio_blob_key, audio_mime_type, audio_duration_ms, audio_size_bytes FROM notes WHERE id = $1
 `
 
 func (q *Queries) GetNote(ctx context.Context, id pgtype.UUID) (Note, error) {
@@ -78,12 +93,56 @@ func (q *Queries) GetNote(ctx context.Context, id pgtype.UUID) (Note, error) {
 		&i.FromMessageID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AudioBlobKey,
+		&i.AudioMimeType,
+		&i.AudioDurationMs,
+		&i.AudioSizeBytes,
 	)
 	return i, err
 }
 
+const listNotesByAuthor = `-- name: ListNotesByAuthor :many
+SELECT id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at, audio_blob_key, audio_mime_type, audio_duration_ms, audio_size_bytes FROM notes WHERE author_id = $1
+`
+
+// Account deletion: the caller's notes cascade away wherever they
+// live, so their audio blobs must be collected first.
+func (q *Queries) ListNotesByAuthor(ctx context.Context, authorID pgtype.UUID) ([]Note, error) {
+	rows, err := q.db.Query(ctx, listNotesByAuthor, authorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Note
+	for rows.Next() {
+		var i Note
+		if err := rows.Scan(
+			&i.ID,
+			&i.NotebookID,
+			&i.AuthorID,
+			&i.Title,
+			&i.Content,
+			&i.PlainText,
+			&i.FromMessageID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AudioBlobKey,
+			&i.AudioMimeType,
+			&i.AudioDurationMs,
+			&i.AudioSizeBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotesByNotebook = `-- name: ListNotesByNotebook :many
-SELECT id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at FROM notes WHERE notebook_id = $1 ORDER BY updated_at DESC
+SELECT id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at, audio_blob_key, audio_mime_type, audio_duration_ms, audio_size_bytes FROM notes WHERE notebook_id = $1 ORDER BY updated_at DESC
 `
 
 func (q *Queries) ListNotesByNotebook(ctx context.Context, notebookID pgtype.UUID) ([]Note, error) {
@@ -105,6 +164,10 @@ func (q *Queries) ListNotesByNotebook(ctx context.Context, notebookID pgtype.UUI
 			&i.FromMessageID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AudioBlobKey,
+			&i.AudioMimeType,
+			&i.AudioDurationMs,
+			&i.AudioSizeBytes,
 		); err != nil {
 			return nil, err
 		}
@@ -117,7 +180,7 @@ func (q *Queries) ListNotesByNotebook(ctx context.Context, notebookID pgtype.UUI
 }
 
 const listNotesByNotebookPage = `-- name: ListNotesByNotebookPage :many
-SELECT id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at FROM notes WHERE notebook_id = $1
+SELECT id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at, audio_blob_key, audio_mime_type, audio_duration_ms, audio_size_bytes FROM notes WHERE notebook_id = $1
 ORDER BY updated_at DESC, id DESC
 LIMIT $2 OFFSET $3
 `
@@ -147,6 +210,10 @@ func (q *Queries) ListNotesByNotebookPage(ctx context.Context, arg ListNotesByNo
 			&i.FromMessageID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AudioBlobKey,
+			&i.AudioMimeType,
+			&i.AudioDurationMs,
+			&i.AudioSizeBytes,
 		); err != nil {
 			return nil, err
 		}
@@ -159,7 +226,7 @@ func (q *Queries) ListNotesByNotebookPage(ctx context.Context, arg ListNotesByNo
 }
 
 const searchNotesByNotebook = `-- name: SearchNotesByNotebook :many
-SELECT id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at FROM notes
+SELECT id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at, audio_blob_key, audio_mime_type, audio_duration_ms, audio_size_bytes FROM notes
 WHERE notebook_id = $1 AND plain_text ILIKE '%' || $2 || '%'
 ORDER BY updated_at DESC
 `
@@ -188,6 +255,10 @@ func (q *Queries) SearchNotesByNotebook(ctx context.Context, arg SearchNotesByNo
 			&i.FromMessageID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AudioBlobKey,
+			&i.AudioMimeType,
+			&i.AudioDurationMs,
+			&i.AudioSizeBytes,
 		); err != nil {
 			return nil, err
 		}
@@ -206,7 +277,7 @@ SET title      = $2,
     plain_text = $4,
     updated_at = now()
 WHERE id = $1
-RETURNING id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at
+RETURNING id, notebook_id, author_id, title, content, plain_text, from_message_id, created_at, updated_at, audio_blob_key, audio_mime_type, audio_duration_ms, audio_size_bytes
 `
 
 type UpdateNoteParams struct {
@@ -234,6 +305,10 @@ func (q *Queries) UpdateNote(ctx context.Context, arg UpdateNoteParams) (Note, e
 		&i.FromMessageID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AudioBlobKey,
+		&i.AudioMimeType,
+		&i.AudioDurationMs,
+		&i.AudioSizeBytes,
 	)
 	return i, err
 }

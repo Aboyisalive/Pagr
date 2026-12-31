@@ -1,8 +1,11 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
 
 -- name: CreateNote :one
-INSERT INTO notes (notebook_id, author_id, title, content, plain_text, from_message_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO notes (
+    notebook_id, author_id, title, content, plain_text, from_message_id,
+    audio_blob_key, audio_mime_type, audio_duration_ms, audio_size_bytes
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING *;
 
 -- name: GetNote :one
@@ -32,3 +35,8 @@ RETURNING *;
 
 -- name: DeleteNote :exec
 DELETE FROM notes WHERE id = $1;
+
+-- name: ListNotesByAuthor :many
+-- Account deletion: the caller's notes cascade away wherever they
+-- live, so their audio blobs must be collected first.
+SELECT * FROM notes WHERE author_id = $1;

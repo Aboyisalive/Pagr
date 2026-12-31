@@ -272,12 +272,32 @@ func (s *Server) DeleteNotebook(w http.ResponseWriter, r *http.Request, id Noteb
 		return
 	}
 	notebookID := pgtype.UUID{Bytes: id, Valid: true}
+	// Collect blob keys before the cascade removes the rows:
+	// source originals/extracted text and voice-note audio.
+	blobKeys := []string{}
+	if s.blobs != nil {
+		if sources, err := s.queries.ListSourcesByNotebook(r.Context(), notebookID); err == nil {
+			for _, src := range sources {
+				blobKeys = append(blobKeys, src.BlobKey.String, src.ExtractedBlobKey.String)
+			}
+		}
+		if notes, err := s.queries.ListNotesByNotebook(r.Context(), notebookID); err == nil {
+			for _, note := range notes {
+				blobKeys = append(blobKeys, note.AudioBlobKey.String)
+			}
+		}
+	}
 	// Log before delete: events.notebook_id cascades, so log with the
 	// notebook id in payload instead of the FK column.
 	s.logEvent(r, user.ID, pgtype.UUID{}, "notebook.deleted")
 	if err := s.queries.DeleteNotebook(r.Context(), notebookID); err != nil {
 		s.internalError(w, r, "delete notebook", err)
 		return
+	}
+	for _, key := range blobKeys {
+		if key != "" {
+			_ = s.blobs.Delete(r.Context(), key)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -292,6 +292,24 @@ func (s *Server) DeleteMe(w http.ResponseWriter, r *http.Request, _ DeleteMePara
 			addKey(src.BlobKey.String)
 			addKey(src.ExtractedBlobKey.String)
 		}
+		notes, err := q.ListNotesByNotebook(r.Context(), nb.ID)
+		if err != nil {
+			s.internalError(w, r, "list notes for account deletion", err)
+			return
+		}
+		for _, note := range notes {
+			addKey(note.AudioBlobKey.String)
+		}
+	}
+	// The caller's own notes cascade away even in notebooks they do
+	// not own; their audio blobs go too.
+	ownNotes, err := q.ListNotesByAuthor(r.Context(), user.ID)
+	if err != nil {
+		s.internalError(w, r, "list own notes for account deletion", err)
+		return
+	}
+	for _, note := range ownNotes {
+		addKey(note.AudioBlobKey.String)
 	}
 
 	if err := q.DeleteUser(r.Context(), user.ID); err != nil {

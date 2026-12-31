@@ -54,6 +54,7 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, "http://localhost:5173", cfg.CORSOrigin())
 	assert.Equal(t, "https://api.meta.ai/v1", cfg.MetaBaseURL)
 	assert.False(t, cfg.FeatureOCREnabled, "OCR defaults off until real-photo validation")
+	assert.False(t, cfg.FeatureVoiceEnabled, "voice defaults off until real-device validation")
 	assert.False(t, cfg.ChatGPTSIWCEnabled)
 	assert.Equal(t, "http://localhost:5173/settings/connections/chatgpt", cfg.ChatGPTCallbackURL)
 	assert.Empty(t, cfg.ChatGPTHostID)
@@ -95,6 +96,15 @@ func TestLoadProviderSettings(t *testing.T) {
 	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_FEATURE_OCR_ENABLED": "sometimes"}))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "PAGR_FEATURE_OCR_ENABLED")
+
+	voiceOn, err := LoadFrom(lookupEnv(map[string]string{"PAGR_FEATURE_VOICE_ENABLED": "true"}))
+	require.NoError(t, err)
+	assert.True(t, voiceOn.FeatureVoiceEnabled)
+	assert.Contains(t, voiceOn.String(), "feature_voice_enabled=true")
+
+	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_FEATURE_VOICE_ENABLED": "sometimes"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PAGR_FEATURE_VOICE_ENABLED")
 
 	_, err = LoadFrom(lookupEnv(map[string]string{"PAGR_META_BASE_URL": "ftp://x"}))
 	require.Error(t, err)

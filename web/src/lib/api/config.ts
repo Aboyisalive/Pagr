@@ -18,6 +18,7 @@ export const MOCK_APP_CONFIG: AppConfig & { mocked: true } = {
   meta: "preview",
   on_device: true,
   advanced_endpoints: true,
+  voice_capture: false,
   mocked: true,
 };
 

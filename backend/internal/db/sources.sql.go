@@ -36,26 +36,31 @@ const createSource = `-- name: CreateSource :one
 
 INSERT INTO sources (
     notebook_id, type, title, original_ref, blob_key, status, "error",
-    summary, key_topics, page_count, char_count, embedding_model, created_by
+    summary, key_topics, page_count, char_count, embedding_model, created_by,
+    transcript, audio_duration_ms, audio_mime_type, audio_size_bytes
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model, transcript, audio_duration_ms, audio_mime_type, audio_size_bytes
 `
 
 type CreateSourceParams struct {
-	NotebookID     pgtype.UUID `json:"notebook_id"`
-	Type           string      `json:"type"`
-	Title          string      `json:"title"`
-	OriginalRef    pgtype.Text `json:"original_ref"`
-	BlobKey        pgtype.Text `json:"blob_key"`
-	Status         string      `json:"status"`
-	Error          pgtype.Text `json:"error"`
-	Summary        pgtype.Text `json:"summary"`
-	KeyTopics      []byte      `json:"key_topics"`
-	PageCount      int32       `json:"page_count"`
-	CharCount      int32       `json:"char_count"`
-	EmbeddingModel pgtype.Text `json:"embedding_model"`
-	CreatedBy      pgtype.UUID `json:"created_by"`
+	NotebookID      pgtype.UUID `json:"notebook_id"`
+	Type            string      `json:"type"`
+	Title           string      `json:"title"`
+	OriginalRef     pgtype.Text `json:"original_ref"`
+	BlobKey         pgtype.Text `json:"blob_key"`
+	Status          string      `json:"status"`
+	Error           pgtype.Text `json:"error"`
+	Summary         pgtype.Text `json:"summary"`
+	KeyTopics       []byte      `json:"key_topics"`
+	PageCount       int32       `json:"page_count"`
+	CharCount       int32       `json:"char_count"`
+	EmbeddingModel  pgtype.Text `json:"embedding_model"`
+	CreatedBy       pgtype.UUID `json:"created_by"`
+	Transcript      pgtype.Text `json:"transcript"`
+	AudioDurationMs pgtype.Int4 `json:"audio_duration_ms"`
+	AudioMimeType   pgtype.Text `json:"audio_mime_type"`
+	AudioSizeBytes  pgtype.Int8 `json:"audio_size_bytes"`
 }
 
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -74,6 +79,10 @@ func (q *Queries) CreateSource(ctx context.Context, arg CreateSourceParams) (Sou
 		arg.CharCount,
 		arg.EmbeddingModel,
 		arg.CreatedBy,
+		arg.Transcript,
+		arg.AudioDurationMs,
+		arg.AudioMimeType,
+		arg.AudioSizeBytes,
 	)
 	var i Source
 	err := row.Scan(
@@ -96,6 +105,10 @@ func (q *Queries) CreateSource(ctx context.Context, arg CreateSourceParams) (Sou
 		&i.ExtractedBlobKey,
 		&i.CreatedBy,
 		&i.SummaryModel,
+		&i.Transcript,
+		&i.AudioDurationMs,
+		&i.AudioMimeType,
+		&i.AudioSizeBytes,
 	)
 	return i, err
 }
@@ -110,7 +123,7 @@ func (q *Queries) DeleteSource(ctx context.Context, id pgtype.UUID) error {
 }
 
 const getSource = `-- name: GetSource :one
-SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model FROM sources WHERE id = $1
+SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model, transcript, audio_duration_ms, audio_mime_type, audio_size_bytes FROM sources WHERE id = $1
 `
 
 func (q *Queries) GetSource(ctx context.Context, id pgtype.UUID) (Source, error) {
@@ -136,12 +149,16 @@ func (q *Queries) GetSource(ctx context.Context, id pgtype.UUID) (Source, error)
 		&i.ExtractedBlobKey,
 		&i.CreatedBy,
 		&i.SummaryModel,
+		&i.Transcript,
+		&i.AudioDurationMs,
+		&i.AudioMimeType,
+		&i.AudioSizeBytes,
 	)
 	return i, err
 }
 
 const listReadySourcesByNotebook = `-- name: ListReadySourcesByNotebook :many
-SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model FROM sources
+SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model, transcript, audio_duration_ms, audio_mime_type, audio_size_bytes FROM sources
 WHERE notebook_id = $1 AND status = 'ready'
 ORDER BY created_at
 `
@@ -175,6 +192,10 @@ func (q *Queries) ListReadySourcesByNotebook(ctx context.Context, notebookID pgt
 			&i.ExtractedBlobKey,
 			&i.CreatedBy,
 			&i.SummaryModel,
+			&i.Transcript,
+			&i.AudioDurationMs,
+			&i.AudioMimeType,
+			&i.AudioSizeBytes,
 		); err != nil {
 			return nil, err
 		}
@@ -187,7 +208,7 @@ func (q *Queries) ListReadySourcesByNotebook(ctx context.Context, notebookID pgt
 }
 
 const listSourcesByNotebook = `-- name: ListSourcesByNotebook :many
-SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model FROM sources WHERE notebook_id = $1 ORDER BY created_at
+SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model, transcript, audio_duration_ms, audio_mime_type, audio_size_bytes FROM sources WHERE notebook_id = $1 ORDER BY created_at
 `
 
 func (q *Queries) ListSourcesByNotebook(ctx context.Context, notebookID pgtype.UUID) ([]Source, error) {
@@ -219,6 +240,10 @@ func (q *Queries) ListSourcesByNotebook(ctx context.Context, notebookID pgtype.U
 			&i.ExtractedBlobKey,
 			&i.CreatedBy,
 			&i.SummaryModel,
+			&i.Transcript,
+			&i.AudioDurationMs,
+			&i.AudioMimeType,
+			&i.AudioSizeBytes,
 		); err != nil {
 			return nil, err
 		}
@@ -231,7 +256,7 @@ func (q *Queries) ListSourcesByNotebook(ctx context.Context, notebookID pgtype.U
 }
 
 const listSourcesByNotebookPage = `-- name: ListSourcesByNotebookPage :many
-SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model FROM sources WHERE notebook_id = $1
+SELECT id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model, transcript, audio_duration_ms, audio_mime_type, audio_size_bytes FROM sources WHERE notebook_id = $1
 ORDER BY created_at, id
 LIMIT $2 OFFSET $3
 `
@@ -271,6 +296,10 @@ func (q *Queries) ListSourcesByNotebookPage(ctx context.Context, arg ListSources
 			&i.ExtractedBlobKey,
 			&i.CreatedBy,
 			&i.SummaryModel,
+			&i.Transcript,
+			&i.AudioDurationMs,
+			&i.AudioMimeType,
+			&i.AudioSizeBytes,
 		); err != nil {
 			return nil, err
 		}
@@ -283,7 +312,7 @@ func (q *Queries) ListSourcesByNotebookPage(ctx context.Context, arg ListSources
 }
 
 const setSourceEnabled = `-- name: SetSourceEnabled :one
-UPDATE sources SET enabled = $2, updated_at = now() WHERE id = $1 RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model
+UPDATE sources SET enabled = $2, updated_at = now() WHERE id = $1 RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model, transcript, audio_duration_ms, audio_mime_type, audio_size_bytes
 `
 
 type SetSourceEnabledParams struct {
@@ -314,6 +343,10 @@ func (q *Queries) SetSourceEnabled(ctx context.Context, arg SetSourceEnabledPara
 		&i.ExtractedBlobKey,
 		&i.CreatedBy,
 		&i.SummaryModel,
+		&i.Transcript,
+		&i.AudioDurationMs,
+		&i.AudioMimeType,
+		&i.AudioSizeBytes,
 	)
 	return i, err
 }
@@ -324,7 +357,7 @@ SET status = 'ready', "error" = NULL, title = $2, page_count = $3,
     char_count = $4, embedding_model = $5, extracted_blob_key = $6,
     updated_at = now()
 WHERE id = $1
-RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model
+RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model, transcript, audio_duration_ms, audio_mime_type, audio_size_bytes
 `
 
 type SetSourceIngestedParams struct {
@@ -366,6 +399,10 @@ func (q *Queries) SetSourceIngested(ctx context.Context, arg SetSourceIngestedPa
 		&i.ExtractedBlobKey,
 		&i.CreatedBy,
 		&i.SummaryModel,
+		&i.Transcript,
+		&i.AudioDurationMs,
+		&i.AudioMimeType,
+		&i.AudioSizeBytes,
 	)
 	return i, err
 }
@@ -377,7 +414,7 @@ SET summary       = $2,
     summary_model = $4,
     updated_at    = now()
 WHERE id = $1
-RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model
+RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model, transcript, audio_duration_ms, audio_mime_type, audio_size_bytes
 `
 
 type SetSourceSummaryParams struct {
@@ -415,6 +452,10 @@ func (q *Queries) SetSourceSummary(ctx context.Context, arg SetSourceSummaryPara
 		&i.ExtractedBlobKey,
 		&i.CreatedBy,
 		&i.SummaryModel,
+		&i.Transcript,
+		&i.AudioDurationMs,
+		&i.AudioMimeType,
+		&i.AudioSizeBytes,
 	)
 	return i, err
 }
@@ -433,7 +474,7 @@ SET title           = $2,
     embedding_model = $11,
     updated_at      = now()
 WHERE id = $1
-RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model
+RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model, transcript, audio_duration_ms, audio_mime_type, audio_size_bytes
 `
 
 type UpdateSourceParams struct {
@@ -485,6 +526,10 @@ func (q *Queries) UpdateSource(ctx context.Context, arg UpdateSourceParams) (Sou
 		&i.ExtractedBlobKey,
 		&i.CreatedBy,
 		&i.SummaryModel,
+		&i.Transcript,
+		&i.AudioDurationMs,
+		&i.AudioMimeType,
+		&i.AudioSizeBytes,
 	)
 	return i, err
 }
@@ -495,7 +540,7 @@ SET status     = $2,
     "error"    = $3,
     updated_at = now()
 WHERE id = $1
-RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model
+RETURNING id, notebook_id, type, title, original_ref, blob_key, status, error, summary, key_topics, page_count, char_count, embedding_model, created_at, updated_at, enabled, extracted_blob_key, created_by, summary_model, transcript, audio_duration_ms, audio_mime_type, audio_size_bytes
 `
 
 type UpdateSourceStatusParams struct {
@@ -527,6 +572,10 @@ func (q *Queries) UpdateSourceStatus(ctx context.Context, arg UpdateSourceStatus
 		&i.ExtractedBlobKey,
 		&i.CreatedBy,
 		&i.SummaryModel,
+		&i.Transcript,
+		&i.AudioDurationMs,
+		&i.AudioMimeType,
+		&i.AudioSizeBytes,
 	)
 	return i, err
 }
