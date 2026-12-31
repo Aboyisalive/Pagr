@@ -508,8 +508,9 @@ type AccountExport struct {
 	ExportedAt time.Time `json:"exported_at"`
 
 	// Notebooks Notebooks the user owns, each with sources, notes, highlights, outputs and chats.
-	Notebooks []map[string]any `json:"notebooks"`
-	User      User             `json:"user"`
+	Notebooks     []map[string]any    `json:"notebooks"`
+	RecoveryCodes RecoveryCodesExport `json:"recovery_codes"`
+	User          User                `json:"user"`
 }
 
 // AnswerBasis What an assistant answer is based on: the user's sources (optionally web-checked), the web (sources did not cover it), general knowledge (web unavailable or disabled), or the deterministic sources-don't-cover refusal (web cross-reference disabled).
@@ -713,6 +714,21 @@ type GenerateOutputRequest struct {
 
 // GenerateOutputRequestKind defines model for GenerateOutputRequest.Kind.
 type GenerateOutputRequestKind string
+
+// GenerateRecoveryCodesRequest defines model for GenerateRecoveryCodesRequest.
+type GenerateRecoveryCodesRequest struct {
+	// Password The current password, confirming regeneration.
+	Password string `json:"password"`
+}
+
+// GenerateRecoveryCodesResponse defines model for GenerateRecoveryCodesResponse.
+type GenerateRecoveryCodesResponse struct {
+	// RecoveryCodes Plain recovery codes, shown exactly once; only hashes are stored.
+	RecoveryCodes []string `json:"recovery_codes"`
+
+	// Remaining Number of unused recovery codes after regeneration (10).
+	Remaining int `json:"remaining"`
+}
 
 // GenerationContext defines model for GenerationContext.
 type GenerationContext struct {
@@ -949,6 +965,27 @@ type ProviderModelListResponse struct {
 	Items []ProviderModel `json:"items"`
 }
 
+// RecoveryCodeExportItem defines model for RecoveryCodeExportItem.
+type RecoveryCodeExportItem struct {
+	CreatedAt time.Time  `json:"created_at"`
+	UsedAt    *time.Time `json:"used_at"`
+}
+
+// RecoveryCodeStatusResponse defines model for RecoveryCodeStatusResponse.
+type RecoveryCodeStatusResponse struct {
+	// Remaining Number of unused recovery codes.
+	Remaining int `json:"remaining"`
+}
+
+// RecoveryCodesExport defines model for RecoveryCodesExport.
+type RecoveryCodesExport struct {
+	// Codes Recovery-code metadata only (timestamps, never hashes or plain codes).
+	Codes []RecoveryCodeExportItem `json:"codes"`
+
+	// Remaining Number of unused recovery codes.
+	Remaining int `json:"remaining"`
+}
+
 // RegenerateOutputRequest defines model for RegenerateOutputRequest.
 type RegenerateOutputRequest struct {
 	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
@@ -957,6 +994,15 @@ type RegenerateOutputRequest struct {
 	// Language Language override; omit to keep the output's language.
 	Language *string `json:"language,omitempty"`
 	Model    *string `json:"model,omitempty"`
+}
+
+// ResetPasswordRequest defines model for ResetPasswordRequest.
+type ResetPasswordRequest struct {
+	Email       openapi_types.Email `json:"email"`
+	NewPassword string              `json:"new_password"`
+
+	// RecoveryCode A single-use recovery code (hyphens/spaces and case are ignored).
+	RecoveryCode string `json:"recovery_code"`
 }
 
 // RetrieveRequest defines model for RetrieveRequest.
@@ -1046,6 +1092,13 @@ type SignupRequest struct {
 	Email       openapi_types.Email `json:"email"`
 	Password    string              `json:"password"`
 	UiLanguage  *string             `json:"ui_language,omitempty"`
+}
+
+// SignupResponse defines model for SignupResponse.
+type SignupResponse struct {
+	// RecoveryCodes Plain recovery codes, shown exactly once; only hashes are stored.
+	RecoveryCodes []string `json:"recovery_codes"`
+	User          User     `json:"user"`
 }
 
 // Source defines model for Source.
@@ -1246,6 +1299,12 @@ type LogoutParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// ResetPasswordParams defines parameters for ResetPassword.
+type ResetPasswordParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // SignupParams defines parameters for Signup.
 type SignupParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -1374,6 +1433,12 @@ type DeleteMeParams struct {
 
 // UpdateMeParams defines parameters for UpdateMe.
 type UpdateMeParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
+// GenerateRecoveryCodesParams defines parameters for GenerateRecoveryCodes.
+type GenerateRecoveryCodesParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
@@ -1585,6 +1650,9 @@ type SaveClientSummaryParams struct {
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
+// ResetPasswordJSONRequestBody defines body for ResetPassword for application/json ContentType.
+type ResetPasswordJSONRequestBody = ResetPasswordRequest
+
 // SignupJSONRequestBody defines body for Signup for application/json ContentType.
 type SignupJSONRequestBody = SignupRequest
 
@@ -1608,6 +1676,9 @@ type DeleteMeJSONRequestBody = DeleteMeRequest
 
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
+
+// GenerateRecoveryCodesJSONRequestBody defines body for GenerateRecoveryCodes for application/json ContentType.
+type GenerateRecoveryCodesJSONRequestBody = GenerateRecoveryCodesRequest
 
 // SaveMessageAsNoteJSONRequestBody defines body for SaveMessageAsNote for application/json ContentType.
 type SaveMessageAsNoteJSONRequestBody = SaveMessageAsNoteRequest
@@ -1662,6 +1733,9 @@ type ServerInterface interface {
 	// Logout End the current session
 	// (POST /api/v1/auth/logout)
 	Logout(w http.ResponseWriter, r *http.Request, params LogoutParams)
+	// ResetPassword Reset a password with a single-use recovery code
+	// (POST /api/v1/auth/reset-password)
+	ResetPassword(w http.ResponseWriter, r *http.Request, params ResetPasswordParams)
 	// Signup Create an account and start a session
 	// (POST /api/v1/auth/signup)
 	Signup(w http.ResponseWriter, r *http.Request, params SignupParams)
@@ -1728,6 +1802,12 @@ type ServerInterface interface {
 	// ExportMe Export the signed-in user's data as JSON
 	// (GET /api/v1/me/export)
 	ExportMe(w http.ResponseWriter, r *http.Request)
+	// GetRecoveryCodes Count of the signed-in user's unused recovery codes
+	// (GET /api/v1/me/recovery-codes)
+	GetRecoveryCodes(w http.ResponseWriter, r *http.Request)
+	// GenerateRecoveryCodes Generate a fresh set of recovery codes, replacing unused ones
+	// (POST /api/v1/me/recovery-codes)
+	GenerateRecoveryCodes(w http.ResponseWriter, r *http.Request, params GenerateRecoveryCodesParams)
 	// SaveMessageAsNote Save an assistant answer as a note (Phase 8)
 	// (POST /api/v1/messages/{id}/save-as-note)
 	SaveMessageAsNote(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params SaveMessageAsNoteParams)
@@ -1847,6 +1927,12 @@ func (_ Unimplemented) Login(w http.ResponseWriter, r *http.Request, params Logi
 // Logout End the current session
 // (POST /api/v1/auth/logout)
 func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request, params LogoutParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ResetPassword Reset a password with a single-use recovery code
+// (POST /api/v1/auth/reset-password)
+func (_ Unimplemented) ResetPassword(w http.ResponseWriter, r *http.Request, params ResetPasswordParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1979,6 +2065,18 @@ func (_ Unimplemented) UpdateMe(w http.ResponseWriter, r *http.Request, params U
 // ExportMe Export the signed-in user's data as JSON
 // (GET /api/v1/me/export)
 func (_ Unimplemented) ExportMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetRecoveryCodes Count of the signed-in user's unused recovery codes
+// (GET /api/v1/me/recovery-codes)
+func (_ Unimplemented) GetRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GenerateRecoveryCodes Generate a fresh set of recovery codes, replacing unused ones
+// (POST /api/v1/me/recovery-codes)
+func (_ Unimplemented) GenerateRecoveryCodes(w http.ResponseWriter, r *http.Request, params GenerateRecoveryCodesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2282,6 +2380,51 @@ func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Logout(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResetPassword operation middleware
+func (siw *ServerInterfaceWrapper) ResetPassword(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ResetPasswordParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetPassword(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3270,6 +3413,65 @@ func (siw *ServerInterfaceWrapper) ExportMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRecoveryCodes operation middleware
+func (siw *ServerInterfaceWrapper) GetRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRecoveryCodes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GenerateRecoveryCodes operation middleware
+func (siw *ServerInterfaceWrapper) GenerateRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GenerateRecoveryCodesParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GenerateRecoveryCodes(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5057,6 +5259,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/auth/logout", wrapper.Logout)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/auth/reset-password", wrapper.ResetPassword)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/me", wrapper.DeleteMe)
 	})
 	r.Group(func(r chi.Router) {
@@ -5067,6 +5272,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/me/export", wrapper.ExportMe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/me/recovery-codes", wrapper.GetRecoveryCodes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/me/recovery-codes", wrapper.GenerateRecoveryCodes)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/notebooks", wrapper.ListNotebooks)

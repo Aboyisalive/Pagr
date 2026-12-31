@@ -19,6 +19,20 @@ type AuthLimiterConfig struct {
 	SignupIPWindow    time.Duration
 	SignupEmailLimit  int
 	SignupEmailWindow time.Duration
+	// Recovery reset (Stage 0.4): a password-reset attempt is the
+	// offline-attacker surface for recovery codes, so it is strict —
+	// 5 per IP per 15 minutes and 5 per email per hour by default.
+	RecoveryResetIPLimit     int
+	RecoveryResetIPWindow    time.Duration
+	RecoveryResetEmailLimit  int
+	RecoveryResetEmailWindow time.Duration
+	// Recovery-code generation (authenticated, current password
+	// required) is likewise strict: regenerating destroys the old
+	// unused set, so a stolen session cannot rotate codes freely.
+	RecoveryGenerateIPLimit     int
+	RecoveryGenerateIPWindow    time.Duration
+	RecoveryGenerateEmailLimit  int
+	RecoveryGenerateEmailWindow time.Duration
 }
 
 // DefaultAuthLimiterConfig returns sensible MVP limits: login is allowed
@@ -34,6 +48,16 @@ func DefaultAuthLimiterConfig() AuthLimiterConfig {
 		SignupIPWindow:    time.Hour,
 		SignupEmailLimit:  5,
 		SignupEmailWindow: time.Hour,
+
+		RecoveryResetIPLimit:     5,
+		RecoveryResetIPWindow:    15 * time.Minute,
+		RecoveryResetEmailLimit:  5,
+		RecoveryResetEmailWindow: time.Hour,
+
+		RecoveryGenerateIPLimit:     5,
+		RecoveryGenerateIPWindow:    time.Hour,
+		RecoveryGenerateEmailLimit:  5,
+		RecoveryGenerateEmailWindow: time.Hour,
 	}
 }
 
@@ -62,6 +86,30 @@ func (c AuthLimiterConfig) withDefaults() AuthLimiterConfig {
 	}
 	if c.SignupEmailWindow <= 0 {
 		c.SignupEmailWindow = d.SignupEmailWindow
+	}
+	if c.RecoveryResetIPLimit <= 0 {
+		c.RecoveryResetIPLimit = d.RecoveryResetIPLimit
+	}
+	if c.RecoveryResetIPWindow <= 0 {
+		c.RecoveryResetIPWindow = d.RecoveryResetIPWindow
+	}
+	if c.RecoveryResetEmailLimit <= 0 {
+		c.RecoveryResetEmailLimit = d.RecoveryResetEmailLimit
+	}
+	if c.RecoveryResetEmailWindow <= 0 {
+		c.RecoveryResetEmailWindow = d.RecoveryResetEmailWindow
+	}
+	if c.RecoveryGenerateIPLimit <= 0 {
+		c.RecoveryGenerateIPLimit = d.RecoveryGenerateIPLimit
+	}
+	if c.RecoveryGenerateIPWindow <= 0 {
+		c.RecoveryGenerateIPWindow = d.RecoveryGenerateIPWindow
+	}
+	if c.RecoveryGenerateEmailLimit <= 0 {
+		c.RecoveryGenerateEmailLimit = d.RecoveryGenerateEmailLimit
+	}
+	if c.RecoveryGenerateEmailWindow <= 0 {
+		c.RecoveryGenerateEmailWindow = d.RecoveryGenerateEmailWindow
 	}
 	return c
 }
@@ -117,6 +165,28 @@ func (l *AuthLimiter) AllowSignup(ip, email string) (bool, time.Duration) {
 		l.cfg.SignupEmailLimit, l.cfg.SignupEmailWindow)
 }
 
+// AllowRecoveryReset records one password-reset attempt for ip/email
+// under its own bucket (separate from login/signup); see AllowLogin.
+func (l *AuthLimiter) AllowRecoveryReset(ip, email string) (bool, time.Duration) {
+	if l == nil {
+		return true, 0
+	}
+	return l.allow("recovery-reset", ip, email,
+		l.cfg.RecoveryResetIPLimit, l.cfg.RecoveryResetIPWindow,
+		l.cfg.RecoveryResetEmailLimit, l.cfg.RecoveryResetEmailWindow)
+}
+
+// AllowRecoveryGenerate records one recovery-code generation attempt
+// for ip/email under its own bucket; see AllowLogin.
+func (l *AuthLimiter) AllowRecoveryGenerate(ip, email string) (bool, time.Duration) {
+	if l == nil {
+		return true, 0
+	}
+	return l.allow("recovery-generate", ip, email,
+		l.cfg.RecoveryGenerateIPLimit, l.cfg.RecoveryGenerateIPWindow,
+		l.cfg.RecoveryGenerateEmailLimit, l.cfg.RecoveryGenerateEmailWindow)
+}
+
 // AllowIP records one attempt under the IP dimension only (used when the
 // request body could not be decoded, so no email is available yet).
 func (l *AuthLimiter) AllowIP(endpoint, ip string) (bool, time.Duration) {
@@ -142,8 +212,13 @@ func (l *AuthLimiter) limits(endpoint string) (ipLimit int, ipWindow time.Durati
 }
 
 func (l *AuthLimiter) dims(endpoint string) (ipLimit, emailLimit int, ipWindow, emailWindow time.Duration) {
-	if endpoint == "signup" {
+	switch endpoint {
+	case "signup":
 		return l.cfg.SignupIPLimit, l.cfg.SignupEmailLimit, l.cfg.SignupIPWindow, l.cfg.SignupEmailWindow
+	case "recovery-reset":
+		return l.cfg.RecoveryResetIPLimit, l.cfg.RecoveryResetEmailLimit, l.cfg.RecoveryResetIPWindow, l.cfg.RecoveryResetEmailWindow
+	case "recovery-generate":
+		return l.cfg.RecoveryGenerateIPLimit, l.cfg.RecoveryGenerateEmailLimit, l.cfg.RecoveryGenerateIPWindow, l.cfg.RecoveryGenerateEmailWindow
 	}
 	return l.cfg.LoginIPLimit, l.cfg.LoginEmailLimit, l.cfg.LoginIPWindow, l.cfg.LoginEmailWindow
 }

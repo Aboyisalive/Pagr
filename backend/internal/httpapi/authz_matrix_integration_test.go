@@ -388,10 +388,12 @@ func (f *authzMatrix) signup(c *client, email, password string) string {
 		fmt.Sprintf(`{"email":%q,"password":%q}`, email, password))
 	require.Equal(f.t, http.StatusCreated, code, string(body))
 	var u struct {
-		ID string `json:"id"`
+		User struct {
+			ID string `json:"id"`
+		} `json:"user"`
 	}
 	require.NoError(f.t, json.Unmarshal(body, &u))
-	return u.ID
+	return u.User.ID
 }
 
 func (f *authzMatrix) addAccess(user pgtype.UUID, role string) {

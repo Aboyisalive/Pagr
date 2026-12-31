@@ -42,6 +42,9 @@ export const en = {
     haveAccount: "Already have an account?",
     showPassword: "Show password",
     hidePassword: "Hide password",
+    forgotPassword: "Forgot your password?",
+    passwordResetSuccess:
+      "Your password has been reset. Sign in with your new password.",
     errors: {
       emailRequired: "Enter your email address.",
       emailInvalid: "Enter a valid email address.",
@@ -892,6 +895,40 @@ export const en = {
     autoSummarizeOff: "Off",
     autoSummarizeFailed: "Couldn't save that setting. Try again.",
   },
+  recovery: {
+    title: "Save your recovery codes",
+    body: "These codes let you reset your password if you forget it. Each code works once, on its own. Store them somewhere safe — they are shown only now.",
+    warning:
+      "Save these codes now — they are shown only once, and each code works once.",
+    codesLabel: "Your recovery codes",
+    copyAll: "Copy all codes",
+    copied: "Recovery codes copied.",
+    copyFailed: "Copy failed. Select the codes and copy them manually.",
+    download: "Download codes (.txt)",
+    downloaded: "Recovery codes downloaded.",
+    downloadFailed: "Download failed. Copy the codes instead.",
+    downloadWarning:
+      "PaGR recovery codes — keep these safe. Each code works once and can reset your password.",
+    savedLabel: "I saved my recovery codes somewhere safe.",
+    savedConfirm: "I saved my codes — continue",
+    bannerAction: "Generate recovery codes",
+    bannerDismiss: "Dismiss recovery-code reminder",
+    remaining_one: "{{count}} unused recovery code",
+    remaining_other: "{{count}} unused recovery codes",
+  },
+  reset: {
+    title: "Reset your password",
+    subtitle: "Use a recovery code to set a new password.",
+    codeLabel: "Recovery code",
+    codePlaceholder: "XXXX-XXXX-XXXX",
+    newPasswordLabel: "New password",
+    newPasswordHint: "At least 8 characters.",
+    submit: "Reset password",
+    submitting: "Resetting password…",
+    backToSignIn: "Back to sign in",
+    codeRequired: "Enter your recovery code.",
+    network: "We couldn't reach PaGR. Check your connection and try again.",
+  },
   account: {
     pageSubtitle: "Your profile, plan, and a copy or deletion of your data.",
     name: "Name",
@@ -922,6 +959,25 @@ export const en = {
     wrongPassword:
       "That password isn't correct. Nothing was deleted — try again.",
     deleteFailed: "We couldn't delete your account. Try again.",
+    recoveryTitle: "Recovery codes",
+    recoveryBody:
+      "Recovery codes let you get back in if you forget your password. Each code works once; keep them somewhere safe.",
+    recoveryNone:
+      "You have no recovery codes yet — generate a set so you can get back in if you forget your password.",
+    recoveryLoading: "Checking your recovery codes…",
+    recoveryLoadFailed: "We couldn't load your recovery-code status.",
+    recoveryPasswordLabel: "Current password to generate codes",
+    recoveryWarnReplace:
+      "Generating a new set stops your old unused codes from working.",
+    recoveryGenerate: "Generate recovery codes",
+    recoveryRegenerate: "Regenerate recovery codes",
+    recoveryGenerating: "Generating codes…",
+    recoveryGenerated:
+      "New recovery codes generated. Save them now — they are shown only once.",
+    recoveryWrongPassword:
+      "That password isn't correct. Your existing codes still work — try again.",
+    recoveryGenerateFailed: "We couldn't generate recovery codes. Try again.",
+    recoveryPasswordRequired: "Enter your current password.",
   },
   ondevice: {
     title: "On this device",

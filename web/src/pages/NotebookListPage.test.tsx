@@ -185,8 +185,11 @@ describe("notebook list (F2)", () => {
     expect(await screen.findByText("Notebook 1")).toBeInTheDocument();
     expect(screen.getByText("Notebook 200")).toBeInTheDocument();
     expect(screen.queryByText("Notebook 201")).not.toBeInTheDocument();
-    expect(urls[0]).toContain("limit=200");
-    expect(urls[0]).toContain("offset=0");
+    // Stage 0.4 also fetches recovery-code status on mount; the
+    // pagination assertions apply to the notebooks request.
+    const notebookUrls = urls.filter((u) => u.includes("/api/v1/notebooks"));
+    expect(notebookUrls[0]).toContain("limit=200");
+    expect(notebookUrls[0]).toContain("offset=0");
 
     await actor.click(
       screen.getByRole("button", { name: "Load more notebooks" }),
@@ -293,5 +296,54 @@ describe("notebook list (F2)", () => {
     expect(
       screen.getByRole("menuitem", { name: "Sign out" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("recovery-code prompt (Stage 0.4)", () => {
+  it("prompts a user with no recovery codes and can be dismissed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        if (request.url.includes("/api/v1/me/recovery-codes")) {
+          return json({ remaining: 0 });
+        }
+        return json({ items: [notebook] });
+      }),
+    );
+    const actor = userEvent.setup();
+    renderPage();
+
+    expect(
+      await screen.findByText(/You have no recovery codes yet/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Generate recovery codes" }),
+    ).toHaveAttribute("href", "/app/account");
+
+    await actor.click(
+      screen.getByRole("button", { name: "Dismiss recovery-code reminder" }),
+    );
+    expect(
+      screen.queryByText(/You have no recovery codes yet/),
+    ).not.toBeInTheDocument();
+    sessionStorage.clear();
+  });
+
+  it("stays hidden when the user has unused codes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        if (request.url.includes("/api/v1/me/recovery-codes")) {
+          return json({ remaining: 7 });
+        }
+        return json({ items: [notebook] });
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByText("Biology")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/You have no recovery codes yet/),
+    ).not.toBeInTheDocument();
   });
 });

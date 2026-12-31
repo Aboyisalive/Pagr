@@ -338,7 +338,28 @@ func (s *Server) Signup(w http.ResponseWriter, r *http.Request, _ SignupParams) 
 		s.internalError(w, r, "hash password", err)
 		return
 	}
-	user, err := s.queries.CreateUser(r.Context(), db.CreateUserParams{
+	// Stage 0.4: generate the recovery-code set up front (plain codes
+	// are returned exactly once below and never stored); the user and
+	// the code hashes are inserted in ONE transaction so an account
+	// can never exist without its codes (or vice versa). s.pool backs
+	// s.queries whenever queries is non-nil (see NewServer).
+	recoveryCodes, err := auth.GenerateRecoveryCodes()
+	if err != nil {
+		s.internalError(w, r, "generate recovery codes", err)
+		return
+	}
+	if s.pool == nil {
+		s.noDatabase(w, r)
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.internalError(w, r, "begin signup", err)
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+	q := s.queries.WithTx(tx)
+	user, err := q.CreateUser(r.Context(), db.CreateUserParams{
 		Email:        email,
 		PasswordHash: hash,
 		DisplayName:  displayName,
@@ -358,11 +379,22 @@ func (s *Server) Signup(w http.ResponseWriter, r *http.Request, _ SignupParams) 
 		s.internalError(w, r, "create user", err)
 		return
 	}
+	if err := insertRecoveryCodeSet(r.Context(), q, user.ID, recoveryCodes); err != nil {
+		s.internalError(w, r, "insert recovery codes", err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.internalError(w, r, "commit signup", err)
+		return
+	}
 	if !s.startSession(w, r, user) {
 		return
 	}
 	s.logEvent(r, user.ID, pgtype.UUID{}, "user.signup")
-	writeJSON(w, http.StatusCreated, toAPIUser(user))
+	writeJSON(w, http.StatusCreated, SignupResponse{
+		User:          toAPIUser(user),
+		RecoveryCodes: recoveryCodes,
+	})
 }
 
 // Login implements POST /api/v1/auth/login.

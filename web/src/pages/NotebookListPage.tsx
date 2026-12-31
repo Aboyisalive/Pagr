@@ -33,6 +33,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 
 import { AppShell } from "@/components/app/AppShell";
+import { RecoveryCodesBanner } from "@/features/account/RecoveryCodesBanner";
 import { FloatingHeader } from "@/components/app/FloatingHeader";
 import { Button } from "@/components/ui/button";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
@@ -510,6 +511,7 @@ export function NotebookListPage({ user }: { user: User }) {
       </FloatingHeader>
 
       <main className="rise-in mx-auto w-full max-w-6xl flex-1 pb-24 pt-5 sm:pb-0 sm:pt-8">
+        <RecoveryCodesBanner />
         <p className="text-sm text-muted-foreground">
           {t("home.welcome", { name: displayName })}
         </p>

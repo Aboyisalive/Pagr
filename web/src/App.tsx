@@ -8,6 +8,7 @@ import { Suspense, lazy, type ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { AuthForm } from "@/features/auth/AuthForm";
+import { ResetPasswordForm } from "@/features/auth/ResetPasswordForm";
 import { fetchMe, meQueryKey } from "@/lib/api/auth";
 import { ApiProblemError, type User } from "@/lib/api/client";
 import { LandingPage } from "@/pages/LandingPage";
@@ -139,6 +140,7 @@ export default function App() {
       <Route path="/privacy" element={<LegalPage kind="privacy" />} />
       <Route path="/sign-in" element={<AuthForm mode="sign-in" />} />
       <Route path="/sign-up" element={<AuthForm mode="sign-up" />} />
+      <Route path="/reset-password" element={<ResetPasswordForm />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </Suspense>

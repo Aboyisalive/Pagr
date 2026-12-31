@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
@@ -68,7 +68,10 @@ describe("sign-in form", () => {
     renderSignIn();
 
     await actor.type(screen.getByLabelText("Email"), "ada@example.com");
-    await actor.type(screen.getByLabelText("Password"), "not-a-real-password-test-fixture");
+    await actor.type(
+      screen.getByLabelText("Password"),
+      "not-a-real-password-test-fixture",
+    );
     await actor.click(screen.getByRole("button", { name: "Sign in" }));
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -108,5 +111,140 @@ describe("sign-in form", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Invalid email or password.");
+  });
+});
+
+const recoveryCodes = [
+  "AAAA-BBBB-CCCC",
+  "DDDD-EEEE-FFFF",
+  "GGGG-HHHH-JJJJ",
+  "KKKK-MMMM-NNNN",
+  "PPPP-QQQQ-RRRR",
+  "SSSS-TTTT-VVVV",
+  "WWWW-XXXX-YYYY",
+  "ZZZZ-2222-3333",
+  "4444-5555-6666",
+  "7777-8888-9999",
+];
+
+function renderSignUp() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/sign-up"]}>
+        <Routes>
+          <Route path="/sign-up" element={<AuthForm mode="sign-up" />} />
+          <Route path="/app" element={<p>Notebook home</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("sign-up recovery codes (Stage 0.4)", () => {
+  it("shows the 10 codes once with copy/download and gates continue on saving", async () => {
+    const fetchMock = vi.fn(async (request: Request) => {
+      expect(new URL(request.url).pathname).toBe("/api/v1/auth/signup");
+      return Response.json(
+        { user, recovery_codes: recoveryCodes },
+        { status: 201 },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(window.navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const createObjectURL = vi.fn<(blob: Blob) => string>(
+      () => "blob:pagr-codes",
+    );
+    Object.defineProperty(window.URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+    });
+    Object.defineProperty(window.URL, "revokeObjectURL", {
+      value: vi.fn(),
+      configurable: true,
+    });
+    let downloadName: string | undefined;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloadName = this.download;
+    });
+
+    const actor = userEvent.setup();
+    Object.defineProperty(window.navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    renderSignUp();
+    await actor.type(screen.getByLabelText("Email"), "ada@example.com");
+    await actor.type(
+      screen.getByLabelText("Password"),
+      "not-a-real-password-test-fixture",
+    );
+    await actor.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Save your recovery codes" }),
+    ).toBeInTheDocument();
+    for (const code of recoveryCodes) {
+      expect(screen.getByText(code)).toBeInTheDocument();
+    }
+    // Not in the app yet: continue is gated on the saved checkbox.
+    expect(screen.queryByText("Notebook home")).not.toBeInTheDocument();
+    const continueButton = screen.getByRole("button", {
+      name: "I saved my codes — continue",
+    });
+    expect(continueButton).toBeDisabled();
+
+    await actor.click(screen.getByRole("button", { name: "Copy all codes" }));
+    expect(writeText).toHaveBeenCalledWith(recoveryCodes.join("\n"));
+    expect(
+      await screen.findByText("Recovery codes copied."),
+    ).toBeInTheDocument();
+
+    await actor.click(
+      screen.getByRole("button", { name: "Download codes (.txt)" }),
+    );
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(downloadName).toBe("pagr-recovery-codes.txt");
+
+    await actor.click(
+      screen.getByLabelText(/I saved my recovery codes somewhere safe/),
+    );
+    expect(continueButton).toBeEnabled();
+    await actor.click(continueButton);
+    expect(await screen.findByText("Notebook home")).toBeInTheDocument();
+  });
+});
+
+describe("sign-in recovery entry points (Stage 0.4)", () => {
+  it("links to /reset-password and shows the reset success notice", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/sign-in?password-reset=1"]}>
+          <AuthForm mode="sign-in" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(
+      screen.getByRole("link", { name: "Forgot your password?" }),
+    ).toHaveAttribute("href", "/reset-password");
+    expect(
+      screen.getByText(
+        "Your password has been reset. Sign in with your new password.",
+      ),
+    ).toBeInTheDocument();
   });
 });
