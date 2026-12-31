@@ -197,6 +197,10 @@ does not test blob-file restore — that path is the tar in
 
 - Logs: `docker compose -f deploy/docker-compose.prod.yml logs -f api worker caddy`
   (structured JSON; secrets are scrubbed by the API logger).
+  Container logs rotate (`json-file`, 10 MiB × 3 files per service
+  in both compose files), and the prod stack caps each service's
+  memory/CPU (`mem_limit`/`cpus` sized for a 2 vCPU / 8 GiB host;
+  see the comment in `deploy/docker-compose.prod.yml`).
 - Readiness (`/readyz`): 200 only when every configured dependency
   answers, each within 2s — Postgres (required; unconfigured means
   not-ready), the sidecar, and the blob store. Unconfigured
@@ -212,7 +216,14 @@ does not test blob-file restore — that path is the tar in
   multiple API replicas would need a shared limiter — not supported
   yet; run one API + one worker. Expect the limiter to be the
   first ceiling you hit in any load test (see
-  `docs/PERFORMANCE.md`).
+  `docs/PERFORMANCE.md`). The client IP these limits key on is the
+  peer IP unless that peer is a trusted proxy
+  (`PAGR_TRUSTED_PROXIES`: comma-separated CIDRs/bare IPs, empty =
+  trust nobody): a trusted peer's `X-Forwarded-For` is walked
+  right-to-left past trusted hops to the first untrusted entry.
+  The prod compose default trusts the private ranges because the
+  API is reachable only via Caddy on the internal network;
+  override it in `deploy/.env.prod` if your proxy chain differs.
 - Timeouts: requests default to 30s; the chat streaming route and
   output-generation enqueue get 10 minutes (a long model answer is
   not killed at the default deadline, and a client disconnect

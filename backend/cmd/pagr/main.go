@@ -183,6 +183,7 @@ func serve(cfg *config.Config, logger *slog.Logger) error {
 			RetrievalMinScore:     cfg.RetrievalMinScore,
 			WebCrossReference:     cfg.WebCrossReference,
 			Sidecar:               sidecarPinger,
+			TrustedProxies:        cfg.TrustedProxies,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
