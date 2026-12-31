@@ -207,8 +207,7 @@ export function SourcesPanel({
       }
       await summarizeSource(id);
     },
-    onMutate: (id) =>
-      setSummarizing((prev) => ({ ...prev, [id]: Date.now() })),
+    onMutate: (id) => setSummarizing((prev) => ({ ...prev, [id]: Date.now() })),
     onSuccess: invalidate,
     onError: (_error, id) => {
       setSummarizing((prev) => {
@@ -232,7 +231,10 @@ export function SourcesPanel({
   });
 
   return (
-    <section aria-label={t("workspace.sources")} className="flex min-h-0 flex-1 flex-col">
+    <section
+      aria-label={t("workspace.sources")}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       <div className="flex items-center justify-end gap-2 px-1">
         <span className="text-xs text-muted-foreground" aria-live="polite">
           {allSources.length > 0
@@ -295,28 +297,46 @@ export function SourcesPanel({
       ) : null}
 
       {actionError ? (
-        <p role="alert" className="mt-3 rounded-xl bg-destructive px-3 py-2 text-sm font-medium text-destructive-foreground">
+        <p
+          role="alert"
+          className="mt-3 rounded-xl bg-destructive px-3 py-2 text-sm font-medium text-destructive-foreground"
+        >
           {actionError}
         </p>
       ) : null}
 
       <div className="chat-scroll mt-3 min-h-0 flex-1 overflow-y-auto pr-0.5">
         {sources.isPending ? (
-          <p aria-busy="true" className="flex items-center gap-2 px-1 py-4 text-sm text-muted-foreground">
+          <p
+            aria-busy="true"
+            className="flex items-center gap-2 px-1 py-4 text-sm text-muted-foreground"
+          >
             <Loader2 aria-hidden="true" className="size-4 animate-spin" />
             {t("shell.loading")}
           </p>
         ) : sources.isError ? (
           <div className="glass app-panel space-y-3 p-4">
-            <p role="alert" className="text-sm">{t("workspace.sourcesLoadFailed")}</p>
-            <Button type="button" variant="outline" size="sm" onClick={() => void sources.refetch()}>
+            <p role="alert" className="text-sm">
+              {t("workspace.sourcesLoadFailed")}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void sources.refetch()}
+            >
               {t("shell.retry")}
             </Button>
           </div>
         ) : allSources.length === 0 ? (
           <div className="glass app-panel p-5 text-center">
-            <FileText aria-hidden="true" className="mx-auto size-7 text-muted-foreground" />
-            <h2 className="mt-2 font-semibold">{t("workspace.noSourcesTitle")}</h2>
+            <FileText
+              aria-hidden="true"
+              className="mx-auto size-7 text-muted-foreground"
+            />
+            <h2 className="mt-2 font-semibold">
+              {t("workspace.noSourcesTitle")}
+            </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {t("workspace.noSourcesBody")}
             </p>
@@ -340,7 +360,12 @@ export function SourcesPanel({
                       <Icon aria-hidden="true" className="size-4" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold" title={source.title}>{source.title}</p>
+                      <p
+                        className="truncate text-sm font-semibold"
+                        title={source.title}
+                      >
+                        {source.title}
+                      </p>
                       <p className="mt-1 flex flex-wrap items-center gap-1.5">
                         <StatusChip source={source} />
                         {source.type === "document" && source.original_ref ? (
@@ -353,9 +378,18 @@ export function SourcesPanel({
                             {t("workspace.pages", { count: source.page_count })}
                           </span>
                         ) : null}
+                        {source.type === "voice" && source.audio_duration_ms ? (
+                          <span className="text-xs text-muted-foreground">
+                            {t("voice.duration", {
+                              time: `${Math.floor(source.audio_duration_ms / 60000)}:${String(Math.floor(source.audio_duration_ms / 1000) % 60).padStart(2, "0")}`,
+                            })}
+                          </span>
+                        ) : null}
                       </p>
                       {source.status === "failed" && source.error ? (
-                        <p className="mt-1.5 text-xs text-destructive-text">{source.error}</p>
+                        <p className="mt-1.5 text-xs text-destructive-text">
+                          {source.error}
+                        </p>
                       ) : null}
                       {source.summary ? (
                         <div className="mt-2">
@@ -388,12 +422,17 @@ export function SourcesPanel({
                     <label className="flex min-h-11 cursor-pointer items-center">
                       <input
                         type="checkbox"
-                        aria-label={t("workspace.toggleSource", { title: source.title })}
+                        aria-label={t("workspace.toggleSource", {
+                          title: source.title,
+                        })}
                         checked={source.enabled}
                         disabled={toggleMutation.isPending}
                         onChange={() => {
                           setActionError(undefined);
-                          toggleMutation.mutate({ id: source.id, enabled: !source.enabled });
+                          toggleMutation.mutate({
+                            id: source.id,
+                            enabled: !source.enabled,
+                          });
                         }}
                         className="size-5 shrink-0 accent-[var(--primary)]"
                       />
@@ -440,8 +479,7 @@ export function SourcesPanel({
                         ) : (
                           <Sparkles aria-hidden="true" />
                         )}
-                        {summarizing[source.id] !== undefined &&
-                        !source.summary
+                        {summarizing[source.id] !== undefined && !source.summary
                           ? t("workspace.generatingSummary")
                           : source.summary
                             ? t("workspace.regenerateSummary")
@@ -453,7 +491,9 @@ export function SourcesPanel({
                       variant="ghost"
                       size="icon"
                       className="ml-auto"
-                      aria-label={t("workspace.deleteSource", { title: source.title })}
+                      aria-label={t("workspace.deleteSource", {
+                        title: source.title,
+                      })}
                       disabled={deleteMutation.isPending}
                       onClick={() => {
                         setActionError(undefined);

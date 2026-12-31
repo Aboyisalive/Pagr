@@ -1015,6 +1015,81 @@ export const en = {
     unsupportedHint:
       "Free up some storage, then check again. Your notebooks still work with a connected AI account.",
   },
+  voice: {
+    title: "Voice note",
+    open: "Record a voice note",
+    intro:
+      "Record up to 10 minutes. The transcript is yours to edit before anything is saved, and the audio stays attached.",
+    privacyOnDevice:
+      "Transcription on this device: your voice never leaves it. The first time, a speech model downloads (about {{size}} MB) and is kept for next time.",
+    dictate: "Dictate live instead",
+    dictateOnDevice: "Live dictation in this browser runs on your device.",
+    dictateCloud:
+      "Live dictation here sends your voice to your browser maker (Google, Microsoft or Apple) to transcribe. PaGR never receives it for transcription.",
+    dictateCloudOptIn:
+      "I understand my voice goes to my browser maker for live dictation",
+    dictateUnsupported:
+      "Live dictation is not available in this browser. Recording still works.",
+    start: "Start recording",
+    pause: "Pause",
+    resume: "Resume",
+    stop: "Stop",
+    discard: "Discard",
+    rerecord: "Record again",
+    recording: "Recording",
+    paused: "Paused",
+    elapsed: "{{time}} of 10:00",
+    capReached: "Stopped at the 10-minute limit. Your recording is kept below.",
+    sizeCapReached: "Stopped at the size limit. Your recording is kept below.",
+    micDenied:
+      "Microphone access was blocked. Allow it in your browser's site settings, then try again.",
+    micMissing: "No microphone was found on this device.",
+    micFailed: "The microphone could not start. Try again.",
+    insecure: "Voice recording needs a secure connection (https or localhost).",
+    unsupported:
+      "This browser cannot record audio. Try Chrome, Edge, Safari or Firefox.",
+    transcriptLabel: "Transcript (edit freely)",
+    transcriptPlaceholder:
+      "Your words will appear here. You can also type them yourself.",
+    interimLabel: "Listening…",
+    transcribe: "Transcribe on this device",
+    transcribing: "Transcribing on this device… {{progress}}%",
+    transcribeFailed:
+      "On-device transcription did not finish. Your recording is safe — type the transcript or try again.",
+    transcribeAppend:
+      "Transcription finished. It was added below your existing text so nothing you typed was overwritten.",
+    cancelTranscribe: "Cancel transcription",
+    listen: "Listen",
+    stopListening: "Stop listening",
+    listenRemoteBlocked:
+      "This device only has an online voice for that language, and PaGR will not send your text to a voice provider without you choosing it.",
+    listenUnavailable: "Text-to-speech is not available in this browser.",
+    titleLabel: "Title",
+    titlePlaceholder: "Voice note",
+    saveAs: "Save as",
+    saveAsNote: "Note",
+    saveAsNoteHint: "Audio attached, transcript editable in Notes.",
+    saveAsSource: "Source",
+    saveAsSourceHint: "Transcript becomes citable in chat. Needs a transcript.",
+    audioOnlyNote:
+      "Without a transcript this note is not searchable or citable.",
+    save: "Save",
+    saving: "Saving…",
+    savedNote: "Voice note saved.",
+    savedSource: "Voice source added — it will be ready to cite shortly.",
+    saveFailed: "Saving failed. Your recording is still here; try again.",
+    queued:
+      "You appear to be offline. This capture is saved on this device and will upload when you are back online.",
+    queueTitle: "Waiting to upload (on this device only)",
+    queueItem: "{{title}} · {{target}}",
+    queueRetry: "Upload now",
+    queueDelete: "Delete queued capture",
+    queueFull:
+      "Five captures are already waiting to upload. Connect and let them upload before recording more offline.",
+    duration: "{{time}}",
+    attachedAudio: "Attached recording",
+    close: "Close voice note",
+  },
   shell: {
     loading: "Loading PaGR…",
     loadFailed: "We couldn't load your account.",

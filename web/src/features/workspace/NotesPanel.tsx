@@ -2,11 +2,7 @@
 import Placeholder from "@tiptap/extension-placeholder";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Bold,
@@ -166,9 +162,7 @@ function NoteEditor({
   // Latest unsaved payload; flushed on switch/unmount so autosave
   // never loses the last keystrokes to the debounce.
   const pendingRef = useRef<NoteDraft | null>(initialDraft ?? null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const noteIdRef = useRef(note.id);
   noteIdRef.current = note.id;
   const titleRef = useRef(initialDraft?.title ?? note.title);
@@ -254,7 +248,10 @@ function NoteEditor({
         return true;
       },
       handleKeyDown: (_view, event) => {
-        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (
+          (event.metaKey || event.ctrlKey) &&
+          event.key.toLowerCase() === "k"
+        ) {
           event.preventDefault();
           linkOpenRef.current(true);
           return true;
@@ -320,7 +317,10 @@ function NoteEditor({
         >
           <ArrowLeft aria-hidden="true" />
         </Button>
-        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" aria-live="polite">
+        <p
+          className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+          aria-live="polite"
+        >
           {!online && (saveState === "saving" || saveState === "failed")
             ? t("workspace.noteOfflineDraft")
             : saveState === "saving"
@@ -351,7 +351,6 @@ function NoteEditor({
             <Button
               type="button"
               size="sm"
-              
               disabled={deleteMutation.isPending}
               onClick={() => deleteMutation.mutate()}
             >
@@ -400,15 +399,25 @@ function NoteEditor({
           titleRef.current = e.target.value;
           schedule({
             title: e.target.value,
-            content: (editor?.getJSON() ?? initialDraft?.content ?? note.content) as Record<
-              string,
-              unknown
-            >,
-            plain_text: editor?.getText() ?? initialDraft?.plain_text ?? note.plain_text,
+            content: (editor?.getJSON() ??
+              initialDraft?.content ??
+              note.content) as Record<string, unknown>,
+            plain_text:
+              editor?.getText() ?? initialDraft?.plain_text ?? note.plain_text,
           });
         }}
         className="w-full bg-transparent px-1 pb-1 pt-2 text-lg font-bold tracking-tight text-foreground placeholder:text-muted-foreground focus-visible:outline-none"
       />
+
+      {note.audio_mime_type ? (
+        <audio
+          controls
+          preload="none"
+          src={`/api/v1/notes/${encodeURIComponent(note.id)}/audio`}
+          aria-label={t("voice.attachedAudio")}
+          className="w-full px-1 pb-2"
+        />
+      ) : null}
 
       <div
         role="toolbar"
@@ -490,8 +499,7 @@ function NoteEditor({
           active={editor?.isActive("link")}
           onClick={() => {
             setLinkUrl(
-              (editor?.getAttributes("link").href as string | undefined) ??
-                "",
+              (editor?.getAttributes("link").href as string | undefined) ?? "",
             );
             setLinkError(undefined);
             setLinkOpen((open) => !open);
