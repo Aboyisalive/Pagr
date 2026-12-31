@@ -69,7 +69,11 @@ ci_green() {
   local sha=$1 slug remote_url response
   remote_url=$(git remote get-url origin)
   slug=${PAGR_DEPLOY_REPO_SLUG:-$(printf '%s' "$remote_url" |
-    sed -nE 's#.*github\.com[:/]([^/]+/[^/]+?)(\.git)?$#\1#p')}
+    sed -nE 's#.*github\.com[:/]([^/]+/[^/]+)/?$#\1#p')}
+  # Strip a trailing .git (POSIX ERE has no lazy quantifiers, so the old
+  # ([^/]+?)(\.git)?$ form kept it: the API slug became owner/repo.git
+  # and check-runs 404'd, failing the gate closed).
+  slug=${slug%.git}
   if [ -z "$slug" ]; then
     echo "cannot parse GitHub repo from origin URL: $remote_url" >&2
     return 2

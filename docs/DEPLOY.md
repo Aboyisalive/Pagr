@@ -193,6 +193,48 @@ second database on the same server, then drops it. The script
 does not test blob-file restore — that path is the tar in
 `deploy/restore.sh`, exercised only by a real restore.
 
+## External managed Postgres (Supabase)
+
+Optional: set `PAGR_DATABASE_URL` in `deploy/.env.prod` (commented
+example in `deploy/.env.prod.example`) and migrate/api/worker use
+that database instead of the bundled local Postgres. Unset or empty
+reverts to the local `postgres` service built from
+`POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB`.
+
+- **Session pooler, not transaction/direct.** Use the Supabase
+  *session* pooler with `sslmode=require`: Pagr's pgx pools use
+  prepared statements and migrations expect session affinity, which
+  the transaction pooler does not guarantee. Keep `pool_max_conns`
+  small (start at 5 per process — api, worker and migrate each open
+  their own pool).
+- **Extensions.** Migration 0001 runs
+  `CREATE EXTENSION IF NOT EXISTS` for `vector`, `citext` and
+  `pgcrypto`; make sure your Supabase project/role allows enabling
+  them (enable them in the dashboard/SQL editor first if your
+  project requires that), or `migrate` fails before the app starts.
+- **Local Postgres stays as rollback.** The local `postgres` service
+  keeps running either way (so `POSTGRES_PASSWORD` is still
+  required), but the two databases do not sync: switching back is a
+  dump/restore exercise, not an instant revert to current data.
+- **Master key stays off the database.** `PAGR_MASTER_KEY` is never
+  stored in Postgres; keep its backup in Bitwarden (off-host), not
+  only in `deploy/.env.prod`. Losing it makes stored provider keys
+  undecryptable (see First deploy).
+- **Backups are still your job.** Supabase Free has no automatic
+  backups. Note `deploy/backup.sh` dumps the *local* postgres
+  container plus the blob volume — with an external database it does
+  **not** dump Supabase data, so schedule your own manual `pg_dump`
+  of the Supabase URL (custom format, copied off-host) and test a
+  restore of it. The blob-tar half still applies unchanged.
+- **Blobs stay on the local volume for now.** Moving the database
+  does not move uploaded files (`PAGR_BLOB_DRIVER=local`,
+  `blob-data` volume). A Supabase Storage migration is still to be
+  planned: an S3-compatible `BlobStore` driver behind the existing
+  interface, signed URLs vs proxying bytes through the API
+  (authorization and egress trade-offs), copying existing blobs
+  preserving their server-generated keys, and checking the plan's
+  storage/egress quota before committing to it.
+
 ## Operations notes
 
 - Logs: `docker compose -f deploy/docker-compose.prod.yml logs -f api worker caddy`
