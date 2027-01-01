@@ -7,6 +7,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
 import type { TextAnchor } from "@/lib/highlight/match";
+
+vi.mock("@/features/voice/ChatDictation", () => ({
+  ChatDictation: ({
+    onTranscript,
+  }: {
+    onTranscript: (text: string) => void;
+  }) => (
+    <button type="button" onClick={() => onTranscript("dictated words")}>
+      Dictate into the message box
+    </button>
+  ),
+}));
 import { ChatPanel } from "./ChatPanel";
 
 function json(body: unknown, status = 200): Response {
@@ -38,6 +50,7 @@ function renderPanel(
     sourceTitle: string;
     anchor?: TextAnchor;
   },
+  voiceCapture = false,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -50,6 +63,7 @@ function renderPanel(
           enabledSourceIds={["s1"]}
           usable={usable}
           language="yo"
+          voiceCapture={voiceCapture}
           onShowSource={() => {}}
           pendingSelection={pendingSelection}
           onClearSelection={() => {}}
@@ -438,15 +452,23 @@ describe("chat panel (F4)", () => {
           return json({
             items: [
               {
-                id: "m1", chat_id: "chat-1", role: "user",
-                content: "How should I revise?", citations: { items: [] },
-                tokens_in: 0, tokens_out: 0,
+                id: "m1",
+                chat_id: "chat-1",
+                role: "user",
+                content: "How should I revise?",
+                citations: { items: [] },
+                tokens_in: 0,
+                tokens_out: 0,
                 created_at: "2026-12-27T00:00:00Z",
               },
               {
-                id: "m2", chat_id: "chat-1", role: "assistant",
-                content: "Spread it out [1].", citations: { items: [] },
-                tokens_in: 0, tokens_out: 0,
+                id: "m2",
+                chat_id: "chat-1",
+                role: "assistant",
+                content: "Spread it out [1].",
+                citations: { items: [] },
+                tokens_in: 0,
+                tokens_out: 0,
                 created_at: "2026-12-27T00:00:00Z",
               },
             ],
@@ -546,5 +568,44 @@ describe("chat panel (F4)", () => {
     expect(selection.text).toBe("Cells divide");
     expect(selection.source_id).toBe("s1");
     expect(selection.anchor).toEqual(anchor);
+  });
+
+  it("hides the dictation mic while voice_capture is off", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ items: [] })),
+    );
+    renderPanel({ connection, model: "free/model:free" });
+    await screen.findByPlaceholderText("Ask about your sources…");
+    expect(
+      screen.queryByRole("button", { name: /dictate into the message box/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("dictation inserts an editable draft and never auto-sends", async () => {
+    const fetchMock = vi.fn(async (...args: unknown[]) => {
+      void args;
+      return json({ items: [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const actor = userEvent.setup();
+    renderPanel({ connection, model: "free/model:free" }, undefined, true);
+    const composer = await screen.findByPlaceholderText(
+      "Ask about your sources…",
+    );
+    await actor.type(composer, "Explain");
+    await actor.click(
+      await screen.findByRole("button", {
+        name: /dictate into the message box/i,
+      }),
+    );
+    expect(composer).toHaveValue("Explain dictated words");
+    // No message POST: the draft is editable until the user sends.
+    const posts = fetchMock.mock.calls.filter(
+      (call) => (call[1] as RequestInit | undefined)?.method === "POST",
+    );
+    expect(posts).toHaveLength(0);
+    await actor.type(composer, " simply");
+    expect(composer).toHaveValue("Explain dictated words simply");
   });
 });

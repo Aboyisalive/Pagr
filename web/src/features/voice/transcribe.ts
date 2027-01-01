@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
-  WHISPER_SIZE_MB,
-  type WhisperWorkerResponse,
-} from "./whisperWorker";
+  DEFAULT_WHISPER_MODEL,
+  WHISPER_MODELS,
+  prepareSamplesForWhisper,
+  type WhisperModelChoice,
+} from "./whisper";
+import type { WhisperWorkerResponse } from "./whisperWorker";
 
 /**
  * Main-thread side of on-device transcription: decode the recording
- * to 16 kHz mono samples, hand them to the Whisper worker, report
- * model-download progress. The audio never leaves the device.
+ * to 16 kHz mono samples, trim silence and peak-normalise, then
+ * hand the samples to the Whisper worker and report model-download
+ * progress. The audio never leaves the device. A recording with
+ * no speech resolves to "" without loading the model at all, so
+ * silence cannot be hallucinated into words.
  */
 
-/** Download size to quote in the consent copy for this browser. */
-export function whisperDownloadMb(): number {
-  const hasWebGpu =
-    typeof navigator !== "undefined" && "gpu" in navigator;
-  return hasWebGpu ? WHISPER_SIZE_MB.webgpu : WHISPER_SIZE_MB.wasm;
+export interface TranscribeOptions {
+  model?: WhisperModelChoice;
+  /** Whisper language hint; undefined means auto-detect. */
+  language?: string;
 }
 
 async function decodeTo16kMono(blob: Blob): Promise<Float32Array> {
@@ -22,7 +27,7 @@ async function decodeTo16kMono(blob: Blob): Promise<Float32Array> {
   const context = new AudioContext();
   try {
     const decoded = await context.decodeAudioData(bytes);
-    const frames = Math.ceil(decoded.duration * 16_000);
+    const frames = Math.max(1, Math.ceil(decoded.duration * 16_000));
     const offline = new OfflineAudioContext(1, frames, 16_000);
     const source = offline.createBufferSource();
     source.buffer = decoded;
@@ -43,13 +48,19 @@ export interface Transcription {
 export function transcribeOnDevice(
   blob: Blob,
   onProgress: (progress: number) => void,
+  options: TranscribeOptions = {},
 ): Transcription {
   let worker: Worker | undefined;
   let cancelled = false;
+  let rejectPending: ((error: Error) => void) | undefined;
   const promise = (async () => {
-    const samples = await decodeTo16kMono(blob);
+    const decoded = await decodeTo16kMono(blob);
     if (cancelled) throw new Error("cancelled");
+    const samples = prepareSamplesForWhisper(decoded, 16_000);
+    if (samples.length === 0) return "";
+    const model = WHISPER_MODELS[options.model ?? DEFAULT_WHISPER_MODEL];
     return new Promise<string>((resolve, reject) => {
+      rejectPending = reject;
       worker = new Worker(new URL("./whisperWorker.ts", import.meta.url), {
         type: "module",
       });
@@ -69,7 +80,15 @@ export function transcribeOnDevice(
         worker?.terminate();
         reject(new Error(event.message || "transcription worker failed"));
       };
-      worker.postMessage({ type: "transcribe", samples }, [samples.buffer]);
+      worker.postMessage(
+        {
+          type: "transcribe",
+          samples,
+          modelId: model.modelId,
+          language: options.language,
+        },
+        [samples.buffer],
+      );
     });
   })();
   return {
@@ -77,6 +96,7 @@ export function transcribeOnDevice(
     cancel: () => {
       cancelled = true;
       worker?.terminate();
+      rejectPending?.(new Error("cancelled"));
     },
   };
 }

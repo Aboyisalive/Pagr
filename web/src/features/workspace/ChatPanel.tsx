@@ -13,6 +13,8 @@ import {
   X,
 } from "lucide-react";
 import {
+  Suspense,
+  lazy,
   useEffect,
   useId,
   useRef,
@@ -49,6 +51,14 @@ import { useOnline } from "@/lib/useOnline";
 import { useUiStore, type ModelPath } from "@/store/ui";
 import { languageCode } from "@/lib/languages";
 import { cn } from "@/lib/utils";
+
+// Chat dictation (voice_capture flag) is lazy like the voice
+// sheet: flag-off users download none of the recorder/Whisper code.
+const ChatDictation = lazy(() =>
+  import("@/features/voice/ChatDictation").then((m) => ({
+    default: m.ChatDictation,
+  })),
+);
 
 interface LocalMessage {
   id: string;
@@ -372,9 +382,7 @@ function MessageView({
                   })}
                   className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-muted"
                 >
-                  <span className="citation-chip shrink-0">
-                    {citation.n}
-                  </span>
+                  <span className="citation-chip shrink-0">{citation.n}</span>
                   <span className="min-w-0">
                     <span className="block truncate text-[13px] font-medium leading-tight">
                       {citation.source_title}
@@ -404,9 +412,7 @@ function MessageView({
                 "flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-muted";
               const entry = (
                 <>
-                  <span className="citation-chip shrink-0">
-                    W{web.n}
-                  </span>
+                  <span className="citation-chip shrink-0">W{web.n}</span>
                   <span className="min-w-0">
                     <span className="block truncate text-[13px] font-medium leading-tight">
                       {web.title}
@@ -450,6 +456,7 @@ export function ChatPanel({
   enabledSourceIds,
   usable,
   language,
+  voiceCapture = false,
   onShowSource,
   onSaveToNote,
   pendingSelection,
@@ -459,6 +466,8 @@ export function ChatPanel({
   enabledSourceIds: string[];
   usable?: { connection: ProviderConnection; model: string };
   language?: string;
+  /** Server voice_capture flag: shows the dictation mic. */
+  voiceCapture?: boolean;
   onShowSource: (citation: Citation) => void;
   pendingSelection?: {
     text: string;
@@ -868,7 +877,7 @@ export function ChatPanel({
         ) : null}
         <div
           className={cn(
-            "glass-strong flex items-end gap-2 rounded-[1.75rem] p-2",
+            "glass-strong relative flex items-end gap-2 rounded-[1.75rem] p-2",
             !active && "opacity-80",
           )}
         >
@@ -893,6 +902,24 @@ export function ChatPanel({
             }
             className="max-h-36 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed sm:text-[15px]"
           />
+          {voiceCapture ? (
+            <Suspense fallback={null}>
+              <ChatDictation
+                language={language}
+                disabled={streaming}
+                onTranscript={(text) => {
+                  // Editable draft only: dictation never sends.
+                  setDraft((prev) =>
+                    (prev.trim() ? `${prev.trimEnd()} ${text}` : text).slice(
+                      0,
+                      10000,
+                    ),
+                  );
+                  composerRef.current?.focus();
+                }}
+              />
+            </Suspense>
+          ) : null}
           {streaming ? (
             <Button
               type="button"

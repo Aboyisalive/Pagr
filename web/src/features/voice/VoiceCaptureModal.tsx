@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Mic, Pause, Play, Square, Trash2, Volume2, X } from "lucide-react";
 import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+  Loader2,
+  Mic,
+  Pause,
+  Play,
+  Square,
+  Trash2,
+  Volume2,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 
@@ -24,13 +27,17 @@ import {
 import { useModalDialog } from "@/lib/useModalDialog";
 import { cn } from "@/lib/utils";
 
+import { speakText, stopSpeaking } from "./speech";
 import {
-  dictationMode,
-  speakText,
-  startDictation,
-  stopSpeaking,
-  type SpeechRecognitionLike,
-} from "./speech";
+  MIC_CONSTRAINTS,
+  loadWhisperModelChoice,
+  pickRecorderMimeType,
+  saveWhisperModelChoice,
+  whisperDownloadMb,
+  whisperLanguageHint,
+  type WhisperModelChoice as ModelChoice,
+} from "./whisper";
+import { WhisperModelChoice } from "./WhisperModelChoice";
 import {
   enqueueCapture,
   flushQueue,
@@ -38,7 +45,7 @@ import {
   type QueueStore,
   type QueuedCapture,
 } from "./queue";
-import { transcribeOnDevice, whisperDownloadMb } from "./transcribe";
+import { transcribeOnDevice } from "./transcribe";
 
 const MAX_VOICE_SECONDS = 600;
 const MAX_VOICE_BYTES = 15 * 1024 * 1024;
@@ -49,37 +56,29 @@ function formatElapsed(totalSeconds: number): string {
   return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-const MIME_CANDIDATES = [
-  "audio/webm;codecs=opus",
-  "audio/webm",
-  "audio/mp4",
-  "audio/ogg;codecs=opus",
-  "audio/ogg",
-];
-
-function pickMimeType(): string | undefined {
-  if (typeof MediaRecorder === "undefined") return undefined;
-  return MIME_CANDIDATES.find((mime) => MediaRecorder.isTypeSupported(mime));
-}
-
 type Phase = "idle" | "recording" | "paused" | "review" | "saving" | "saved";
 
 /**
- * Voice capture (Phase 1C, docs/VOICE.md): record/pause/dictate,
- * editable transcript, save as note or source, offline queue.
+ * Voice capture (Phase 1C, docs/VOICE.md): record/pause, on-device
+ * Whisper transcription (Accurate base by default, Fast tiny as a
+ * persisted choice; no cloud audio), editable transcript, save as
+ * note or source, offline queue.
  * Rendered only when the server flag is on; lazy-loaded by the
  * workspace so flag-off users download none of it.
  */
 export function VoiceCaptureModal({
   notebookId,
+  language,
   onClose,
   queueStore = indexedDbQueueStore,
 }: {
   notebookId: string;
+  /** Notebook output language, used as the transcription hint. */
+  language?: string;
   onClose: () => void;
   queueStore?: QueueStore;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const ids = useId();
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -93,19 +92,17 @@ export function VoiceCaptureModal({
   const [mimeType, setMimeType] = useState("audio/webm");
   const [durationMs, setDurationMs] = useState(0);
   const [transcript, setTranscript] = useState("");
-  const [interim, setInterim] = useState("");
   const [title, setTitle] = useState("");
   const [target, setTarget] = useState<"note" | "source">("note");
-  const [dictate, setDictate] = useState(false);
-  const [cloudOptIn, setCloudOptIn] = useState(false);
+  const [model, setModel] = useState<ModelChoice>(() =>
+    loadWhisperModelChoice(),
+  );
   const [transcribing, setTranscribing] = useState<number | undefined>();
   const [listening, setListening] = useState(false);
   const [queued, setQueued] = useState<QueuedCapture[]>([]);
 
-  const mode = dictationMode();
   const recorderRef = useRef<MediaRecorder | undefined>(undefined);
   const streamRef = useRef<MediaStream | undefined>(undefined);
-  const recognitionRef = useRef<SpeechRecognitionLike | undefined>(undefined);
   const chunksRef = useRef<Blob[]>([]);
   const bytesRef = useRef(0);
   const startedAtRef = useRef(0);
@@ -133,10 +130,12 @@ export function VoiceCaptureModal({
   const stopTracks = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = undefined;
-    recognitionRef.current?.abort();
-    recognitionRef.current = undefined;
-    setInterim("");
   }, []);
+
+  function chooseModel(choice: ModelChoice) {
+    setModel(choice);
+    saveWhisperModelChoice(choice);
+  }
 
   // Release the microphone and any worker/voice on unmount, always.
   useEffect(
@@ -164,25 +163,6 @@ export function VoiceCaptureModal({
     return () => clearInterval(timer);
   }, [phase, t]);
 
-  function beginDictation() {
-    if (!dictate || mode === "unsupported") return;
-    recognitionRef.current = startDictation({
-      mode,
-      cloudOptIn,
-      onFinal: (text) =>
-        setTranscript((prev) => (prev ? `${prev} ${text}` : text)),
-      onInterim: setInterim,
-      onError: (recognitionError) => {
-        // Recording continues; dictation failure is visible, never
-        // a dead end.
-        if (recognitionError !== "aborted") {
-          setNotice(t("voice.transcribeFailed"));
-        }
-      },
-      onEnd: () => setInterim(""),
-    });
-  }
-
   async function startRecording() {
     setError(undefined);
     setNotice(undefined);
@@ -197,16 +177,11 @@ export function VoiceCaptureModal({
       setError(t("voice.unsupported"));
       return;
     }
-    if (dictate && mode === "cloud" && !cloudOptIn) {
-      setError(t("voice.dictateCloud"));
-      return;
-    }
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
     } catch (micError) {
-      const name =
-        micError instanceof DOMException ? micError.name : "";
+      const name = micError instanceof DOMException ? micError.name : "";
       setError(
         name === "NotAllowedError" || name === "SecurityError"
           ? t("voice.micDenied")
@@ -217,7 +192,7 @@ export function VoiceCaptureModal({
       return;
     }
     streamRef.current = stream;
-    const picked = pickMimeType();
+    const picked = pickRecorderMimeType();
     const recorder = new MediaRecorder(
       stream,
       picked ? { mimeType: picked } : undefined,
@@ -241,9 +216,7 @@ export function VoiceCaptureModal({
     recorder.onstop = () => {
       const totalSeconds =
         accumulatedRef.current +
-        (startedAtRef.current
-          ? (Date.now() - startedAtRef.current) / 1000
-          : 0);
+        (startedAtRef.current ? (Date.now() - startedAtRef.current) / 1000 : 0);
       const blob = new Blob(chunksRef.current, {
         type: recorder.mimeType || picked || "audio/webm",
       });
@@ -263,7 +236,6 @@ export function VoiceCaptureModal({
     startedAtRef.current = Date.now();
     recorder.start(1000);
     setPhase("recording");
-    beginDictation();
   }
 
   function pauseRecording() {
@@ -272,9 +244,6 @@ export function VoiceCaptureModal({
     accumulatedRef.current += (Date.now() - startedAtRef.current) / 1000;
     startedAtRef.current = 0;
     recorder.pause();
-    recognitionRef.current?.stop();
-    recognitionRef.current = undefined;
-    setInterim("");
     setPhase("paused");
   }
 
@@ -284,7 +253,6 @@ export function VoiceCaptureModal({
     startedAtRef.current = Date.now();
     recorder.resume();
     setPhase("recording");
-    beginDictation();
   }
 
   function stopRecording() {
@@ -315,13 +283,22 @@ export function VoiceCaptureModal({
     setError(undefined);
     setNotice(undefined);
     setTranscribing(0);
-    const job = transcribeOnDevice(audio, (progress) =>
-      setTranscribing(Math.round(progress * 100)),
+    const job = transcribeOnDevice(
+      audio,
+      (progress) => setTranscribing(Math.round(progress * 100)),
+      {
+        model,
+        language: whisperLanguageHint(language, i18n.language),
+      },
     );
     transcriptionRef.current = job;
     try {
       const text = await job.promise;
-      if (text) {
+      if (!text.trim()) {
+        // Silence is never sent to the model, so there is no
+        // hallucinated transcript to clean up.
+        setNotice(t("voice.noSpeech"));
+      } else if (text) {
         setTranscript((prev) => {
           if (!prev.trim()) return text;
           setNotice(t("voice.transcribeAppend"));
@@ -430,8 +407,7 @@ export function VoiceCaptureModal({
   }
 
   const canPause =
-    typeof MediaRecorder !== "undefined" &&
-    "pause" in MediaRecorder.prototype;
+    typeof MediaRecorder !== "undefined" && "pause" in MediaRecorder.prototype;
 
   return createPortal(
     <div
@@ -487,50 +463,18 @@ export function VoiceCaptureModal({
         {phase === "idle" ? (
           <div className="mt-4 space-y-4">
             <p className="text-sm text-muted-foreground">
-              {t("voice.privacyOnDevice", { size: whisperDownloadMb() })}
+              {t("voice.privacyOnDevice", {
+                size: whisperDownloadMb(model),
+              })}
             </p>
-            {mode === "unsupported" ? (
-              <p className="text-sm text-muted-foreground">
-                {t("voice.dictateUnsupported")}
-              </p>
-            ) : (
-              <div className="space-y-2">
-                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    checked={dictate}
-                    onChange={(e) => setDictate(e.target.checked)}
-                    className="size-5 shrink-0 accent-[var(--primary)]"
-                  />
-                  {t("voice.dictate")}
-                </label>
-                {dictate && mode === "on-device" ? (
-                  <p className="text-sm text-muted-foreground">
-                    {t("voice.dictateOnDevice")}
-                  </p>
-                ) : null}
-                {dictate && mode === "cloud" ? (
-                  <>
-                    <p className="text-sm text-muted-foreground">
-                      {t("voice.dictateCloud")}
-                    </p>
-                    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
-                      <input
-                        type="checkbox"
-                        checked={cloudOptIn}
-                        onChange={(e) => setCloudOptIn(e.target.checked)}
-                        className="size-5 shrink-0 accent-[var(--primary)]"
-                      />
-                      {t("voice.dictateCloudOptIn")}
-                    </label>
-                  </>
-                ) : null}
-              </div>
-            )}
+            <WhisperModelChoice
+              value={model}
+              onChange={chooseModel}
+              idPrefix={`${ids}-idle`}
+            />
             <Button
               type="button"
               className="min-h-12 w-full rounded-full"
-              disabled={dictate && mode === "cloud" && !cloudOptIn}
               onClick={() => void startRecording()}
             >
               <Mic aria-hidden="true" />
@@ -556,23 +500,26 @@ export function VoiceCaptureModal({
               {" · "}
               {t("voice.elapsed", { time: formatElapsed(elapsed) })}
             </p>
-            {interim ? (
-              <p className="text-sm italic text-muted-foreground">
-                {t("voice.interimLabel")} {interim}
-              </p>
-            ) : null}
             {transcript ? (
               <p className="max-h-32 overflow-y-auto text-sm">{transcript}</p>
             ) : null}
             <div className="flex flex-wrap gap-2">
               {phase === "recording" && canPause ? (
-                <Button type="button" variant="outline" onClick={pauseRecording}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={pauseRecording}
+                >
                   <Pause aria-hidden="true" />
                   {t("voice.pause")}
                 </Button>
               ) : null}
               {phase === "paused" ? (
-                <Button type="button" variant="outline" onClick={resumeRecording}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={resumeRecording}
+                >
                   <Play aria-hidden="true" />
                   {t("voice.resume")}
                 </Button>
@@ -609,6 +556,17 @@ export function VoiceCaptureModal({
                 className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
+            <WhisperModelChoice
+              value={model}
+              onChange={chooseModel}
+              idPrefix={`${ids}-review`}
+              disabled={phase !== "review" || transcribing !== undefined}
+            />
+            <span aria-live="polite" className="sr-only">
+              {transcribing !== undefined
+                ? t("voice.transcribing", { progress: transcribing })
+                : ""}
+            </span>
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
@@ -645,7 +603,9 @@ export function VoiceCaptureModal({
               </Button>
             </div>
             <div>
-              <Label htmlFor={`${ids}-note-title`}>{t("voice.titleLabel")}</Label>
+              <Label htmlFor={`${ids}-note-title`}>
+                {t("voice.titleLabel")}
+              </Label>
               <Input
                 id={`${ids}-note-title`}
                 value={title}
@@ -657,7 +617,9 @@ export function VoiceCaptureModal({
               />
             </div>
             <fieldset disabled={phase !== "review"}>
-              <legend className="text-sm font-medium">{t("voice.saveAs")}</legend>
+              <legend className="text-sm font-medium">
+                {t("voice.saveAs")}
+              </legend>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {(
                   [
@@ -721,7 +683,11 @@ export function VoiceCaptureModal({
                   </Button>
                 </>
               ) : phase === "saving" ? (
-                <Button type="button" disabled className="min-h-11 flex-1 rounded-full">
+                <Button
+                  type="button"
+                  disabled
+                  className="min-h-11 flex-1 rounded-full"
+                >
                   <Loader2 aria-hidden="true" className="animate-spin" />
                   {t("voice.saving")}
                 </Button>
@@ -743,10 +709,7 @@ export function VoiceCaptureModal({
             <h3 className="text-sm font-semibold">{t("voice.queueTitle")}</h3>
             <ul className="mt-2 space-y-2">
               {queued.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex items-center gap-2 text-sm"
-                >
+                <li key={item.id} className="flex items-center gap-2 text-sm">
                   <span className="min-w-0 flex-1 truncate">
                     {t("voice.queueItem", {
                       title: item.title,
