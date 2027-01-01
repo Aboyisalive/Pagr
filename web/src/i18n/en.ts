@@ -313,6 +313,7 @@ export const en = {
     sortLabel: "Sort notebooks",
     sortRecent: "Recently updated",
     sortTitle: "Title A–Z",
+    viewLabel: "Notebook layout",
     viewGrid: "Grid view",
     viewList: "List view",
     actionsLabel: "Actions for {{title}}",
@@ -412,6 +413,7 @@ export const en = {
     premiumSoon: "Premium soon",
   },
   workspace: {
+    viewsLabel: "Notebook views",
     sources: "Sources",
     chat: "Chat",
     notes: "Notes",

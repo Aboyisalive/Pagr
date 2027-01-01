@@ -257,6 +257,50 @@ describe("notebook list (F2)", () => {
     expect(screen.getByText("History")).toBeInTheDocument();
   });
 
+  it("grid and list layouts actually differ and persist (mobile toggle)", async () => {
+    const history = {
+      ...notebook,
+      id: "00000000-0000-4000-8000-000000000004",
+      title: "History",
+      updated_at: "2026-12-26T00:00:00Z",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ items: [notebook, history] })),
+    );
+    const actor = userEvent.setup();
+    const first = renderPage();
+    expect(await screen.findByText("Biology")).toBeInTheDocument();
+
+    // Grid is two columns at every width (it used to collapse to a
+    // single column of row cards on phones, identical to list).
+    const list = () => document.querySelector("ul[data-view]");
+    expect(
+      screen.getByRole("group", { name: "Notebook layout" }),
+    ).toBeInTheDocument();
+    expect(list()).toHaveAttribute("data-view", "grid");
+    expect(list()?.className).toContain("grid-cols-2");
+
+    await actor.click(screen.getByRole("button", { name: "List view" }));
+    expect(list()).toHaveAttribute("data-view", "list");
+    expect(list()?.className).toContain("space-y-2");
+    expect(localStorage.getItem("pagr.notebooks.view")).toBe("list");
+
+    // The persisted choice is the starting layout on the next visit.
+    first.unmount();
+    renderPage();
+    expect(await screen.findByText("Biology")).toBeInTheDocument();
+    expect(list()).toHaveAttribute("data-view", "list");
+    expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await actor.click(screen.getByRole("button", { name: "Grid view" }));
+    expect(list()).toHaveAttribute("data-view", "grid");
+    expect(localStorage.getItem("pagr.notebooks.view")).toBe("grid");
+  });
+
   it("opens settings and account menus from the clean header", async () => {
     vi.stubGlobal(
       "fetch",

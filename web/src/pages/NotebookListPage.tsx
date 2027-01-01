@@ -338,6 +338,114 @@ export function NotebookListPage({ user }: { user: User }) {
       );
     }
 
+    const menu =
+      notebook.role === "owner" ? (
+        <div
+          className={cn(
+            "relative shrink-0",
+            view === "grid" && "-mr-2 -mt-1.5",
+          )}
+          data-notebook-menu
+        >
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={menuId === notebook.id}
+            aria-label={t("notebooks.actionsLabel", {
+              title: notebook.title,
+            })}
+            onClick={() =>
+              setMenuId(menuId === notebook.id ? undefined : notebook.id)
+            }
+            className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <MoreVertical aria-hidden="true" className="size-5" />
+          </button>
+          {menuId === notebook.id ? (
+            <div
+              role="menu"
+              aria-label={t("notebooks.actionsLabel", {
+                title: notebook.title,
+              })}
+              className="glass-strong app-panel absolute right-0 top-12 z-20 w-44 p-1.5"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={t("notebooks.renameLabel", {
+                  title: notebook.title,
+                })}
+                onClick={() => {
+                  setMenuId(undefined);
+                  setActionError(undefined);
+                  setRenameTitle(notebook.title);
+                  setRenamingId(notebook.id);
+                }}
+                className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Pencil aria-hidden="true" className="size-4" />
+                {t("notebooks.rename")}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={t("notebooks.deleteLabel", {
+                  title: notebook.title,
+                })}
+                onClick={(event) => {
+                  deletingTriggerRef.current =
+                    event.currentTarget
+                      .closest("[data-notebook-menu]")
+                      ?.querySelector<HTMLButtonElement>(
+                        "button[aria-haspopup='menu']",
+                      ) ?? null;
+                  setMenuId(undefined);
+                  setActionError(undefined);
+                  setDeleting(notebook);
+                }}
+                className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium text-destructive-text hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Trash2 aria-hidden="true" className="size-4" />
+                {t("notebooks.delete")}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null;
+
+    // Grid cards are compact columns (two across even on phones);
+    // list cards are full-width rows. Before this, grid collapsed to
+    // one column of the same row card below sm, so the list/grid
+    // toggle visibly did nothing on mobile.
+    if (view === "grid") {
+      return (
+        <div className="glass app-panel group relative flex h-full flex-col gap-2 p-3.5 transition-colors hover:bg-muted/60 sm:p-4">
+          <div className="flex items-start justify-between gap-2">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+              <NotebookPen aria-hidden="true" className="size-5" />
+            </span>
+            {menu}
+          </div>
+          <Link
+            to={`/app/notebooks/${notebook.id}`}
+            aria-label={t("notebooks.open", { title: notebook.title })}
+            className="flex min-w-0 flex-1 flex-col rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="line-clamp-2 min-h-10 text-[15px] font-semibold leading-snug">
+              {notebook.title}
+            </span>
+            <span className="mt-auto block pt-2 text-xs text-muted-foreground sm:text-[13px]">
+              {t("notebooks.updated", {
+                date: formatDate(notebook.updated_at),
+              })}
+              {" · "}
+              {roleLabel(notebook)}
+            </span>
+          </Link>
+        </div>
+      );
+    }
+
     return (
       <div className="glass app-panel group relative flex h-full items-start gap-3 p-4 transition-colors hover:bg-muted/60">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
@@ -359,73 +467,7 @@ export function NotebookListPage({ user }: { user: User }) {
             {roleLabel(notebook)}
           </span>
         </Link>
-        {notebook.role === "owner" ? (
-          <div className="relative shrink-0" data-notebook-menu>
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={menuId === notebook.id}
-              aria-label={t("notebooks.actionsLabel", {
-                title: notebook.title,
-              })}
-              onClick={() =>
-                setMenuId(menuId === notebook.id ? undefined : notebook.id)
-              }
-              className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <MoreVertical aria-hidden="true" className="size-5" />
-            </button>
-            {menuId === notebook.id ? (
-              <div
-                role="menu"
-                aria-label={t("notebooks.actionsLabel", {
-                  title: notebook.title,
-                })}
-                className="glass-strong app-panel absolute right-0 top-12 z-20 w-44 p-1.5"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label={t("notebooks.renameLabel", {
-                    title: notebook.title,
-                  })}
-                  onClick={() => {
-                    setMenuId(undefined);
-                    setActionError(undefined);
-                    setRenameTitle(notebook.title);
-                    setRenamingId(notebook.id);
-                  }}
-                  className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Pencil aria-hidden="true" className="size-4" />
-                  {t("notebooks.rename")}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label={t("notebooks.deleteLabel", {
-                    title: notebook.title,
-                  })}
-                  onClick={(event) => {
-                    deletingTriggerRef.current =
-                      event.currentTarget
-                        .closest("[data-notebook-menu]")
-                        ?.querySelector<HTMLButtonElement>(
-                          "button[aria-haspopup='menu']",
-                        ) ?? null;
-                    setMenuId(undefined);
-                    setActionError(undefined);
-                    setDeleting(notebook);
-                  }}
-                  className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium text-destructive-text hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Trash2 aria-hidden="true" className="size-4" />
-                  {t("notebooks.delete")}
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        {menu}
       </div>
     );
   }
@@ -477,16 +519,17 @@ export function NotebookListPage({ user }: { user: User }) {
 
         <div
           role="group"
-          aria-label={t("notebooks.viewGrid")}
+          aria-label={t("notebooks.viewLabel")}
           className="order-5 flex shrink-0 rounded-full bg-secondary/70 p-1"
         >
           <button
             type="button"
             aria-pressed={view === "grid"}
             aria-label={t("notebooks.viewGrid")}
+            title={t("notebooks.viewGrid")}
             onClick={() => changeView("grid")}
             className={cn(
-              "flex size-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex size-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               view === "grid"
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
@@ -498,9 +541,10 @@ export function NotebookListPage({ user }: { user: User }) {
             type="button"
             aria-pressed={view === "list"}
             aria-label={t("notebooks.viewList")}
+            title={t("notebooks.viewList")}
             onClick={() => changeView("list")}
             className={cn(
-              "flex size-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex size-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               view === "list"
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
@@ -734,15 +778,24 @@ export function NotebookListPage({ user }: { user: User }) {
                   {t("notebooks.count", { count: visible.length })}
                 </p>
                 <ul
+                  data-view={view}
                   className={cn(
                     "mt-2",
                     view === "grid"
-                      ? "grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                      ? "grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4"
                       : "space-y-2",
                   )}
                 >
                   {visible.map((notebook) => (
-                    <li key={notebook.id} className="min-w-0">
+                    <li
+                      key={notebook.id}
+                      className={cn(
+                        "min-w-0",
+                        view === "grid" &&
+                          renamingId === notebook.id &&
+                          "col-span-2 sm:col-span-1",
+                      )}
+                    >
                       {notebookCard(notebook)}
                     </li>
                   ))}
@@ -841,7 +894,10 @@ export function NotebookListPage({ user }: { user: User }) {
               requestAnimationFrame(() => newTitleRef.current?.focus());
             }}
           >
-            <Plus aria-hidden="true" className="hidden shrink-0 min-[360px]:block" />
+            <Plus
+              aria-hidden="true"
+              className="hidden shrink-0 min-[360px]:block"
+            />
             {t("notebooks.newNotebook")}
           </Button>
         </nav>

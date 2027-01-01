@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { AppShell } from "@/components/app/AppShell";
+import { FloatingHeader } from "@/components/app/FloatingHeader";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/features/workspace/ChatPanel";
 import { HighlightsPanel } from "@/features/workspace/HighlightsPanel";
@@ -41,7 +42,7 @@ import {
   saveMessageAsNote,
   textToDoc,
 } from "@/lib/api/notes";
-import { DEFAULT_LIST_LIMIT } from "@/lib/api/client";
+import { DEFAULT_LIST_LIMIT, type User } from "@/lib/api/client";
 import type { Highlight } from "@/lib/api/highlights";
 import { listSources, sourcesQueryKey } from "@/lib/api/sources";
 import { appConfigQueryKey, fetchAppConfig } from "@/lib/api/config";
@@ -99,7 +100,7 @@ function initialPanels(): { left: boolean; right: boolean } {
   return { left: false, right: false };
 }
 
-export function WorkspacePage() {
+export function WorkspacePage({ user }: { user: User }) {
   const { t } = useTranslation();
   const { id = "" } = useParams();
   const [searchParams] = useSearchParams();
@@ -330,7 +331,7 @@ export function WorkspacePage() {
     );
 
   const gridClass = cn(
-    "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-3",
+    "mt-1 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-3",
     collapsed.left && collapsed.right
       ? "lg:grid-cols-[3.25rem_minmax(0,1fr)_3.25rem]"
       : collapsed.left
@@ -348,49 +349,62 @@ export function WorkspacePage() {
   }
 
   return (
-    <AppShell wide fill>
-      <div className="flex items-center gap-2 px-1 pb-3 pt-4">
-        <Button
-          asChild
-          variant="ghost"
-          size="icon"
-          aria-label={t("workspace.backToNotebooks")}
-        >
-          <Link to="/app">
-            <ArrowLeft aria-hidden="true" />
+    <AppShell wide fill hideHeader>
+      {/* Same clean floating header as notebooks home / Connect:
+          logo left, settings + account right, no bar. The notebook
+          title is the middle control — its own full-width row under
+          the logo on phones, inline between logo and account on
+          wider screens. Desktop needs no Sources/Chat/Studio tabs:
+          the three panels sit side by side below. */}
+      <FloatingHeader user={user}>
+        <div className="order-3 flex min-w-0 basis-full items-center gap-1 sm:order-2 sm:ml-2 sm:flex-1 sm:basis-auto">
+          <span
+            aria-hidden="true"
+            className="mr-1 hidden h-6 w-px shrink-0 bg-border sm:block"
+          />
+          <Link
+            to="/app"
+            aria-label={t("workspace.backToNotebooks")}
+            title={t("workspace.backToNotebooks")}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowLeft aria-hidden="true" className="size-5" />
           </Link>
-        </Button>
-        <h1 className="min-w-0 flex-1 truncate text-lg font-bold tracking-tight sm:text-xl">
-          {notebook.data?.title ?? t("shell.loading")}
-        </h1>
-        {cameraEnabled ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="hidden shrink-0 rounded-full lg:inline-flex"
-            onClick={() => setCaptureOpen(true)}
+          <h1
+            title={notebook.data?.title}
+            className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight sm:text-lg"
           >
-            <Camera aria-hidden="true" />
-            {t("capture.open")}
-          </Button>
-        ) : null}
-        {voiceEnabled ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="hidden shrink-0 rounded-full lg:inline-flex"
-            onClick={() => setVoiceOpen(true)}
-          >
-            <Mic aria-hidden="true" />
-            {t("voice.open")}
-          </Button>
-        ) : null}
-      </div>
+            {notebook.data?.title ?? t("shell.loading")}
+          </h1>
+          {cameraEnabled ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="hidden shrink-0 rounded-full lg:inline-flex"
+              onClick={() => setCaptureOpen(true)}
+            >
+              <Camera aria-hidden="true" />
+              {t("capture.open")}
+            </Button>
+          ) : null}
+          {voiceEnabled ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="hidden shrink-0 rounded-full lg:inline-flex"
+              onClick={() => setVoiceOpen(true)}
+            >
+              <Mic aria-hidden="true" />
+              {t("voice.open")}
+            </Button>
+          ) : null}
+        </div>
+      </FloatingHeader>
 
       <div
         role="tablist"
-        aria-label={t("workspace.chat")}
-        className="glass mb-3 flex rounded-full p-1 lg:hidden"
+        aria-label={t("workspace.viewsLabel")}
+        className="mb-3 flex rounded-full bg-secondary/70 p-1 lg:hidden"
       >
         {(
           [
@@ -409,10 +423,10 @@ export function WorkspacePage() {
               aria-selected={active}
               onClick={() => selectTab(value)}
               className={cn(
-                "min-h-11 flex-1 rounded-full text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "min-h-11 flex-1 rounded-full text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 active
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground",
+                  ? "bg-background font-semibold text-foreground shadow-sm"
+                  : "font-medium text-muted-foreground hover:text-foreground",
               )}
             >
               {label}
@@ -719,7 +733,10 @@ export function WorkspacePage() {
               className="min-h-12 min-w-0 flex-1 whitespace-nowrap rounded-full px-2 text-sm min-[360px]:px-4"
               onClick={() => setAddSourceOpen(true)}
             >
-              <Plus aria-hidden="true" className="hidden shrink-0 min-[360px]:block" />
+              <Plus
+                aria-hidden="true"
+                className="hidden shrink-0 min-[360px]:block"
+              />
               {t("workspace.addSources")}
             </Button>
           </nav>
