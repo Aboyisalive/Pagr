@@ -5,7 +5,6 @@ import {
   Camera,
   Loader2,
   Mic,
-  NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -320,16 +319,6 @@ export function WorkspacePage() {
         });
     await queryClient.invalidateQueries({ queryKey: notesQueryKey(id) });
     setFocusNoteId(note.id);
-    setRightView("notes");
-    setTab("notes");
-  }
-
-  async function createNoteFromSources() {
-    preloadNotesPanel();
-    const note = await createNote(id);
-    await queryClient.invalidateQueries({ queryKey: notesQueryKey(id) });
-    setFocusNoteId(note.id);
-    setCollapsed((c) => ({ ...c, right: false }));
     setRightView("notes");
     setTab("notes");
   }
@@ -724,16 +713,6 @@ export function WorkspacePage() {
                 <Mic aria-hidden="true" className="size-5" />
               </button>
             ) : null}
-            <button
-              type="button"
-              aria-label={t("workspace.createNote")}
-              onMouseEnter={preloadNotesPanel}
-              onFocus={preloadNotesPanel}
-              onClick={() => void createNoteFromSources()}
-              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[360px]:size-12"
-            >
-              <NotebookPen aria-hidden="true" className="size-5" />
-            </button>
             <Button
               type="button"
               className="min-h-12 min-w-0 flex-1 whitespace-nowrap rounded-full px-2 text-sm min-[360px]:px-4"

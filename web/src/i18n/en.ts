@@ -1219,6 +1219,8 @@ export const en = {
       "Camera access was blocked. Allow it in your browser's site settings, or add pages from your gallery instead.",
     webcamUnsupported:
       "This browser cannot use a webcam here. Add pages from your gallery instead.",
+    webcamNoVideo:
+      "The webcam started but sent no picture. Check it is not in use by another app, or add pages from your gallery instead.",
     cancel: "Cancel",
     done: "Done",
     close: "Close capture",
