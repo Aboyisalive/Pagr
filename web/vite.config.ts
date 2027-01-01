@@ -76,6 +76,7 @@ export default defineConfig({
           // modal, its queue and the Whisper worker load only when
           // the mic is opened on a voice-enabled deployment.
           "**/VoiceCaptureModal-*.js",
+          "**/ChatDictation-*.js",
           "**/whisperWorker-*.js",
           "**/queue-*.js",
           "**/ort-wasm-*.mjs",

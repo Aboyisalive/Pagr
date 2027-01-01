@@ -532,6 +532,7 @@ export function WorkspacePage() {
                 enabledSourceIds={enabledSourceIds}
                 usable={usable}
                 language={notebook.data?.output_language}
+                voiceCapture={voiceEnabled}
                 onShowSource={openCitation}
                 onSaveToNote={saveToNote}
                 pendingSelection={pendingSelection}
@@ -735,6 +736,7 @@ export function WorkspacePage() {
         <Suspense fallback={null}>
           <VoiceCaptureModal
             notebookId={id}
+            language={notebook.data?.output_language}
             onClose={() => setVoiceOpen(false)}
           />
         </Suspense>

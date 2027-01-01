@@ -9,7 +9,8 @@
  * model download from Hugging Face, cached by the library after.
  *
  * Protocol (transcribe.ts is the only caller):
- *   in:  { type: "transcribe", samples: Float32Array }
+ *   in:  { type: "transcribe", samples: Float32Array,
+ *          modelId, language? }  (language omitted = auto-detect)
  *   out: { type: "progress", progress }   0..1 model download
  *        { type: "done", text }
  *        { type: "error", message }
@@ -20,13 +21,18 @@ import ortWasmAsyncify from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.was
 import ortWasmMjs from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
 import ortWasm from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 
-export const WHISPER_MODEL_ID = "onnx-community/whisper-tiny";
-/** Approximate first-download sizes, shown before the user taps. */
-export const WHISPER_SIZE_MB = { wasm: 39, webgpu: 73 } as const;
+import { WHISPER_MODELS } from "./whisper";
+
+/** Only the two models the UI offers may be requested. */
+const ALLOWED_MODEL_IDS = new Set(
+  Object.values(WHISPER_MODELS).map((model) => model.modelId),
+);
 
 export type WhisperWorkerRequest = {
   type: "transcribe";
   samples: Float32Array;
+  modelId?: string;
+  language?: string;
 };
 
 export type WhisperWorkerResponse =
@@ -43,7 +49,7 @@ function post(message: WhisperWorkerResponse) {
   self.postMessage(message);
 }
 
-async function loadTranscriber(): Promise<Transcriber> {
+async function loadTranscriber(modelId: string): Promise<Transcriber> {
   const transformers = await import("@huggingface/transformers");
   // Weights come from the Hugging Face hub on first use and are
   // cached by the library afterwards; never probe a local /models
@@ -79,7 +85,7 @@ async function loadTranscriber(): Promise<Transcriber> {
   }
   const created = await transformers.pipeline(
     "automatic-speech-recognition",
-    WHISPER_MODEL_ID,
+    modelId,
     {
       dtype: device === "webgpu" ? "fp16" : "q8",
       device,
@@ -100,15 +106,23 @@ async function loadTranscriber(): Promise<Transcriber> {
 
 self.onmessage = (event: MessageEvent<WhisperWorkerRequest>) => {
   if (event.data.type !== "transcribe") return;
-  const { samples } = event.data;
+  const { samples, language } = event.data;
+  const modelId =
+    event.data.modelId && ALLOWED_MODEL_IDS.has(event.data.modelId)
+      ? event.data.modelId
+      : WHISPER_MODELS.accurate.modelId;
   void (async () => {
     try {
-      const transcriber = await loadTranscriber();
+      const transcriber = await loadTranscriber(modelId);
       const output = await transcriber(samples, {
         // Whisper windows are 30 s; chunk longer captures with a
         // stride so words at the seams survive.
         chunk_length_s: 30,
         stride_length_s: 5,
+        task: "transcribe",
+        // A known notebook/UI language is hinted; unknown stays
+        // unset so the model auto-detects.
+        ...(language ? { language } : {}),
       });
       const result = Array.isArray(output) ? output[0] : output;
       post({

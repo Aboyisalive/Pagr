@@ -1090,15 +1090,34 @@ export const en = {
     intro:
       "Record up to 10 minutes. The transcript is yours to edit before anything is saved, and the audio stays attached.",
     privacyOnDevice:
-      "Transcription on this device: your voice never leaves it. The first time, a speech model downloads (about {{size}} MB) and is kept for next time.",
-    dictate: "Dictate live instead",
-    dictateOnDevice: "Live dictation in this browser runs on your device.",
-    dictateCloud:
-      "Live dictation here sends your voice to your browser maker (Google, Microsoft or Apple) to transcribe. PaGR never receives it for transcription.",
-    dictateCloudOptIn:
-      "I understand my voice goes to my browser maker for live dictation",
-    dictateUnsupported:
-      "Live dictation is not available in this browser. Recording still works.",
+      "Transcription runs on this device: your voice never leaves it, and no cloud service hears it. The first time, the speech model downloads once (about {{size}} MB on this device) and is kept for next time.",
+    modelChoice: "Transcription quality",
+    modelAccurate: "Accurate",
+    modelAccurateHint:
+      "Whisper base. Best transcripts. One-time download of about 80 MB, or about 146 MB in browsers with WebGPU.",
+    modelFast: "Fast",
+    modelFastHint:
+      "Whisper tiny. Quicker and lighter, with more mistakes. One-time download of about 39 MB, or about 73 MB in browsers with WebGPU.",
+    modelThisDevice: "About {{size}} MB on this device.",
+    noSpeech:
+      "No speech was heard in that recording, so nothing was transcribed. Try again closer to the microphone.",
+    chatDictate: "Dictate into the message box",
+    chatDictateTitle: "Dictate on this device",
+    chatDictatePrivacy:
+      "Your voice is transcribed on this device and never sent to a cloud service. The first time, the speech model downloads once (about {{size}} MB on this device) and is kept for next time. The text lands in the message box for you to edit — it is never sent automatically.",
+    chatDictateStart: "Start dictating",
+    chatDictateCancel: "Cancel",
+    chatDictateRecording: "Recording… {{time}}",
+    chatDictateStop: "Stop and transcribe",
+    chatDictateDiscard: "Discard recording",
+    chatDictateTranscribing: "Transcribing on this device… {{progress}}%",
+    chatDictateCancelTranscribe: "Cancel transcription",
+    chatDictateInserted:
+      "Dictation added to the message box. Edit it, then send when ready.",
+    chatDictateFailed:
+      "Dictation did not finish. Your message box is unchanged — try again.",
+    chatDictateNoSpeech:
+      "No speech was heard, so nothing was added to the message box.",
     start: "Start recording",
     pause: "Pause",
     resume: "Resume",

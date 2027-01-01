@@ -7,10 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/i18n";
 
 const mocks = vi.hoisted(() => ({
-  mode: "unsupported" as "unsupported" | "cloud" | "on-device",
   createVoiceNote: vi.fn(),
   createVoiceSource: vi.fn(),
-  startDictation: vi.fn(),
   transcribeOnDevice: vi.fn(),
 }));
 
@@ -21,15 +19,12 @@ vi.mock("@/lib/api/voice", () => ({
 }));
 
 vi.mock("./speech", () => ({
-  dictationMode: () => mocks.mode,
-  startDictation: mocks.startDictation,
   speakText: vi.fn(() => ({ status: "unavailable" })),
   stopSpeaking: vi.fn(),
 }));
 
 vi.mock("./transcribe", () => ({
   transcribeOnDevice: mocks.transcribeOnDevice,
-  whisperDownloadMb: () => 39,
 }));
 
 import { VoiceCaptureModal } from "./VoiceCaptureModal";
@@ -85,11 +80,12 @@ const getUserMedia = vi.fn(async () => ({
   getTracks: () => [{ stop: trackStop }],
 }));
 
-function renderModal(store = memoryStore()) {
+function renderModal(store = memoryStore(), language?: string) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <VoiceCaptureModal
         notebookId="nb-1"
+        language={language}
         onClose={vi.fn()}
         queueStore={store}
       />
@@ -100,10 +96,9 @@ function renderModal(store = memoryStore()) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.mode = "unsupported";
+  localStorage.clear();
   mocks.createVoiceNote.mockResolvedValue({ id: "note-1" });
   mocks.createVoiceSource.mockResolvedValue({ id: "source-1" });
-  mocks.startDictation.mockReturnValue({ abort: vi.fn(), stop: vi.fn() });
   vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
   Object.defineProperty(window, "isSecureContext", {
     value: true,
@@ -142,13 +137,13 @@ describe("voice capture modal", () => {
     await actor.click(screen.getByRole("button", { name: /resume/i }));
     await actor.click(screen.getByRole("button", { name: /^stop$/i }));
 
-    const transcript = await screen.findByLabelText(/transcript \(edit freely\)/i);
+    const transcript = await screen.findByLabelText(
+      /transcript \(edit freely\)/i,
+    );
     await actor.type(transcript, "Entropy increases.");
     await actor.click(screen.getByRole("button", { name: /^save$/i }));
 
-    await waitFor(() =>
-      expect(mocks.createVoiceNote).toHaveBeenCalledOnce(),
-    );
+    await waitFor(() => expect(mocks.createVoiceNote).toHaveBeenCalledOnce());
     const [notebookId, input] = mocks.createVoiceNote.mock.calls[0];
     expect(notebookId).toBe("nb-1");
     expect(input.transcript).toBe("Entropy increases.");
@@ -170,23 +165,26 @@ describe("voice capture modal", () => {
     ).toBeInTheDocument();
   });
 
-  it("blocks cloud dictation until the opt-in is ticked", async () => {
-    mocks.mode = "cloud";
+  it("defaults to Accurate, persists Fast, and never offers cloud dictation", async () => {
     const actor = userEvent.setup();
     renderModal();
-    await actor.click(screen.getByLabelText(/dictate live/i));
-    expect(screen.getByText(/browser maker \(Google/i)).toBeInTheDocument();
-    const start = screen.getByRole("button", { name: /start recording/i });
-    expect(start).toBeDisabled();
-    await actor.click(
-      screen.getByLabelText(/my voice goes to my browser maker/i),
-    );
-    expect(start).toBeEnabled();
-    await actor.click(start);
-    await waitFor(() => expect(mocks.startDictation).toHaveBeenCalledOnce());
-    expect(mocks.startDictation.mock.calls[0][0]).toMatchObject({
-      mode: "cloud",
-      cloudOptIn: true,
+    // Sizes for both paths are stated before the mic opens.
+    expect(screen.getByText(/80 MB.*146 MB/)).toBeInTheDocument();
+    expect(screen.getByText(/39 MB.*73 MB/)).toBeInTheDocument();
+    expect(screen.getByText(/no cloud service hears it/i)).toBeInTheDocument();
+    expect(screen.queryByText(/browser maker/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/accurate/i)).toBeChecked();
+    await actor.click(screen.getByLabelText(/fast/i));
+    expect(localStorage.getItem("pagr.voice.whisperModel")).toBe("fast");
+    await actor.click(screen.getByRole("button", { name: /start recording/i }));
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledOnce());
+    expect(getUserMedia).toHaveBeenCalledWith({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
     });
   });
 
@@ -201,7 +199,9 @@ describe("voice capture modal", () => {
       "queued words",
     );
     await actor.click(screen.getByRole("button", { name: /^save$/i }));
-    expect(await screen.findByText(/saved on this device/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/saved on this device/i),
+    ).toBeInTheDocument();
     expect(store.items).toHaveLength(1);
     expect(store.items[0].transcript).toBe("queued words");
   });
@@ -214,10 +214,12 @@ describe("voice capture modal", () => {
       },
     );
     const actor = userEvent.setup();
-    renderModal();
+    renderModal(memoryStore(), "fr");
     await actor.click(screen.getByRole("button", { name: /start recording/i }));
     await actor.click(await screen.findByRole("button", { name: /^stop$/i }));
-    const transcript = await screen.findByLabelText(/transcript \(edit freely\)/i);
+    const transcript = await screen.findByLabelText(
+      /transcript \(edit freely\)/i,
+    );
     await actor.type(transcript, "my words");
     await act(async () => {
       await actor.click(
@@ -226,6 +228,30 @@ describe("voice capture modal", () => {
     });
     await waitFor(() =>
       expect(transcript).toHaveValue("my words\n\nmachine words"),
+    );
+    expect(mocks.transcribeOnDevice.mock.calls[0][2]).toEqual({
+      model: "accurate",
+      language: "fr",
+    });
+  });
+
+  it("shows no-speech instead of a hallucinated transcript", async () => {
+    mocks.transcribeOnDevice.mockImplementation(
+      (_blob: Blob, onProgress: (n: number) => void) => {
+        onProgress(1);
+        return { promise: Promise.resolve(""), cancel: vi.fn() };
+      },
+    );
+    const actor = userEvent.setup();
+    renderModal();
+    await actor.click(screen.getByRole("button", { name: /start recording/i }));
+    await actor.click(await screen.findByRole("button", { name: /^stop$/i }));
+    await actor.click(
+      screen.getByRole("button", { name: /transcribe on this device/i }),
+    );
+    expect(await screen.findByText(/no speech was heard/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/transcript \(edit freely\)/i)).toHaveValue(
+      "",
     );
   });
 });
