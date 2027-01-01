@@ -946,6 +946,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dictation/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe dictation audio with the user's own connected provider
+         * @description Multipart form: file (recorded audio, max 15 MiB, webm/ogg/mp4/m4a/mpeg/wav with matching magic bytes), duration_ms (1..600000, 10 minutes max), optional language (primary subtag, e.g. "en"), optional connection_id (UUID of a dictation-capable connection; omit to auto-pick the most recently used active capable connection). The audio is forwarded to the user's OWN connected provider (decrypted server-side from their encrypted credential) and is never stored by Pagr; Pagr pays nothing. Caps are 15 MiB / 10 min. Gated by PAGR_FEATURE_VOICE_ENABLED (403 while off). Answers 422 when the user has no dictation-capable connection.
+         */
+        post: operations["transcribeDictation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notes/{id}/audio": {
         parameters: {
             query?: never;
@@ -1366,7 +1386,7 @@ export interface components {
              * @description API-key provider preset chosen in the dropdown. The server pins kind, adapter and base URL for named presets and rejects a disagreeing adapter/base_url; custom keeps the client-supplied adapter and SSRF-validated base_url.
              * @enum {string}
              */
-            provider?: "nvidia" | "google" | "meta" | "openai" | "openrouter" | "anthropic" | "deepseek" | "custom";
+            provider?: "nvidia" | "google" | "meta" | "openai" | "openrouter" | "anthropic" | "deepseek" | "groq" | "custom";
             /** @enum {string} */
             adapter?: "openai_chat" | "openai_responses" | "anthropic";
             /**
@@ -1690,6 +1710,11 @@ export interface components {
             camera_capture: boolean;
             /** @description Stage 2 study generation (PAGR_FEATURE_STUDY_ENABLED). False hides flashcards/quiz generation and the study item, attempt and review endpoints answer 403. */
             study_generation: boolean;
+        };
+        DictationTranscribeResponse: {
+            text: string;
+            provider_label: string;
+            model: string;
         };
         CaptureOCRWord: {
             text: string;
@@ -3953,6 +3978,49 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    transcribeDictation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF guard header required on all mutating requests; any non-empty value (e.g. "1"). */
+                "X-Pagr-CSRF": components["parameters"]["CSRFHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** Format: int32 */
+                    duration_ms: number;
+                    language?: string;
+                    /** Format: uuid */
+                    connection_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Transcribed text. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictationTranscribeResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

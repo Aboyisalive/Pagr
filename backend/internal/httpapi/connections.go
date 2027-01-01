@@ -42,6 +42,9 @@ type connectionService interface {
 	// Resolve decrypts one of the user's connections into a ready
 	// provider (Phase 5B cited chat runs on the caller's connection).
 	Resolve(ctx context.Context, userID, id pgtype.UUID) (providers.Provider, providers.ConnectionView, error)
+	// TranscribeAudio transcribes dictation audio with the user's own
+	// connected provider (cloud dictation; audio never stored).
+	TranscribeAudio(ctx context.Context, userID, connectionID pgtype.UUID, in providers.TranscribeInput) (providers.TranscribeResult, error)
 
 	// Phase 3B OAuth flows (AI integration plan 5.2/5.3).
 	StartOpenRouterOAuth(ctx context.Context, userID, sessionID pgtype.UUID) (string, error)

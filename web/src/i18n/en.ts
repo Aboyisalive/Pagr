@@ -945,6 +945,8 @@ export const en = {
       "Create a key at platform.claude.com, then paste it here. Usage is billed to your Anthropic account.",
     providerHintDeepseek:
       "Create a key at platform.deepseek.com, then paste it here. Usage is billed to your DeepSeek account.",
+    providerHintGroq:
+      "Create a key at console.groq.com, then paste it here. Groq has a free tier for chat and dictation (Whisper) with rate limits; usage beyond the free tier is billed to your Groq account.",
     providerHintCustom:
       "Any OpenAI-compatible provider, or Anthropic. Stored encrypted on the server.",
     keyLabelFor: "{{provider}} API key",
@@ -1092,7 +1094,7 @@ export const en = {
     intro:
       "Record up to 10 minutes. The transcript is yours to edit before anything is saved, and the audio stays attached.",
     privacyOnDevice:
-      "Transcription runs on this device: your voice never leaves it, and no cloud service hears it. The first time, the speech model downloads once (about {{size}} MB on this device) and is kept for next time.",
+      "With on-device transcription your voice never leaves this device and no cloud service hears it. The first time, the speech model downloads once (about {{size}} MB on this device) and is kept for next time. Cloud and browser dictation are also available — choose below.",
     modelChoice: "Transcription quality",
     modelAccurate: "Accurate",
     modelAccurateHint:
@@ -1104,15 +1106,15 @@ export const en = {
     noSpeech:
       "No speech was heard in that recording, so nothing was transcribed. Try again closer to the microphone.",
     chatDictate: "Dictate into the message box",
-    chatDictateTitle: "Dictate on this device",
+    chatDictateTitle: "Dictation",
     chatDictatePrivacy:
-      "Your voice is transcribed on this device and never sent to a cloud service. The first time, the speech model downloads once (about {{size}} MB on this device) and is kept for next time. The text lands in the message box for you to edit — it is never sent automatically.",
+      "Choose how your voice is transcribed. Whatever you choose, the text lands in the message box for you to edit — it is never sent automatically.",
     chatDictateStart: "Start dictating",
     chatDictateCancel: "Cancel",
     chatDictateRecording: "Recording… {{time}}",
     chatDictateStop: "Stop and transcribe",
     chatDictateDiscard: "Discard recording",
-    chatDictateTranscribing: "Transcribing on this device… {{progress}}%",
+    chatDictateTranscribing: "Transcribing… {{progress}}%",
     chatDictateCancelTranscribe: "Cancel transcription",
     chatDictateInserted:
       "Dictation added to the message box. Edit it, then send when ready.",
@@ -1120,6 +1122,37 @@ export const en = {
       "Dictation did not finish. Your message box is unchanged — try again.",
     chatDictateNoSpeech:
       "No speech was heard, so nothing was added to the message box.",
+    dictationModeLabel: "How should dictation work?",
+    dictationModeCloud: "Cloud via your connected provider",
+    dictationModeCloudBody:
+      "Your recording is sent through Pagr to your own connected provider and is never stored by Pagr. Pagr pays nothing.",
+    dictationCloudAvailable: "{{label}} · {{model}}",
+    dictationCostOpenRouter:
+      "About $0.03 per hour of audio, billed to your OpenRouter account.",
+    dictationCostOpenAI: "$0.0045 per minute, billed to your OpenAI account.",
+    dictationCostGroq:
+      "Free tier first, then about $0.11 per hour, billed to your Groq account.",
+    dictationCostCustom:
+      "Your endpoint's pricing, billed to your endpoint account.",
+    dictationModeCloudUnavailable:
+      "Connect OpenRouter, OpenAI or Groq (or a custom transcription endpoint) to use cloud dictation.",
+    dictationModeBrowser: "Browser speech",
+    dictationModeBrowserBody:
+      "Free. Your browser recognises speech, usually in your browser maker's cloud — your voice goes to them, not to Pagr.",
+    dictationModeBrowserUnavailable:
+      "Not supported in this browser (for example, Firefox on Android).",
+    dictationModeDevice: "On this device (Whisper)",
+    dictationModeDeviceBody:
+      "Private and offline. Needs a one-time download of about {{size}} MB on this device, only if you choose it — never automatically.",
+    dictationSettingsTitle: "Dictation settings",
+    dictationSettingsButton: "Dictation settings",
+    dictationConnectionGone:
+      "Your saved cloud provider is no longer connected. Choose how to dictate instead.",
+    dictationTranscribingCloud: "Transcribing with {{label}}…",
+    dictationCloudFailed:
+      "Cloud transcription did not finish. Your message box is unchanged — try again, or open dictation settings.",
+    dictationNoSpeechBrowser:
+      "No speech was heard. Try again closer to the microphone.",
     start: "Start recording",
     pause: "Pause",
     resume: "Resume",
@@ -1142,10 +1175,11 @@ export const en = {
     transcriptPlaceholder:
       "Your words will appear here. You can also type them yourself.",
     interimLabel: "Listening…",
-    transcribe: "Transcribe on this device",
-    transcribing: "Transcribing on this device… {{progress}}%",
+    transcribe: "Transcribe",
+    transcribeOnDevice: "Transcribe on this device",
+    transcribing: "Transcribing… {{progress}}%",
     transcribeFailed:
-      "On-device transcription did not finish. Your recording is safe — type the transcript or try again.",
+      "Transcription did not finish. Your recording is safe — type the transcript or try again.",
     transcribeAppend:
       "Transcription finished. It was added below your existing text so nothing you typed was overwritten.",
     cancelTranscribe: "Cancel transcription",

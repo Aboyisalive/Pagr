@@ -42,7 +42,7 @@ const PRIVACY: [string, string][] = [
   ],
   [
     "What leaves this server",
-    "When you chat or generate with a connected provider, the relevant source passages and your question are sent to that provider (for example OpenRouter, Meta, or an endpoint you configured) under that provider's terms and privacy policy. Chat may also cross-check your question against web search (DuckDuckGo by default), which sends the question text to that search service. On-device generation runs in your browser; source text for it is fetched from this server but no provider receives it. URL and YouTube sources are fetched by the server to extract their text.",
+    "When you chat or generate with a connected provider, the relevant source passages and your question are sent to that provider (for example OpenRouter, Meta, or an endpoint you configured) under that provider's terms and privacy policy. Chat may also cross-check your question against web search (DuckDuckGo by default), which sends the question text to that search service. If you choose cloud dictation, your recording is forwarded to your connected provider to transcribe it and is not stored by Pagr; browser dictation sends your voice to your browser maker's speech service instead. On-device generation and on-device dictation run in your browser; source text for them is fetched from this server but no provider receives it (on-device dictation's voice never leaves your device). URL and YouTube sources are fetched by the server to extract their text.",
   ],
   [
     "Cookies",

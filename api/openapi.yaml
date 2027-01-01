@@ -1820,6 +1820,52 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /api/v1/dictation/transcribe:
+    post:
+      operationId: transcribeDictation
+      summary: Transcribe dictation audio with the user's own connected provider
+      description: >-
+        Multipart form: file (recorded audio, max 15 MiB,
+        webm/ogg/mp4/m4a/mpeg/wav with matching magic bytes),
+        duration_ms (1..600000, 10 minutes max), optional language
+        (primary subtag, e.g. "en"), optional connection_id (UUID of
+        a dictation-capable connection; omit to auto-pick the most
+        recently used active capable connection). The audio is
+        forwarded to the user's OWN connected provider (decrypted
+        server-side from their encrypted credential) and is never
+        stored by Pagr; Pagr pays nothing. Caps are 15 MiB / 10 min.
+        Gated by PAGR_FEATURE_VOICE_ENABLED (403 while off). Answers
+        422 when the user has no dictation-capable connection.
+      tags: [notes]
+      parameters:
+        - $ref: "#/components/parameters/CSRFHeader"
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, duration_ms]
+              properties:
+                file: {type: string, format: binary}
+                duration_ms: {type: integer, format: int32}
+                language: {type: string}
+                connection_id: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Transcribed text.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DictationTranscribeResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/BadGateway"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /api/v1/notes/{id}/audio:
     parameters:
       - name: id
@@ -2768,6 +2814,7 @@ components:
             - openrouter
             - anthropic
             - deepseek
+            - groq
             - custom
           description: >-
             API-key provider preset chosen in the dropdown. The server
@@ -3491,6 +3538,14 @@ components:
             Stage 2 study generation (PAGR_FEATURE_STUDY_ENABLED).
             False hides flashcards/quiz generation and the study
             item, attempt and review endpoints answer 403.
+    DictationTranscribeResponse:
+      type: object
+      additionalProperties: false
+      required: [text, provider_label, model]
+      properties:
+        text: {type: string}
+        provider_label: {type: string}
+        model: {type: string}
     CaptureOCRWord:
       type: object
       additionalProperties: false

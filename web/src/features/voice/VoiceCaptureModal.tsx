@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Loader2,
   Mic,
@@ -10,13 +10,21 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { connectionsQueryKey, listConnections } from "@/lib/api/connections";
 import { notesQueryKey } from "@/lib/api/notes";
 import { sourcesQueryKey } from "@/lib/api/sources";
 import {
@@ -27,17 +35,25 @@ import {
 import { useModalDialog } from "@/lib/useModalDialog";
 import { cn } from "@/lib/utils";
 
+import {
+  browserSpeechSupported,
+  loadDictationMode,
+  pickCloudConnection,
+  saveDictationChoice,
+  startBrowserDictation,
+  transcribeViaCloud,
+  type DictationMode,
+} from "./dictation";
+import { DictationModeChoice } from "./DictationModeChoice";
 import { speakText, stopSpeaking } from "./speech";
 import {
   MIC_CONSTRAINTS,
   loadWhisperModelChoice,
   pickRecorderMimeType,
   saveWhisperModelChoice,
-  whisperDownloadMb,
   whisperLanguageHint,
   type WhisperModelChoice as ModelChoice,
 } from "./whisper";
-import { WhisperModelChoice } from "./WhisperModelChoice";
 import {
   enqueueCapture,
   flushQueue,
@@ -59,10 +75,14 @@ function formatElapsed(totalSeconds: number): string {
 type Phase = "idle" | "recording" | "paused" | "review" | "saving" | "saved";
 
 /**
- * Voice capture (Phase 1C, docs/VOICE.md): record/pause, on-device
- * Whisper transcription (Accurate base by default, Fast tiny as a
- * persisted choice; no cloud audio), editable transcript, save as
- * note or source, offline queue.
+ * Voice capture (Phase 1C + cloud dictation slice B,
+ * docs/VOICE.md): record/pause and transcribe in the chosen
+ * dictation mode — cloud via the user's own connected provider,
+ * browser speech alongside the recording, or on-device Whisper
+ * (Accurate base by default, Fast tiny as a persisted choice;
+ * only ever downloaded after device mode is explicitly chosen
+ * and Transcribe pressed). Editable transcript, save as note or
+ * source, offline queue.
  * Rendered only when the server flag is on; lazy-loaded by the
  * workspace so flag-off users download none of it.
  */
@@ -100,6 +120,23 @@ export function VoiceCaptureModal({
   const [transcribing, setTranscribing] = useState<number | undefined>();
   const [listening, setListening] = useState(false);
   const [queued, setQueued] = useState<QueuedCapture[]>([]);
+  const [mode, setMode] = useState<DictationMode>(
+    () => loadDictationMode() ?? "device",
+  );
+  const [browserInterim, setBrowserInterim] = useState("");
+
+  const connectionsQuery = useQuery({
+    queryKey: connectionsQueryKey,
+    queryFn: () => listConnections(),
+  });
+  const pickedCloud = useMemo(
+    () => pickCloudConnection(connectionsQuery.data),
+    [connectionsQuery.data],
+  );
+  const browserSupported = browserSpeechSupported();
+  const modeEditedRef = useRef(false);
+  const modeRef = useRef<DictationMode>(mode);
+  modeRef.current = mode;
 
   const recorderRef = useRef<MediaRecorder | undefined>(undefined);
   const streamRef = useRef<MediaStream | undefined>(undefined);
@@ -113,6 +150,10 @@ export function VoiceCaptureModal({
   );
   const audioUrlRef = useRef<string | undefined>(undefined);
   const [audioUrl, setAudioUrl] = useState<string | undefined>();
+  const cloudAbortRef = useRef<AbortController | undefined>(undefined);
+  const browserStopRef = useRef<(() => void) | undefined>(undefined);
+  const browserFinalRef = useRef("");
+  const browserInterimRef = useRef("");
 
   const refreshQueue = useCallback(async () => {
     try {
@@ -137,9 +178,65 @@ export function VoiceCaptureModal({
     saveWhisperModelChoice(choice);
   }
 
+  function chooseMode(next: DictationMode) {
+    modeEditedRef.current = true;
+    setMode(next);
+    // Same persisted choice as chat dictation (mode + v2 consent).
+    saveDictationChoice(next);
+  }
+
+  // Until the user picks, follow the best available default once
+  // connections load: cloud, then browser, then device.
+  useEffect(() => {
+    if (!modeEditedRef.current && !loadDictationMode()) {
+      setMode(pickedCloud ? "cloud" : browserSupported ? "browser" : "device");
+    }
+  }, [pickedCloud, browserSupported]);
+
+  function startBrowserAlongside() {
+    browserStopRef.current = startBrowserDictation({
+      language: whisperLanguageHint(language, i18n.language) ?? i18n.language,
+      onInterim: (text) => {
+        browserInterimRef.current = text;
+        const prior = browserFinalRef.current.trim();
+        setBrowserInterim(prior ? `${prior} ${text}`.trim() : text);
+      },
+      onFinal: (text) => {
+        browserStopRef.current = undefined;
+        const prior = browserFinalRef.current.trim();
+        browserFinalRef.current = [prior, text.trim()]
+          .filter(Boolean)
+          .join(" ");
+        browserInterimRef.current = "";
+        setBrowserInterim(browserFinalRef.current);
+      },
+      onError: () => {
+        browserStopRef.current = undefined;
+        // The recording itself is unaffected; Transcribe will
+        // report that browser speech produced nothing.
+      },
+    });
+  }
+
+  function stopBrowserAlongside() {
+    try {
+      browserStopRef.current?.();
+    } catch {
+      // Recognition was already gone.
+    }
+    browserStopRef.current = undefined;
+  }
+
+  function cancelTranscription() {
+    transcriptionRef.current?.cancel();
+    cloudAbortRef.current?.abort();
+  }
+
   // Release the microphone and any worker/voice on unmount, always.
   useEffect(
     () => () => {
+      stopBrowserAlongside();
+      cloudAbortRef.current?.abort();
       stopTracks();
       transcriptionRef.current?.cancel();
       stopSpeaking();
@@ -192,6 +289,10 @@ export function VoiceCaptureModal({
       return;
     }
     streamRef.current = stream;
+    const recordingMode = modeRef.current;
+    browserFinalRef.current = "";
+    browserInterimRef.current = "";
+    setBrowserInterim("");
     const picked = pickRecorderMimeType();
     const recorder = new MediaRecorder(
       stream,
@@ -214,6 +315,7 @@ export function VoiceCaptureModal({
       }
     };
     recorder.onstop = () => {
+      if (recordingMode === "browser") stopBrowserAlongside();
       const totalSeconds =
         accumulatedRef.current +
         (startedAtRef.current ? (Date.now() - startedAtRef.current) / 1000 : 0);
@@ -236,6 +338,7 @@ export function VoiceCaptureModal({
     startedAtRef.current = Date.now();
     recorder.start(1000);
     setPhase("recording");
+    if (recordingMode === "browser") startBrowserAlongside();
   }
 
   function pauseRecording() {
@@ -244,6 +347,7 @@ export function VoiceCaptureModal({
     accumulatedRef.current += (Date.now() - startedAtRef.current) / 1000;
     startedAtRef.current = 0;
     recorder.pause();
+    if (modeRef.current === "browser") stopBrowserAlongside();
     setPhase("paused");
   }
 
@@ -253,6 +357,7 @@ export function VoiceCaptureModal({
     startedAtRef.current = Date.now();
     recorder.resume();
     setPhase("recording");
+    if (modeRef.current === "browser") startBrowserAlongside();
   }
 
   function stopRecording() {
@@ -265,6 +370,11 @@ export function VoiceCaptureModal({
 
   function discard() {
     transcriptionRef.current?.cancel();
+    cloudAbortRef.current?.abort();
+    stopBrowserAlongside();
+    browserFinalRef.current = "";
+    browserInterimRef.current = "";
+    setBrowserInterim("");
     setTranscribing(undefined);
     stopSpeaking();
     setListening(false);
@@ -278,11 +388,77 @@ export function VoiceCaptureModal({
     setPhase("idle");
   }
 
+  function applyTranscription(text: string) {
+    if (!text.trim()) {
+      // Silence produces nothing in every mode, so there is no
+      // hallucinated transcript to clean up.
+      setNotice(t("voice.noSpeech"));
+      return;
+    }
+    if (!transcript.trim()) {
+      setTranscript(text);
+    } else {
+      setTranscript(`${transcript.trim()}\n\n${text}`);
+      setNotice(t("voice.transcribeAppend"));
+    }
+  }
+
   async function transcribe() {
     if (!audio) return;
     setError(undefined);
     setNotice(undefined);
+
+    if (mode === "browser") {
+      // Recognition ran alongside the recording; its final text
+      // (or the latest interim, if it never settled) fills the
+      // transcript now.
+      const text =
+        browserFinalRef.current.trim() || browserInterimRef.current.trim();
+      applyTranscription(text);
+      return;
+    }
+
     setTranscribing(0);
+
+    if (mode === "cloud") {
+      const controller = new AbortController();
+      cloudAbortRef.current = controller;
+      try {
+        const result = await transcribeViaCloud(audio, {
+          durationMs,
+          language: whisperLanguageHint(language, i18n.language),
+          signal: controller.signal,
+          connectionId: pickedCloud?.connection.id,
+        });
+        applyTranscription(result.text);
+      } catch (cloudError) {
+        if (
+          controller.signal.aborted ||
+          (cloudError instanceof Error && cloudError.name === "AbortError")
+        ) {
+          // Cancelled by the user: stay quiet, recording is safe.
+        } else if (cloudError instanceof TypeError) {
+          setError(t("voice.transcribeFailed"));
+        } else {
+          // The server's problem detail, shown honestly.
+          setError(
+            cloudError instanceof Error && cloudError.message
+              ? cloudError.message
+              : t("voice.transcribeFailed"),
+          );
+        }
+      } finally {
+        if (cloudAbortRef.current === controller) {
+          cloudAbortRef.current = undefined;
+        }
+        setTranscribing(undefined);
+      }
+      return;
+    }
+
+    // Device mode: this is the only path that downloads Whisper,
+    // and it runs only because the user chose device mode and
+    // pressed Transcribe.
     const job = transcribeOnDevice(
       audio,
       (progress) => setTranscribing(Math.round(progress * 100)),
@@ -293,18 +469,7 @@ export function VoiceCaptureModal({
     );
     transcriptionRef.current = job;
     try {
-      const text = await job.promise;
-      if (!text.trim()) {
-        // Silence is never sent to the model, so there is no
-        // hallucinated transcript to clean up.
-        setNotice(t("voice.noSpeech"));
-      } else if (text) {
-        setTranscript((prev) => {
-          if (!prev.trim()) return text;
-          setNotice(t("voice.transcribeAppend"));
-          return `${prev.trim()}\n\n${text}`;
-        });
-      }
+      applyTranscription(await job.promise);
     } catch {
       setError(t("voice.transcribeFailed"));
     } finally {
@@ -462,14 +627,13 @@ export function VoiceCaptureModal({
 
         {phase === "idle" ? (
           <div className="mt-4 space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {t("voice.privacyOnDevice", {
-                size: whisperDownloadMb(model),
-              })}
-            </p>
-            <WhisperModelChoice
-              value={model}
-              onChange={chooseModel}
+            <DictationModeChoice
+              value={mode}
+              onChange={chooseMode}
+              cloudTarget={pickedCloud?.target}
+              browserSupported={browserSupported}
+              whisperModel={model}
+              onWhisperModelChange={chooseModel}
               idPrefix={`${ids}-idle`}
             />
             <Button
@@ -500,7 +664,11 @@ export function VoiceCaptureModal({
               {" · "}
               {t("voice.elapsed", { time: formatElapsed(elapsed) })}
             </p>
-            {transcript ? (
+            {browserInterim ? (
+              <p className="max-h-32 overflow-y-auto text-sm">
+                {browserInterim}
+              </p>
+            ) : transcript ? (
               <p className="max-h-32 overflow-y-auto text-sm">{transcript}</p>
             ) : null}
             <div className="flex flex-wrap gap-2">
@@ -556,15 +724,23 @@ export function VoiceCaptureModal({
                 className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
-            <WhisperModelChoice
-              value={model}
-              onChange={chooseModel}
+            <DictationModeChoice
+              value={mode}
+              onChange={chooseMode}
+              cloudTarget={pickedCloud?.target}
+              browserSupported={browserSupported}
+              whisperModel={model}
+              onWhisperModelChange={chooseModel}
               idPrefix={`${ids}-review`}
               disabled={phase !== "review" || transcribing !== undefined}
             />
             <span aria-live="polite" className="sr-only">
               {transcribing !== undefined
-                ? t("voice.transcribing", { progress: transcribing })
+                ? mode === "cloud"
+                  ? t("voice.dictationTranscribingCloud", {
+                      label: pickedCloud?.target.label ?? "your provider",
+                    })
+                  : t("voice.transcribing", { progress: transcribing })
                 : ""}
             </span>
             <div className="flex flex-wrap gap-2">
@@ -580,14 +756,20 @@ export function VoiceCaptureModal({
                   <Mic aria-hidden="true" />
                 )}
                 {transcribing !== undefined
-                  ? t("voice.transcribing", { progress: transcribing })
-                  : t("voice.transcribe")}
+                  ? mode === "cloud"
+                    ? t("voice.dictationTranscribingCloud", {
+                        label: pickedCloud?.target.label ?? "your provider",
+                      })
+                    : t("voice.transcribing", { progress: transcribing })
+                  : mode === "device"
+                    ? t("voice.transcribeOnDevice")
+                    : t("voice.transcribe")}
               </Button>
               {transcribing !== undefined ? (
                 <Button
                   type="button"
                   variant="ghost"
-                  onClick={() => transcriptionRef.current?.cancel()}
+                  onClick={cancelTranscription}
                 >
                   {t("voice.cancelTranscribe")}
                 </Button>

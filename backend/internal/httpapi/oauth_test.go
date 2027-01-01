@@ -58,6 +58,12 @@ type stubConnService struct {
 	completeGPTView providers.ConnectionView
 	completeGPTErr  error
 	completeGPTIn   providers.ChatGPTCallbackInput
+
+	transcribeResult providers.TranscribeResult
+	transcribeErr    error
+	transcribeIn     providers.TranscribeInput
+	transcribeUser   pgtype.UUID
+	transcribeConnID pgtype.UUID
 }
 
 func (s *stubConnService) List(context.Context, pgtype.UUID) ([]providers.ConnectionView, error) {
@@ -87,6 +93,16 @@ func (s *stubConnService) UsageToday(context.Context, pgtype.UUID) (db.CountProv
 }
 func (s *stubConnService) Resolve(context.Context, pgtype.UUID, pgtype.UUID) (providers.Provider, providers.ConnectionView, error) {
 	return nil, providers.ConnectionView{}, errors.New("stub: Resolve not expected")
+}
+func (s *stubConnService) TranscribeAudio(_ context.Context, userID, connectionID pgtype.UUID, in providers.TranscribeInput) (providers.TranscribeResult, error) {
+	s.transcribeUser, s.transcribeConnID, s.transcribeIn = userID, connectionID, in
+	if s.transcribeErr != nil {
+		return providers.TranscribeResult{}, s.transcribeErr
+	}
+	if s.transcribeResult.Text != "" || s.transcribeResult.ProviderLabel != "" || s.transcribeResult.Model != "" {
+		return s.transcribeResult, nil
+	}
+	return providers.TranscribeResult{Text: "transcribed words", ProviderLabel: "Groq", Model: "whisper-large-v3"}, nil
 }
 
 func (s *stubConnService) StartOpenRouterOAuth(_ context.Context, userID, sessionID pgtype.UUID) (string, error) {
