@@ -184,6 +184,10 @@ const (
 	// GoogleBaseURL is Gemini's OpenAI-compatible endpoint; the
 	// adapter appends /models and /chat/completions to it.
 	GoogleBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
+	// GroqBaseURL is Groq's OpenAI-compatible endpoint. Groq also
+	// serves Whisper transcription models, so a Groq key is a
+	// dictation-capable connection.
+	GroqBaseURL = "https://api.groq.com/openai/v1"
 )
 
 // ProviderPreset is one entry in the API-key provider dropdown. The
@@ -213,6 +217,7 @@ var providerPresets = []ProviderPreset{
 	// the OpenAI-compatible surface.
 	{ID: "anthropic", Label: "Anthropic", Kind: ConnectionAPIKey, Adapter: KindAnthropic, BaseURL: AnthropicBaseURL},
 	{ID: "deepseek", Label: "DeepSeek", Kind: ConnectionAPIKey, Adapter: KindOpenAIChat, BaseURL: DeepSeekBaseURL},
+	{ID: "groq", Label: "Groq", Kind: ConnectionAPIKey, Adapter: KindOpenAIChat, BaseURL: GroqBaseURL},
 	{ID: "custom", Label: "Custom", Kind: ConnectionAPIKey, Adapter: KindOpenAIChat},
 }
 

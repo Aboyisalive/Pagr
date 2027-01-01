@@ -21,11 +21,14 @@ import (
 	"github.com/Aboyisalive/Pagr/backend/internal/db"
 )
 
-// Phase 1C voice capture (docs/VOICE.md). Transcription happens on
-// the user's device (or, by explicit opt-in, their browser maker);
-// the server only stores the reviewed transcript plus the original
-// audio, capped and sniffed. Everything here is gated by
-// PAGR_FEATURE_VOICE_ENABLED except playback of existing audio.
+// Phase 1C voice capture (docs/VOICE.md). Stored voice notes keep
+// the reviewed transcript plus the original audio, capped and
+// sniffed. Transcription itself now also has a cloud path
+// (dictation.go, slice B): the user's chosen mode may forward
+// audio to their own provider (never stored) or to their browser
+// maker; on-device transcription never sends audio anywhere.
+// Everything here is gated by PAGR_FEATURE_VOICE_ENABLED except
+// playback of existing audio.
 
 const (
 	maxVoiceAudioBytes   = 15 << 20 // 15 MiB

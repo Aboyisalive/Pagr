@@ -435,6 +435,7 @@ const providerHintKeys: Record<ProviderPresetId, string> = {
   openrouter: "connect2.providerHintOpenrouter",
   anthropic: "connect2.providerHintAnthropic",
   deepseek: "connect2.providerHintDeepseek",
+  groq: "connect2.providerHintGroq",
   custom: "connect2.providerHintCustom",
 };
 

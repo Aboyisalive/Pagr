@@ -259,7 +259,8 @@ const MAX_GAIN = 24;
  * Trim leading/trailing silence and peak-normalise 16 kHz mono
  * samples for Whisper. Returns an empty array when there is no
  * speech to transcribe; callers must treat that as "no speech
- * heard" and not run the model.
+ * heard" and not run the model. (This module is the on-device
+ * path only; the cloud and browser modes live in dictation.ts.)
  */
 export function prepareSamplesForWhisper(
   samples: Float32Array,

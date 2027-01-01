@@ -50,6 +50,7 @@ type RateLimitConfig struct {
 	RetrieveLimit   int           // POST /notebooks/{id}/retrieve
 	IngestLimit     int           // POST /notebooks/{id}/sources (Phase 12)
 	CaptureLimit    int           // POST /notebooks/{id}/captures[/ocr] (Phase 1B)
+	DictationLimit  int           // POST /dictation/transcribe (cloud dictation)
 	Window          time.Duration // shared fixed window
 }
 
@@ -68,6 +69,9 @@ func (c RateLimitConfig) withDefaults() RateLimitConfig {
 	}
 	if c.CaptureLimit == 0 {
 		c.CaptureLimit = 30
+	}
+	if c.DictationLimit == 0 {
+		c.DictationLimit = 20
 	}
 	if c.Window <= 0 {
 		c.Window = time.Minute
@@ -132,9 +136,10 @@ var (
 		regexp.MustCompile(`^/api/v1/sources/[^/]+/summarize$`),
 		regexp.MustCompile(`^/api/v1/sources/[^/]+/summary/client$`),
 	}
-	ingestPath   = regexp.MustCompile(`^/api/v1/notebooks/[^/]+/(sources|voice-notes)$`)
-	capturePath  = regexp.MustCompile(`^/api/v1/notebooks/[^/]+/captures(/ocr)?$`)
-	retrievePath = regexp.MustCompile(`^/api/v1/notebooks/[^/]+/retrieve$`)
+	ingestPath    = regexp.MustCompile(`^/api/v1/notebooks/[^/]+/(sources|voice-notes)$`)
+	capturePath   = regexp.MustCompile(`^/api/v1/notebooks/[^/]+/captures(/ocr)?$`)
+	retrievePath  = regexp.MustCompile(`^/api/v1/notebooks/[^/]+/retrieve$`)
+	dictationPath = regexp.MustCompile(`^/api/v1/dictation/transcribe$`)
 )
 
 // rateLimitBucket classifies a request; "" means unlimited here
@@ -152,6 +157,8 @@ func (l *clientLimiter) bucketFor(r *http.Request) (string, int) {
 		return "ingest", l.cfg.IngestLimit
 	case capturePath.MatchString(r.URL.Path):
 		return "capture", l.cfg.CaptureLimit
+	case dictationPath.MatchString(r.URL.Path):
+		return "dictation", l.cfg.DictationLimit
 	}
 	for _, re := range generationPaths {
 		if re.MatchString(r.URL.Path) {

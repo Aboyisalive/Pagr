@@ -74,6 +74,10 @@ type ConnectionOptions struct {
 	ChatGPTJWKSURL        string
 	ChatGPTIssuer         string
 	OAuthHTTPClient       *http.Client
+	// TranscribeHTTPClient, when set, is used for dictation
+	// transcription requests instead of the SSRF-safe default
+	// (tests point it at a fixture provider server).
+	TranscribeHTTPClient *http.Client
 }
 
 // ConnectionService owns provider_connections lifecycle: create (API key
@@ -102,6 +106,7 @@ type ConnectionService struct {
 	chatgptJWKSURL        string
 	chatgptIssuer         string
 	oauthHTTPClient       *http.Client
+	transcribeHTTPClient  *http.Client
 	nowFn                 func() time.Time
 	// refreshLocks serialises ChatGPT token refreshes per connection
 	// (AI plan section 6) so the rotating refresh token is never
@@ -124,6 +129,10 @@ func NewConnectionService(q ConnectionQuerier, cipher Cipher, opts ConnectionOpt
 	if oauthClient == nil {
 		oauthClient = SafeHTTPClient(guard)
 	}
+	transcribeClient := opts.TranscribeHTTPClient
+	if transcribeClient == nil {
+		transcribeClient = SafeHTTPClient(guard)
+	}
 	svc := &ConnectionService{
 		q:                     q,
 		cipher:                cipher,
@@ -141,6 +150,7 @@ func NewConnectionService(q ConnectionQuerier, cipher Cipher, opts ConnectionOpt
 		chatgptJWKSURL:        firstNonEmpty(opts.ChatGPTJWKSURL, DefaultChatGPTJWKSURL),
 		chatgptIssuer:         firstNonEmpty(opts.ChatGPTIssuer, DefaultChatGPTIssuer),
 		oauthHTTPClient:       oauthClient,
+		transcribeHTTPClient:  transcribeClient,
 	}
 	if opts.ProviderFactory != nil {
 		svc.factory = opts.ProviderFactory

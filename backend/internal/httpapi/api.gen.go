@@ -191,6 +191,7 @@ const (
 	CreateConnectionRequestProviderCustom     CreateConnectionRequestProvider = "custom"
 	CreateConnectionRequestProviderDeepseek   CreateConnectionRequestProvider = "deepseek"
 	CreateConnectionRequestProviderGoogle     CreateConnectionRequestProvider = "google"
+	CreateConnectionRequestProviderGroq       CreateConnectionRequestProvider = "groq"
 	CreateConnectionRequestProviderMeta       CreateConnectionRequestProvider = "meta"
 	CreateConnectionRequestProviderNvidia     CreateConnectionRequestProvider = "nvidia"
 	CreateConnectionRequestProviderOpenai     CreateConnectionRequestProvider = "openai"
@@ -207,6 +208,8 @@ func (e CreateConnectionRequestProvider) Valid() bool {
 	case CreateConnectionRequestProviderDeepseek:
 		return true
 	case CreateConnectionRequestProviderGoogle:
+		return true
+	case CreateConnectionRequestProviderGroq:
 		return true
 	case CreateConnectionRequestProviderMeta:
 		return true
@@ -913,6 +916,13 @@ type CreateNotebookRequestAccessMode string
 type DeleteMeRequest struct {
 	// Password Current password, confirming the deletion.
 	Password string `json:"password"`
+}
+
+// DictationTranscribeResponse defines model for DictationTranscribeResponse.
+type DictationTranscribeResponse struct {
+	Model         string `json:"model"`
+	ProviderLabel string `json:"provider_label"`
+	Text          string `json:"text"`
 }
 
 // GenerateOutputRequest defines model for GenerateOutputRequest.
@@ -1752,6 +1762,20 @@ type TestConnectionParams struct {
 	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
 }
 
+// TranscribeDictationMultipartBody defines body for TranscribeDictation for multipart/form-data ContentType.
+type TranscribeDictationMultipartBody struct {
+	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
+	DurationMs   int32               `json:"duration_ms"`
+	File         openapi_types.File  `json:"file"`
+	Language     *string             `json:"language,omitempty"`
+}
+
+// TranscribeDictationParams defines parameters for TranscribeDictation.
+type TranscribeDictationParams struct {
+	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
+	XPagrCSRF CSRFHeader `json:"X-Pagr-CSRF"`
+}
+
 // DeleteHighlightParams defines parameters for DeleteHighlight.
 type DeleteHighlightParams struct {
 	// XPagrCSRF CSRF guard header required on all mutating requests; any non-empty value (e.g. "1").
@@ -2083,6 +2107,9 @@ type CreateConnectionJSONRequestBody = CreateConnectionRequest
 // UpdateConnectionJSONRequestBody defines body for UpdateConnection for application/json ContentType.
 type UpdateConnectionJSONRequestBody = UpdateConnectionRequest
 
+// TranscribeDictationMultipartRequestBody defines body for TranscribeDictation for multipart/form-data ContentType.
+type TranscribeDictationMultipartRequestBody TranscribeDictationMultipartBody
+
 // UpdateHighlightJSONRequestBody defines body for UpdateHighlight for application/json ContentType.
 type UpdateHighlightJSONRequestBody = UpdateHighlightRequest
 
@@ -2223,6 +2250,9 @@ type ServerInterface interface {
 	// TestConnection Test a connection by listing its models
 	// (POST /api/v1/connections/{id}/test)
 	TestConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params TestConnectionParams)
+	// TranscribeDictation Transcribe dictation audio with the user's own connected provider
+	// (POST /api/v1/dictation/transcribe)
+	TranscribeDictation(w http.ResponseWriter, r *http.Request, params TranscribeDictationParams)
 	// DeleteHighlight Delete own highlight
 	// (DELETE /api/v1/highlights/{id})
 	DeleteHighlight(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteHighlightParams)
@@ -2507,6 +2537,12 @@ func (_ Unimplemented) ListConnectionModels(w http.ResponseWriter, r *http.Reque
 // TestConnection Test a connection by listing its models
 // (POST /api/v1/connections/{id}/test)
 func (_ Unimplemented) TestConnection(w http.ResponseWriter, r *http.Request, id ConnectionID, params TestConnectionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TranscribeDictation Transcribe dictation audio with the user's own connected provider
+// (POST /api/v1/dictation/transcribe)
+func (_ Unimplemented) TranscribeDictation(w http.ResponseWriter, r *http.Request, params TranscribeDictationParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3766,6 +3802,51 @@ func (siw *ServerInterfaceWrapper) TestConnection(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.TestConnection(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TranscribeDictation operation middleware
+func (siw *ServerInterfaceWrapper) TranscribeDictation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params TranscribeDictationParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Pagr-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Pagr-CSRF")]; found {
+		var XPagrCSRF CSRFHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Pagr-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Pagr-CSRF", valueList[0], &XPagrCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Pagr-CSRF", Err: err})
+			return
+		}
+
+		params.XPagrCSRF = XPagrCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Pagr-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Pagr-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TranscribeDictation(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6514,6 +6595,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/notebooks/{id}/voice-notes", wrapper.CreateVoiceNote)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/dictation/transcribe", wrapper.TranscribeDictation)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/notes/{id}/audio", wrapper.GetNoteAudio)

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   createVoiceNote: vi.fn(),
   createVoiceSource: vi.fn(),
   transcribeOnDevice: vi.fn(),
+  listConnections: vi.fn(),
 }));
 
 vi.mock("@/lib/api/voice", () => ({
@@ -25,6 +26,11 @@ vi.mock("./speech", () => ({
 
 vi.mock("./transcribe", () => ({
   transcribeOnDevice: mocks.transcribeOnDevice,
+}));
+
+vi.mock("@/lib/api/connections", () => ({
+  connectionsQueryKey: ["connections"],
+  listConnections: mocks.listConnections,
 }));
 
 import { VoiceCaptureModal } from "./VoiceCaptureModal";
@@ -59,6 +65,55 @@ class FakeMediaRecorder {
     this.onstop?.();
   }
 }
+
+class FakeRecognition {
+  static instances: FakeRecognition[] = [];
+  continuous = false;
+  interimResults = false;
+  lang = "";
+  onresult:
+    | ((event: {
+        resultIndex: number;
+        results: ArrayLike<{
+          isFinal: boolean;
+          0: { transcript: string };
+          length: number;
+        }>;
+      }) => void)
+    | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  onend: (() => void) | null = null;
+  start = vi.fn(() => undefined);
+  stop = vi.fn(() => {
+    this.onend?.();
+  });
+  abort = vi.fn(() => {
+    this.onend?.();
+  });
+  constructor() {
+    FakeRecognition.instances.push(this);
+  }
+  emitFinal(text: string) {
+    this.onresult?.({
+      resultIndex: 0,
+      results: [{ isFinal: true, 0: { transcript: text }, length: 1 }],
+    });
+  }
+}
+
+const groqConnection = {
+  id: "conn-groq",
+  kind: "api_key",
+  adapter: "openai_chat",
+  base_url: "https://api.groq.com/openai/v1",
+  label: "Groq",
+  status: "active",
+  last_used_at: "2026-02-01T00:00:00Z",
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-02-01T00:00:00Z",
+};
+
+const fetchMock = vi.fn();
 
 function memoryStore(): QueueStore & { items: QueuedCapture[] } {
   const items: QueuedCapture[] = [];
@@ -97,6 +152,24 @@ function renderModal(store = memoryStore(), language?: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete (window as any).SpeechRecognition;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete (window as any).webkitSpeechRecognition;
+  mocks.listConnections.mockResolvedValue([]);
+  fetchMock.mockImplementation(async () =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify({
+          text: "cloud words",
+          provider_label: "Groq",
+          model: "whisper-large-v3",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
   mocks.createVoiceNote.mockResolvedValue({ id: "note-1" });
   mocks.createVoiceSource.mockResolvedValue({ id: "source-1" });
   vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
@@ -128,7 +201,7 @@ describe("voice capture modal", () => {
   it("records, pauses, resumes, stops and saves as a note", async () => {
     const actor = userEvent.setup();
     renderModal();
-    expect(screen.getByText(/never leaves it/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/on this device \(whisper\)/i)).toBeChecked();
 
     await actor.click(screen.getByRole("button", { name: /start recording/i }));
     expect(await screen.findByText(/recording/i)).toBeInTheDocument();
@@ -165,15 +238,28 @@ describe("voice capture modal", () => {
     ).toBeInTheDocument();
   });
 
-  it("defaults to Accurate, persists Fast, and never offers cloud dictation", async () => {
+  it("offers all three modes honestly, defaults to device here, and persists Fast", async () => {
     const actor = userEvent.setup();
     renderModal();
-    // Sizes for both paths are stated before the mic opens.
-    expect(screen.getByText(/80 MB.*146 MB/)).toBeInTheDocument();
-    expect(screen.getByText(/39 MB.*73 MB/)).toBeInTheDocument();
-    expect(screen.getByText(/no cloud service hears it/i)).toBeInTheDocument();
-    expect(screen.queryByText(/browser maker/i)).not.toBeInTheDocument();
+    // Cloud is disabled without a capable connection, with the hint.
+    expect(
+      screen.getByLabelText(/cloud via your connected provider/i),
+    ).toBeDisabled();
+    expect(screen.getByText(/connect openrouter/i)).toBeInTheDocument();
+    // Browser speech is unsupported in this environment.
+    expect(screen.getByLabelText(/browser speech/i)).toBeDisabled();
+    expect(
+      screen.getByText(/not supported in this browser/i),
+    ).toBeInTheDocument();
+    // Device is the default here; sizes for both paths are stated
+    // before the mic opens, and nothing has been downloaded.
+    expect(screen.getByLabelText(/on this device \(whisper\)/i)).toBeChecked();
+    expect(screen.getAllByText(/80 MB on this device/).length).toBeGreaterThan(
+      0,
+    );
+    expect((await screen.findAllByText(/146 MB/)).length).toBeGreaterThan(0);
     expect(screen.getByLabelText(/accurate/i)).toBeChecked();
+    expect(mocks.transcribeOnDevice).not.toHaveBeenCalled();
     await actor.click(screen.getByLabelText(/fast/i));
     expect(localStorage.getItem("pagr.voice.whisperModel")).toBe("fast");
     await actor.click(screen.getByRole("button", { name: /start recording/i }));
@@ -253,5 +339,62 @@ describe("voice capture modal", () => {
     expect(screen.getByLabelText(/transcript \(edit freely\)/i)).toHaveValue(
       "",
     );
+  });
+
+  it("transcribes via the user's cloud provider without downloading Whisper", async () => {
+    mocks.listConnections.mockResolvedValue([groqConnection]);
+    const actor = userEvent.setup();
+    renderModal();
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText(/cloud via your connected provider/i),
+      ).toBeChecked(),
+    );
+    expect(screen.getByText(/Groq · whisper-large-v3/)).toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: /start recording/i }));
+    await actor.click(await screen.findByRole("button", { name: /^stop$/i }));
+    await actor.click(screen.getByRole("button", { name: /^transcribe$/i }));
+    const transcript = await screen.findByLabelText(
+      /transcript \(edit freely\)/i,
+    );
+    await waitFor(() => expect(transcript).toHaveValue("cloud words"));
+    expect(mocks.transcribeOnDevice).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe("/api/v1/dictation/transcribe");
+    const form = (init as RequestInit & { body: FormData }).body;
+    expect(form.get("connection_id")).toBe("conn-groq");
+    expect(Number(form.get("duration_ms"))).toBeGreaterThan(0);
+  });
+
+  it("runs browser speech alongside recording and fills the transcript from its final text", async () => {
+    FakeRecognition.instances = [];
+    Object.defineProperty(window, "SpeechRecognition", {
+      value: FakeRecognition,
+      configurable: true,
+    });
+    const actor = userEvent.setup();
+    renderModal();
+    await waitFor(() =>
+      expect(screen.getByLabelText(/browser speech/i)).toBeChecked(),
+    );
+
+    await actor.click(screen.getByRole("button", { name: /start recording/i }));
+    const recognition = FakeRecognition.instances[0];
+    expect(recognition).toBeDefined();
+    recognition.emitFinal("browser words");
+    await actor.click(await screen.findByRole("button", { name: /^stop$/i }));
+
+    await actor.click(screen.getByRole("button", { name: /^transcribe$/i }));
+    const transcript = await screen.findByLabelText(
+      /transcript \(edit freely\)/i,
+    );
+    await waitFor(() => expect(transcript).toHaveValue("browser words"));
+    expect(mocks.transcribeOnDevice).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
