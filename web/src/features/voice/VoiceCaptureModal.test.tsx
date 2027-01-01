@@ -123,6 +123,13 @@ afterEach(() => {
 });
 
 describe("voice capture modal", () => {
+  it("sheet is solid like Add sources (bg-card, no glass)", () => {
+    renderModal();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("bg-card");
+    expect(dialog.className).not.toContain("glass-strong");
+  });
+
   it("records, pauses, resumes, stops and saves as a note", async () => {
     const actor = userEvent.setup();
     renderModal();

@@ -75,6 +75,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  // @ts-expect-error test-only matchMedia stub cleanup
+  delete window.matchMedia;
 });
 
 describe("capture modal", () => {
@@ -178,6 +180,35 @@ describe("capture modal", () => {
     expect(store.items).toHaveLength(1);
     expect(store.items[0].pages[0].text).toContain("powerhouse");
     expect(store.items[0].clientId).toBeTruthy();
+  });
+
+  it("sheet is solid, take-photo is camera-only, gallery has no capture", () => {
+    renderModal();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("bg-card");
+    expect(dialog.className).not.toContain("glass-strong");
+    const takePhoto = screen.getByLabelText("Take photo");
+    expect(takePhoto).toHaveAttribute("capture", "environment");
+    expect(takePhoto).toHaveAttribute("accept", "image/*");
+    const gallery = screen.getByLabelText("From gallery");
+    expect(gallery).not.toHaveAttribute("capture");
+  });
+
+  it("hides Use webcam on coarse-pointer (touch) devices", () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes("coarse"),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+    });
+    renderModal();
+    expect(
+      screen.queryByRole("button", { name: "Use webcam" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Take photo")).toBeInTheDocument();
   });
 
   it("webcam denial shows a readable fallback message", async () => {

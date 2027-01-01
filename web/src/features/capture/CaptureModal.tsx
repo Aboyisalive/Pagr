@@ -89,6 +89,14 @@ export function CaptureModal({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [webcamOn, setWebcamOn] = useState(false);
+  // Touch devices get the native camera via "Take photo"; the
+  // getUserMedia webcam preview renders black there, so hide it.
+  const [coarsePointer] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches,
+  );
   const [queued, setQueued] = useState<QueuedCapture[]>([]);
   const clientIdRef = useRef(newClientId());
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -235,13 +243,27 @@ export function CaptureModal({
       });
       streamRef.current = stream;
       setWebcamOn(true);
-      requestAnimationFrame(() => {
-        if (videoRef.current) videoRef.current.srcObject = stream;
-      });
     } catch {
       setError(t("capture.cameraDenied"));
     }
   }
+
+  // Attach the stream once the <video> is actually mounted and
+  // fail loudly instead of showing a black preview forever.
+  useEffect(() => {
+    if (!webcamOn) return;
+    const video = videoRef.current;
+    if (!video || !streamRef.current) return;
+    video.srcObject = streamRef.current;
+    void video.play().catch(() => undefined);
+    const timer = window.setTimeout(() => {
+      if (video.videoWidth === 0) {
+        stopWebcam();
+        setError(t("capture.webcamNoVideo"));
+      }
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [webcamOn, stopWebcam, t]);
 
   function snapPhoto() {
     const video = videoRef.current;
@@ -362,7 +384,7 @@ export function CaptureModal({
         aria-modal="true"
         tabIndex={-1}
         aria-labelledby={`${ids}-title`}
-        className="glass-strong app-panel flex max-h-[92dvh] w-full max-w-2xl flex-col gap-4 overflow-y-auto p-5"
+        className="app-panel flex max-h-[92dvh] w-full max-w-2xl flex-col gap-4 overflow-y-auto border border-[var(--glass-border)] bg-card p-5 text-card-foreground shadow-2xl"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -432,7 +454,7 @@ export function CaptureModal({
                 {t("capture.takePhoto")}
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/*"
                   capture="environment"
                   className="sr-only"
                   aria-label={t("capture.takePhoto")}
@@ -476,7 +498,7 @@ export function CaptureModal({
                     {t("capture.stopWebcam")}
                   </Button>
                 </>
-              ) : (
+              ) : coarsePointer ? null : (
                 <Button
                   type="button"
                   variant="outline"
@@ -555,7 +577,7 @@ export function CaptureModal({
                             <RefreshCw aria-hidden="true" className="size-4" />
                             <input
                               type="file"
-                              accept="image/jpeg,image/png,image/webp"
+                              accept="image/*"
                               capture="environment"
                               className="sr-only"
                               aria-label={t("capture.retake")}
