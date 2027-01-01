@@ -137,7 +137,7 @@ export default function App() {
       />
       <Route
         path="/app/notebooks/:id"
-        element={<Protected>{() => <WorkspacePage />}</Protected>}
+        element={<Protected>{(user) => <WorkspacePage user={user} />}</Protected>}
       />
       <Route path="/terms" element={<LegalPage kind="terms" />} />
       <Route path="/privacy" element={<LegalPage kind="privacy" />} />
